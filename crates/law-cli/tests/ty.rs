@@ -288,16 +288,14 @@ fn ty_ignore_comments_are_not_pragmas_when_no_ty_rule_is_loaded() -> Outcome {
 }
 
 #[test]
-fn ty_trial_lists_the_rule_untested_with_its_why_and_never_starts_ty() -> Outcome {
+fn ty_trial_refuses_a_code_case_which_proves_no_project() -> Outcome {
     let rule = format!("{ANY}  cases:\n    invalid: [\"x: int = 'a'\\n\"]\n");
     let project = project(&rule)?;
-    let empty = project.path().join("nothing");
-    fs::create_dir_all(&empty)?;
-    let out = project.run_on(&only(&[&empty])?, &["test"])?;
-    assert_eq!(out.code, 0, "{out:?}");
-    assert_eq!(
-        out.stdout,
-        "t.ty: untested: needs an environment\n\nTested 0 rules, 0 cases: 0 failed, 1 untested.\n"
+    let out = project.run_on(&only(&[project.path()])?, &["test"])?;
+    assert_eq!(out.code, 2, "{out:?}");
+    assert!(
+        out.stderr.contains("is proven by `files` cases, not a `code` case"),
+        "{out:?}"
     );
     Ok(())
 }

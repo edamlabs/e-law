@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::env;
+use std::fs;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -6,14 +8,15 @@ use std::sync::Arc;
 use ast_grep_language::{LanguageExt, SupportLang};
 use law_config::{Loaded, Selection};
 use law_model::{
-    Case, CaseKind, Check, Finding, FixPolicy, FixedCase, Glob, Kind, MetricSpec, Need, Profile, ProfileSpec, Rule,
-    Safety, Snippet, Trial, Trials, Untested,
+    Case, CaseKind, Check, Finding, FixPolicy, FixedCase, Glob, Kind, MetricSpec, Profile, ProfileSpec, Rule, Safety,
+    Snippet, Trial, Trials,
 };
+use tempfile::TempDir;
 
 use crate::ancestry::Ancestry;
 use crate::bank::Bank;
 use crate::digraph::Graph;
-use crate::engine::{CaseEngine, FileEngine, ProjectEngine, Sink};
+use crate::engine::{BatchEngine, CaseEngine, FileEngine, ProjectEngine, Sink};
 use crate::environment::Environment;
 use crate::fault::{Fault, Feature};
 use crate::graph::GraphEngine;
@@ -23,24 +26,31 @@ use crate::plan::Plan;
 use crate::relocate::{Relocation, Relocator};
 use crate::scope::ScopeMatcher;
 use crate::source::Source;
+use crate::tree::TreeEngine;
+use crate::walk::Walk;
 
 const PASSES: usize = 10;
 const UNPROVEN: &str = "no case: an unproven rule is not a rule";
 const MIXED: &str = "a fixed case gives code and a text to expect, or files and files";
 const HOMELESS: &str = "every case sits outside the homes of its kinds: an unproven rule is not a rule";
 const ROOTS: [&str; 2] = ["src", "."];
+const HERE: &str = ".";
 
 /// What proves a rule: its file engines over it alone and the resolver of their bases, forgotten before each text so
 /// every case is a world of its own; the batch engine that checks it, within its scope; the graph engine over the
 /// case's files alone, a project whose source roots are `src` then the project root; or the parity engine over the
 /// case's files alone, which are all it lists; or the file engines and the relocator over a case's files, a project
-/// of the same roots as the graph's, the module moves of whose fixes are proven across them.
+/// of the same roots as the graph's, the module moves of whose fixes are proven across them; the tree engine over the
+/// directories of a case's files, written to a directory of their own; or the batch engine of an external tool
+/// over a case's files written there too, a project of its own, its findings kept to the rule's.
 enum Prover {
     Files(Vec<Box<dyn FileEngine>>, Arc<Ancestry>),
     Case(Arc<dyn CaseEngine>, ScopeMatcher),
     Graph(GraphEngine, Ancestry),
     Parity(ParityEngine),
     Moved(Vec<Box<dyn FileEngine>>, Relocator, Ancestry),
+    Tree(TreeEngine),
+    Batch(Arc<dyn BatchEngine>, ScopeMatcher),
 }
 
 /// A rule ready to be proven, and, for a `profile` rule, the homes of its kinds, one of which a case must sit in.
@@ -63,7 +73,6 @@ pub struct Proof {
 /// licensing; in memory, or through its batch engine.
 pub struct TrialRunner {
     proven: Vec<Proven>,
-    untested: Vec<Untested>,
 }
 
 impl Proven {
@@ -79,6 +88,10 @@ impl Proven {
             Prover::Case(..) => {}
             Prover::Graph(engine, ancestry) => Self::graphed(engine, ancestry, [(path, text)], &mut sink),
             Prover::Parity(engine) => engine.case(&[(path, text)], &mut sink),
+            Prover::Tree(..) | Prover::Batch(..) => sink.faults.push(Fault::Unsupported {
+                rule: self.rule.id.clone(),
+                feature: Feature::Code,
+            }),
         }
         faults.extend(sink.faults);
         sink.findings
@@ -134,8 +147,53 @@ impl Proven {
         engine.check(&Graph::new(ancestry, &outlines), None, sink);
     }
 
+    fn written(files: &BTreeMap<PathBuf, String>) -> Result<(TempDir, PathBuf), Fault> {
+        let dir = tempfile::tempdir().map_err(|error| Fault::io(&env::temp_dir(), &error))?;
+        let root = fs::canonicalize(dir.path()).map_err(|error| Fault::io(dir.path(), &error))?;
+        files.iter().try_for_each(|(path, text)| {
+            let at = root.join(path);
+            at.parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|()| fs::write(&at, text))
+                .map_err(|error| Fault::io(&at, &error))
+        })?;
+        Ok((dir, root))
+    }
+
+    fn walked(engine: &TreeEngine, root: &Path, sink: &mut Sink) {
+        let walk = Walk::new(root, &[PathBuf::from(HERE)]);
+        sink.faults.extend(walk.faults);
+        walk.dirs.iter().for_each(|dir| engine.check(root, dir, sink));
+    }
+
+    fn batched(&self, engine: &dyn BatchEngine, scope: &ScopeMatcher, root: &Path, sink: &mut Sink) {
+        let mut ran = Sink::default();
+        engine.check(root, &[PathBuf::from(HERE)], &mut ran);
+        sink.faults.extend(ran.faults);
+        sink.findings.extend(
+            ran.findings
+                .into_iter()
+                .filter(|finding| finding.rule == self.rule.id && scope.admits(&finding.path)),
+        );
+    }
+
+    fn projected(&self, files: &BTreeMap<PathBuf, String>, faults: &mut Vec<Fault>) -> Vec<Finding> {
+        let mut sink = Sink::default();
+        match Self::written(files) {
+            Ok((_dir, root)) => match &self.prover {
+                Prover::Tree(engine) => Self::walked(engine, &root, &mut sink),
+                Prover::Batch(engine, scope) => self.batched(engine.as_ref(), scope, &root, &mut sink),
+                _ => {}
+            },
+            Err(fault) => sink.faults.push(fault),
+        }
+        faults.extend(sink.faults);
+        sink.findings
+    }
+
     fn tree(&self, files: &BTreeMap<PathBuf, String>, faults: &mut Vec<Fault>) -> Vec<Finding> {
         match &self.prover {
+            Prover::Tree(..) | Prover::Batch(..) => self.projected(files, faults),
             Prover::Graph(engine, ancestry) => {
                 let mut sink = Sink::default();
                 let files = files.iter().map(|(path, text)| (path.as_path(), text.as_str()));
@@ -337,12 +395,20 @@ impl TrialRunner {
         }
     }
 
-    fn prover(rule: &Rule, plan: Plan, cases: &[Arc<dyn CaseEngine>]) -> Result<Prover, Vec<Fault>> {
+    fn prover(
+        rule: &Rule,
+        plan: Plan,
+        cases: &[Arc<dyn CaseEngine>],
+        batch: &[Arc<dyn BatchEngine>],
+    ) -> Result<Prover, Vec<Fault>> {
         if !plan.faults.is_empty() {
             return Err(plan.faults);
         }
         let graphed = matches!(rule.check, Check::Graph(_));
         match plan.external.get(&rule.id) {
+            None if matches!(rule.check, Check::Tree(_)) => {
+                Ok(Prover::Tree(plan.engines(Arc::default(), Path::new("")).1))
+            }
             None if matches!(rule.check, Check::Parity(_)) => {
                 Ok(Prover::Parity(ParityEngine::new(plan.parity, PathBuf::new())))
             }
@@ -372,30 +438,39 @@ impl TrialRunner {
                 .iter()
                 .find(|engine| engine.rules().contains(&rule.id))
                 .map(|engine| Prover::Case(Arc::clone(engine), scope.clone()))
+                .or_else(|| {
+                    batch
+                        .iter()
+                        .find(|engine| engine.rules().contains(&rule.id))
+                        .map(|engine| Prover::Batch(Arc::clone(engine), scope.clone()))
+                })
                 .ok_or_else(|| vec![Fault::NoEngine { rule: rule.id.clone() }]),
         }
     }
 
     /// Every rule the selection admits, each compiled alone, an external one proven by the case engine handed in that
-    /// checks it; `tree` and `ty` rules set apart as untested.
+    /// checks it on snippets, or by the batch engine that checks it on the files of a case.
     ///
     /// # Errors
-    /// Every fault found compiling the rules, every external rule no case engine checks, and a bank that does not
-    /// decode.
-    pub fn new(loaded: &Loaded, selection: &Selection, cases: Vec<Box<dyn CaseEngine>>) -> Result<Self, Vec<Fault>> {
+    /// Every fault found compiling the rules, every external rule no engine handed in checks, and a bank that does
+    /// not decode.
+    pub fn new(
+        loaded: &Loaded,
+        selection: &Selection,
+        cases: Vec<Box<dyn CaseEngine>>,
+        batch: Vec<Box<dyn BatchEngine>>,
+    ) -> Result<Self, Vec<Fault>> {
         let profiles = ScopeMatcher::profiles(&loaded.catalogues);
         let cases: Vec<Arc<dyn CaseEngine>> = cases.into_iter().map(Arc::from).collect();
-        let admitted = loaded
+        let batch: Vec<Arc<dyn BatchEngine>> = batch.into_iter().map(Arc::from).collect();
+        let mut faults: Vec<Fault> = Bank::fault().into_iter().collect();
+        let proven = loaded
             .catalogues
             .iter()
             .flat_map(|catalogue| &catalogue.rules)
-            .filter(|rule| selection.admits(rule));
-        let (untested, proven): (Vec<&Rule>, Vec<&Rule>) = admitted.partition(|rule| Need::of(&rule.check).is_some());
-        let mut faults: Vec<Fault> = Bank::fault().into_iter().collect();
-        let proven = proven
-            .into_iter()
+            .filter(|rule| selection.admits(rule))
             .filter_map(|rule| {
-                Self::prover(rule, Plan::default().take(rule, &profiles), &cases)
+                Self::prover(rule, Plan::default().take(rule, &profiles), &cases, &batch)
                     .map(|prover| Proven {
                         rule: rule.clone(),
                         prover,
@@ -406,18 +481,7 @@ impl TrialRunner {
             })
             .collect();
         if faults.is_empty() {
-            Ok(Self {
-                proven,
-                untested: untested
-                    .into_iter()
-                    .filter_map(|rule| {
-                        Need::of(&rule.check).map(|need| Untested {
-                            rule: rule.id.clone(),
-                            need,
-                        })
-                    })
-                    .collect(),
-            })
+            Ok(Self { proven })
         } else {
             Err(faults)
         }
@@ -429,7 +493,7 @@ impl TrialRunner {
         let mut faults = Vec::new();
         let trials = self.proven.iter().flat_map(|proven| proven.run(&mut faults)).collect();
         Proof {
-            trials: Trials::new(self.proven.len(), trials, self.untested.clone()),
+            trials: Trials::new(self.proven.len(), trials, Vec::new()),
             faults,
         }
     }

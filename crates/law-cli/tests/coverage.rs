@@ -18,7 +18,6 @@ struct Counted {
     rules: u64,
     engines: BTreeMap<String, u64>,
     fixes: [u64; 3],
-    untestable: u64,
 }
 
 fn catalogue() -> String {
@@ -147,17 +146,15 @@ fn coverage_a_rule_with_two_values_is_counted_under_each() -> Outcome {
 }
 
 #[test]
-fn coverage_counts_engines_fixes_and_the_rules_law_test_cannot_prove() -> Outcome {
+fn coverage_counts_engines_and_fixes() -> Outcome {
     let project = Project::new()?;
     let json: Value = serde_json::from_str(&coverage(&project, &catalogue(), "law", "json")?.stdout)?;
     let ten = &rows(&json)?[2];
     assert_eq!(ten["value"], "10");
     assert_eq!(ten["engines"], serde_json::json!({"ruff": 1, "tree": 1}));
     assert_eq!(ten["fixable"], serde_json::json!({"safe": 0, "unsafe": 1, "none": 1}));
-    assert_eq!(ten["untestable"], 1);
     let two = &rows(&json)?[0];
     assert_eq!(two["fixable"], serde_json::json!({"safe": 1, "unsafe": 0, "none": 1}));
-    assert_eq!(two["untestable"], 0);
     Ok(())
 }
 
@@ -321,7 +318,6 @@ fn coverage_eager_counts_equal_the_rules_grouped_by_hand() -> Outcome {
             "unsafe" => entry.fixes[1] += 1,
             _ => entry.fixes[2] += 1,
         }
-        entry.untestable += u64::from(matches!(engine, "tree" | "ty" | "tach"));
     }
     let json: Value = serde_json::from_str(&coverage(&project, "eager", "law", "json")?.stdout)?;
     let mut order: Vec<&String> = by.keys().collect();
@@ -333,12 +329,7 @@ fn coverage_eager_counts_equal_the_rules_grouped_by_hand() -> Outcome {
     );
     for row in rows(&json)? {
         let law = row["value"].as_str().ok_or("value")?;
-        let Counted {
-            rules,
-            engines,
-            fixes,
-            untestable,
-        } = &by[law];
+        let Counted { rules, engines, fixes } = &by[law];
         assert_eq!(row["rules"], *rules, "law {law}");
         let counted: BTreeMap<String, u64> = row["engines"]
             .as_object()
@@ -356,7 +347,6 @@ fn coverage_eager_counts_equal_the_rules_grouped_by_hand() -> Outcome {
             fixes.map(Some),
             "law {law}"
         );
-        assert_eq!(row["untestable"], *untestable, "law {law}");
     }
     Ok(())
 }

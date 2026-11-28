@@ -126,6 +126,16 @@ pub enum Fault {
         /// Its engine.
         engine: &'static str,
     },
+    /// A rule of a catalogue that requires its proof, lacking the cases that give it.
+    #[error("{}: rule `{rule}` lacks {lacking}, and its catalogue requires cases", path.display())]
+    Unproven {
+        /// Where the rule is declared.
+        path: PathBuf,
+        /// The rule.
+        rule: RuleId,
+        /// What it lacks, in words.
+        lacking: String,
+    },
     /// A built-in catalogue name nothing provides.
     #[error("{}: no built-in catalogue is named `{name}`", path.display())]
     UnknownCatalogue {
@@ -235,6 +245,29 @@ impl Fault {
     }
 }
 
+impl Fault {
+    fn rooted_case(self, root: &Path) -> Self {
+        match self {
+            Self::FilesCase { path, rule, engine } => Self::FilesCase {
+                path: path.rooted(root),
+                rule,
+                engine,
+            },
+            Self::CodeCase { path, rule, engine } => Self::CodeCase {
+                path: path.rooted(root),
+                rule,
+                engine,
+            },
+            Self::Unproven { path, rule, lacking } => Self::Unproven {
+                path: path.rooted(root),
+                rule,
+                lacking,
+            },
+            other => other,
+        }
+    }
+}
+
 impl Rooted for Fault {
     fn rooted(self, root: &Path) -> Self {
         match self {
@@ -303,16 +336,7 @@ impl Rooted for Fault {
                 kind,
                 name,
             },
-            Self::FilesCase { path, rule, engine } => Self::FilesCase {
-                path: path.rooted(root),
-                rule,
-                engine,
-            },
-            Self::CodeCase { path, rule, engine } => Self::CodeCase {
-                path: path.rooted(root),
-                rule,
-                engine,
-            },
+            case @ (Self::FilesCase { .. } | Self::CodeCase { .. } | Self::Unproven { .. }) => case.rooted_case(root),
             Self::UnknownCatalogue { path, name } => Self::UnknownCatalogue {
                 path: path.rooted(root),
                 name,

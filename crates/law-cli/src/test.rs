@@ -7,8 +7,9 @@ impl TestArgs {
     fn tested(&self) -> Result<Exit, Exit> {
         let opened = self.project.open(&self.catalogues)?;
         let cases = opened.cases()?;
-        let runner =
-            TrialRunner::new(&opened.loaded, &opened.selection, cases).map_err(|faults| opened.faults(faults))?;
+        let projects = opened.projects()?;
+        let runner = TrialRunner::new(&opened.loaded, &opened.selection, cases, projects)
+            .map_err(|faults| opened.faults(faults))?;
         let proof = runner.run();
         let format = self.output_format;
         Exit::emit(|out| law_report::trials(&proof.trials, format, out))?;

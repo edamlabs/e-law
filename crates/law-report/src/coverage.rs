@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 
-use law_model::{FixPolicy, Need, Prose, Rule, Tags};
+use law_model::{FixPolicy, Prose, Rule, Tags};
 use serde::Serialize;
 
 use crate::format::Table;
@@ -9,7 +9,7 @@ use crate::rank::Rank;
 
 const UNTAGGED: &str = "(untagged)";
 const GAP: &str = "  ";
-const HEADS: [&str; 4] = ["rules", "engines", "fixable (safe/unsafe/none)", "untestable"];
+const HEADS: [&str; 3] = ["rules", "engines", "fixable (safe/unsafe/none)"];
 
 /// How a set of rules fixes what it finds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -20,14 +20,13 @@ struct Fixable {
     none: usize,
 }
 
-/// The rules under one value of the tag: how many, on which engines, how they fix, how many `law test` cannot prove.
+/// The rules under one value of the tag: how many, on which engines, how they fix.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 struct Row {
     value: String,
     rules: usize,
     engines: BTreeMap<&'static str, usize>,
     fixable: Fixable,
-    untestable: usize,
 }
 
 /// A prose entry under the tag: its values, and why it stays prose.
@@ -61,11 +60,10 @@ impl Row {
                 risky: fixed(|fix| matches!(fix, FixPolicy::Unsafe)),
                 none: fixed(|fix| matches!(fix, FixPolicy::None { .. })),
             },
-            untestable: rules.iter().filter(|rule| Need::of(&rule.check).is_some()).count(),
         }
     }
 
-    fn cells(&self) -> [String; 5] {
+    fn cells(&self) -> [String; 4] {
         let engines: Vec<String> = self
             .engines
             .iter()
@@ -77,7 +75,6 @@ impl Row {
             self.rules.to_string(),
             engines.join(", "),
             format!("{safe}/{risky}/{none}"),
-            self.untestable.to_string(),
         ]
     }
 }
@@ -147,15 +144,9 @@ impl Coverage {
     }
 
     fn text(&self, out: &mut dyn Write) -> io::Result<()> {
-        let head: [String; 5] = [
-            self.by.clone(),
-            HEADS[0].into(),
-            HEADS[1].into(),
-            HEADS[2].into(),
-            HEADS[3].into(),
-        ];
-        let lines: Vec<[String; 5]> = std::iter::once(head).chain(self.rows.iter().map(Row::cells)).collect();
-        let widths: Vec<usize> = (0..5)
+        let head: [String; 4] = [self.by.clone(), HEADS[0].into(), HEADS[1].into(), HEADS[2].into()];
+        let lines: Vec<[String; 4]> = std::iter::once(head).chain(self.rows.iter().map(Row::cells)).collect();
+        let widths: Vec<usize> = (0..4)
             .map(|column| {
                 lines
                     .iter()
@@ -177,7 +168,7 @@ impl Coverage {
 
     fn md(&self, out: &mut dyn Write) -> io::Result<()> {
         writeln!(out, "| {} | {} |", self.by, HEADS.join(" | "))?;
-        writeln!(out, "| --- | ---: | --- | ---: | ---: |")?;
+        writeln!(out, "| --- | ---: | --- | ---: |")?;
         self.rows
             .iter()
             .try_for_each(|row| writeln!(out, "| {} |", row.cells().join(" | ")))?;
@@ -196,7 +187,7 @@ impl Coverage {
     }
 }
 
-/// The coverage of the rules by the values of one tag key — rules, engines, fixes and what `law test` cannot prove,
+/// The coverage of the rules by the values of one tag key — rules, engines and fixes,
 /// a last `(untagged)` row for the rules lacking the key — then what the catalogues declare stays prose.
 ///
 /// # Errors

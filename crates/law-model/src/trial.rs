@@ -1,7 +1,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::check::Check;
 use crate::id::RuleId;
 
 /// Which list of a rule's cases a trial comes from.
@@ -34,26 +33,15 @@ pub struct Trial {
     pub detail: Option<String>,
 }
 
-/// What a rule's engine needs that a case, a lone file, does not give.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum Need {
-    /// A directory to read entries from: `tree`.
-    Directory,
-    /// A Python environment to resolve imports in: `ty`.
-    Environment,
-    /// A project, its `tach.toml` and its modules: `tach`.
-    Project,
-}
-
-/// A rule `law test` does not prove, and why.
+/// A rule `law test` does not prove, and why. Every engine proves its rules on a snippet or a project today, so the
+/// list is empty; it stays for an engine that truly cannot.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Untested {
     /// The rule.
     pub rule: RuleId,
-    /// What its engine needs.
-    pub need: Need,
+    /// Why it goes unproven.
+    pub why: String,
 }
 
 /// A `law test` run: every trial in order, the rules it could not test, and the counts.
@@ -80,30 +68,6 @@ impl CaseKind {
             Self::Valid => "valid",
             Self::Invalid => "invalid",
             Self::Fixed => "fixed",
-        }
-    }
-}
-
-impl Need {
-    /// What a check's engine needs that a lone file does not give: a `tree` rule a directory, a `ty` rule an
-    /// environment, a `tach` rule a project; nothing for the others.
-    #[must_use]
-    pub fn of(check: &Check) -> Option<Self> {
-        match check {
-            Check::Tree(_) => Some(Self::Directory),
-            Check::Ty(_) => Some(Self::Environment),
-            Check::Tach(_) => Some(Self::Project),
-            _ => None,
-        }
-    }
-
-    /// Why a rule of this need goes untested, in words.
-    #[must_use]
-    pub fn why(self) -> &'static str {
-        match self {
-            Self::Directory => "needs a directory",
-            Self::Environment => "needs an environment",
-            Self::Project => "needs a project",
         }
     }
 }

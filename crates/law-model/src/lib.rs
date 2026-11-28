@@ -71,5 +71,5 @@ pub use span::{Position, Span};
 pub use tach::TachSpec;
 pub use tags::Tags;
 pub use tree::TreeSpec;
-pub use trial::{CaseKind, Need, Trial, Trials, Untested};
+pub use trial::{CaseKind, Trial, Trials, Untested};
 pub use ty::TySpec;

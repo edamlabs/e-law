@@ -21,6 +21,9 @@ pub struct Manifest {
     pub version: String,
     /// What it holds.
     pub description: String,
+    /// Whether every rule must carry the cases that prove it; off, the engine stays agnostic.
+    #[serde(default, rename = "require-cases")]
+    pub require_cases: bool,
     /// What stays prose, no engine checking it.
     #[serde(default)]
     pub prose: Vec<Prose>,

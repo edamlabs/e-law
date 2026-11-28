@@ -9,8 +9,10 @@ use law_model::{Invalid, Rooted, RuleId, Selector};
 pub enum Feature {
     /// An engine this build does not run.
     Engine,
-    /// A `files` case, which only the `graph` engine proves.
+    /// A `files` case, which an engine of single files does not prove.
     Files,
+    /// A `code` case, which a tree or an external project engine does not prove.
+    Code,
 }
 
 /// Why a run could not be planned, or a path could not be checked; every one is collected.
@@ -125,6 +127,7 @@ impl fmt::Display for Feature {
         f.write_str(match self {
             Self::Engine => "its engine",
             Self::Files => "a `files` case",
+            Self::Code => "a `code` case",
         })
     }
 }

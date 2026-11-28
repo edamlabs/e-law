@@ -1039,21 +1039,18 @@ fn tach_unused_and_reasonless_ignores_are_reported_by_tach_beside_law_pragmas() 
 }
 
 #[test]
-fn tach_trial_lists_the_rule_untested_with_its_why_and_never_starts_tach() -> Outcome {
+fn tach_trial_refuses_a_code_case_which_proves_no_project() -> Outcome {
     let rule = format!(
         "{}  cases:\n    invalid: [\"x = 1\\n\"]\n",
         rule("t.tach", "{engine: tach, code: LayerViolation}")
     );
     let project = custom(&rule)?;
-    let empty = project.path().join("nothing");
-    fs::create_dir_all(&empty)?;
-    let out = project.run_on(&only(&[&empty])?, &["test"])?;
-    assert_eq!(out.code, 0, "{out:?}");
-    assert_eq!(
-        out.stdout,
-        "t.tach: untested: needs a project\n\nTested 0 rules, 0 cases: 0 failed, 1 untested.\n"
+    let out = project.run_on(&only(&[project.path()])?, &["test"])?;
+    assert_eq!(out.code, 2, "{out:?}");
+    assert!(
+        out.stderr.contains("is proven by `files` cases, not a `code` case"),
+        "{out:?}"
     );
-    assert_eq!(out.stderr, "");
     Ok(())
 }
 

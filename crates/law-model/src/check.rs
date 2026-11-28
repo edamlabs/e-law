@@ -64,6 +64,9 @@ impl Check {
     /// Whether it is proven by `files` cases alone: a `code` case proves nothing of it.
     #[must_use]
     pub fn filed(&self) -> bool {
-        matches!(self, Self::Graph(_) | Self::Parity(_))
+        matches!(
+            self,
+            Self::Graph(_) | Self::Parity(_) | Self::Tree(_) | Self::Tach(_) | Self::Ty(_)
+        )
     }
 }

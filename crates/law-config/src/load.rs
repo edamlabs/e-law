@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use law_model::{
-    Catalogue, Check, Exception, Former, Kind, Measure, MetricSpec, Profile, ProfileSpec, RuffSpec, Rule, RuleId,
-    Snippet, TachSpec, TySpec,
+    Catalogue, Check, Exception, FixPolicy, Former, Kind, Measure, MetricSpec, Profile, ProfileSpec, RuffSpec, Rule,
+    RuleId, Snippet, TachSpec, TySpec,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -238,6 +238,24 @@ fn coded(path: &Path, rule: &Rule) -> Option<Fault> {
     })
 }
 
+fn unproven(path: &Path, rule: &Rule) -> Option<Fault> {
+    let cases = &rule.cases;
+    let fixing = matches!(rule.fix, FixPolicy::Safe | FixPolicy::Unsafe);
+    let lacking: Vec<&str> = [
+        cases.valid.is_empty().then_some("a valid case"),
+        cases.invalid.is_empty().then_some("an invalid case"),
+        (fixing && cases.fixed.is_empty()).then_some("a fixed case"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!lacking.is_empty()).then(|| Fault::Unproven {
+        path: path.to_owned(),
+        rule: rule.id.clone(),
+        lacking: lacking.join(", "),
+    })
+}
+
 fn indistinct(key: String, first: (RuleId, PathBuf), second: (RuleId, PathBuf)) -> Fault {
     Fault::Indistinct {
         key,
@@ -272,6 +290,12 @@ fn read(mut set: Set, mut faults: Vec<Fault>) -> Result<(Catalogue, Vec<PathBuf>
     ));
     faults.extend(rules.iter().filter_map(|(path, rule)| filed(path, rule)));
     faults.extend(rules.iter().filter_map(|(path, rule)| coded(path, rule)));
+    faults.extend(
+        manifest
+            .iter()
+            .filter(|manifest| manifest.require_cases)
+            .flat_map(|_| rules.iter().filter_map(|(path, rule)| unproven(path, rule))),
+    );
     match manifest {
         Some(Manifest {
             name, version, prose, ..

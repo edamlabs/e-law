@@ -11,8 +11,7 @@
         "safe": 1,
         "unsafe": 0,
         "none": 1
-      },
-      "untestable": 0
+      }
     },
     {
       "value": "3",
@@ -24,8 +23,7 @@
         "safe": 0,
         "unsafe": 0,
         "none": 1
-      },
-      "untestable": 0
+      }
     },
     {
       "value": "10",
@@ -38,8 +36,7 @@
         "safe": 0,
         "unsafe": 1,
         "none": 1
-      },
-      "untestable": 1
+      }
     },
     {
       "value": "(untagged)",
@@ -52,8 +49,7 @@
         "safe": 0,
         "unsafe": 0,
         "none": 2
-      },
-      "untestable": 1
+      }
     }
   ],
   "prose": [

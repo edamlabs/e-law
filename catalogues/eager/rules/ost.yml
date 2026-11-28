@@ -180,6 +180,14 @@
     dirs: ["src/*/logic"]
     allow: ["README.md", "*/"]
   fix: {safety: none, reason: "a loose module in logic/ belongs to a category nobody has named yet"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/minutes/runner.py: "class MinuteRunner: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/minutes/runner.py: "class MinuteRunner: ...\n"
+          src/pkg/logic/loose.py: "x = 1\n"
 
 - id: ost.single-word-module
   message: "a module or package is one word: an underscore in a name is a folder that was not created"
@@ -191,6 +199,13 @@
     only: ["*.py", "*/"]
     name: '__\w+__(\.py)?|test_\w+\.py|[^_]+'
   fix: {safety: none, reason: "the qualifier becomes a folder or goes when the folder already says it, and every import of the module is rewritten with it"}
+  cases:
+    valid:
+      - files:
+          src/pkg/models.py: "x = 1\n"
+    invalid:
+      - files:
+          src/pkg/my_models.py: "x = 1\n"
 
 - id: ost.no-init
   message: "no `__init__.py`: the tree is a namespace package, a folder is a package by its path"
@@ -201,6 +216,14 @@
     dirs: ["src", "src/**", "tests", "tests/**"]
     deny: ["__init__.py"]
   fix: {safety: none, reason: "deleting it is safe only when no tool needs it, and the doctrine's three exceptions are a tool's, registered as an exception with that tool named"}
+  cases:
+    valid:
+      - files:
+          src/pkg/models.py: "x = 1\n"
+    invalid:
+      - files:
+          src/pkg/models.py: "x = 1\n"
+          src/pkg/__init__.py: ""
 
 - id: ost.folder-vocabulary
   message: "folders come from the lexicon: `core/` and `common/` are `infra/`, `backends/`, `clients/` and `gateways/` are `providers/`, and `utils.py` and `helpers.py` do not exist"
@@ -211,6 +234,13 @@
     dirs: ["src", "src/**"]
     deny: ["core/", "common/", "backends/", "clients/", "gateways/", "utils.py", "helpers.py"]
   fix: {safety: none, reason: "what the folder held is infra, a provider or a class of its own, and only its author knows which"}
+  cases:
+    valid:
+      - files:
+          src/pkg/infra/context.py: "x = 1\n"
+    invalid:
+      - files:
+          src/pkg/core/context.py: "x = 1\n"
 
 - id: ost.no-toplevel-adapters
   message: "no top-level `adapters/`: directly under the package it is `providers/adapters/`"
@@ -221,6 +251,13 @@
     dirs: ["src/*"]
     deny: ["adapters/"]
   fix: {safety: none, reason: "the folder moves under providers/ and every import of it is rewritten with it"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/adapters/agui.py: "x = 1\n"
+    invalid:
+      - files:
+          src/pkg/adapters/agui.py: "x = 1\n"
 
 - id: ost.no-relative-import
   message: "imports are absolute, spelled in full from the root: never `from .`"

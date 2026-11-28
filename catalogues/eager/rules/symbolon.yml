@@ -421,9 +421,11 @@
   fix: {safety: none, reason: "ty offers no fix"}
   cases:
     valid:
-      - "size: int = 1\n"
+      - files:
+          src/pkg/size.py: "size: int = 1\n"
     invalid:
-      - "size: int = 'one'\n"
+      - files:
+          src/pkg/size.py: "size: int = 'one'\n"
 
 - id: symbolon.provider-lifecycle
   message: "a provider owns its lifecycle: `__aenter__`, `__aexit__` and `health`, its own or inherited"

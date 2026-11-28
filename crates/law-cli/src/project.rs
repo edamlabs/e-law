@@ -61,7 +61,7 @@ impl Opened {
         }
     }
 
-    /// The engines that prove external rules against their cases: ruff's; the exit of a fault when it is missing.
+    /// The engines that prove external rules on snippets: ruff's; the exit of a fault when it is missing.
     ///
     /// # Errors
     /// The exit of a fault, its faults already on stderr.
@@ -74,6 +74,24 @@ impl Opened {
                     .collect()
             })
             .map_err(|fault| self.faults([fault]))
+    }
+
+    /// The engines that prove external rules on the files of a case, a project of its own: ty's and tach's; the exit
+    /// of a fault when a tool is missing.
+    ///
+    /// # Errors
+    /// The exit of a fault, its faults already on stderr.
+    pub fn projects(&self) -> Result<Vec<Box<dyn BatchEngine>>, Exit> {
+        let engines = [
+            TyEngine::new(&self.loaded, &self.selection).map(Self::boxed),
+            TachEngine::new(&self.loaded, &self.selection).map(Self::boxed),
+        ];
+        let (found, faults): (Vec<_>, Vec<_>) = engines.into_iter().partition(Result::is_ok);
+        if faults.is_empty() {
+            Ok(found.into_iter().flatten().flatten().collect())
+        } else {
+            Err(self.faults(faults.into_iter().filter_map(Result::err)))
+        }
     }
 
     /// The project root.

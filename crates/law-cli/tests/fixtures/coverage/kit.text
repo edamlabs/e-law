@@ -1,5 +1,5 @@
-kit         rules  engines                          fixable (safe/unsafe/none)  untestable
-(untagged)  7      pattern 4, ruff 1, tree 1, ty 1  1/1/5                       2
+kit         rules  engines                          fixable (safe/unsafe/none)
+(untagged)  7      pattern 4, ruff 1, tree 1, ty 1  1/1/5
 
 Stays prose:
   kit py: carries no law at all

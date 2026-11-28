@@ -28,7 +28,7 @@ impl Verdict {
         trials
             .untested
             .iter()
-            .try_for_each(|untested| writeln!(out, "{}: untested: {}", untested.rule, untested.need.why()))?;
+            .try_for_each(|untested| writeln!(out, "{}: untested: {}", untested.rule, untested.why))?;
         if trials.failed > 0 || !trials.untested.is_empty() {
             writeln!(out)?;
         }

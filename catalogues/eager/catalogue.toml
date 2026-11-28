@@ -1,6 +1,7 @@
 name = "eager"
 version = "0.1.0"
 description = "The EAGER law for Python: the house's taxonomy, diction, contracts, banks and natures, as rules"
+require-cases = true
 
 ##### PROSE #####
 

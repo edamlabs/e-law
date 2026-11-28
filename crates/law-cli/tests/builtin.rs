@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use common::{Out, Outcome, Project, RUFF, TY, only, path_with, skip, stub};
+use common::{Out, Outcome, Project, RUFF, TACH, TY, only, path_with, skip, stub};
 use serde_json::Value;
 
 const DIGEST: &str = "catalogues/eager";
@@ -50,8 +50,12 @@ fn digest(project: &Project, source: &str) -> Result<(String, String), Box<dyn s
 
 fn stub_tools(project: &Project, stdout: &str) -> Result<std::ffi::OsString, Box<dyn std::error::Error>> {
     let dir = project.path().join("stubs");
-    for tool in [RUFF, TY] {
-        let version = if tool == RUFF { "0.17.6" } else { "0.0.112" };
+    let clean = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"ty"}},"results":[]}]}"#;
+    for (tool, version, stdout) in [
+        (RUFF, "0.17.6", stdout),
+        (TY, "0.0.112", clean),
+        (TACH, "0.35.3", stdout),
+    ] {
         stub(
             &dir,
             tool,
@@ -289,49 +293,25 @@ fn builtin_eager_every_ruff_rule_is_a_single_plain_code_with_its_own_cases() -> 
 
 #[test]
 fn builtin_eager_proves_itself_with_no_project_and_the_real_tools() -> Outcome {
-    let Some(path) = path_with(&[RUFF, TY]) else {
-        return skip("ruff and ty");
+    let Some(path) = path_with(&[RUFF, TY, TACH]) else {
+        return skip("ruff, ty and tach");
     };
     let out = Project::new()?.run_on(&path, &["test", "--catalogue", "eager"])?;
-    assert_eq!(
-        out.stdout,
-        "natures.declared-dependency: untested: needs a project\nnatures.layer-order: untested: needs a project\nnatures.no-forbidden-dependency: untested: needs a project\nnatures.no-cycle: untested: needs a project\nnatures.visible-dependency: untested: needs a project\nnatures.public-interface: untested: needs a project\nnatures.used-ignore: untested: needs a project\nnatures.ignore-reason: untested: needs a project\nnatures.declared-external: untested: needs a project\nnatures.no-unused-external: untested: needs a project\nnatures.declared-module-external: untested: needs a project\nnatures.no-forbidden-external: untested: needs a project\nnatures.provider-layout: untested: needs a directory\nost.logic-root: untested: needs a directory\nost.single-word-module: untested: needs a directory\nost.no-init: untested: needs a directory\nost.folder-vocabulary: untested: needs a directory\nost.no-toplevel-adapters: untested: needs a directory\nsymbolon.typed: untested: needs an environment\n\nTested 90 rules, 408 cases: 0 failed, 19 untested.\n"
-    );
+    assert_eq!(out.stdout, "Tested 109 rules, 446 cases: 0 failed, 0 untested.\n");
     assert_eq!((out.stderr.as_str(), out.code), ("", 0));
     Ok(())
 }
 
 #[test]
-fn builtin_eager_trial_json_lists_the_untested_with_what_they_need() -> Outcome {
-    let Some(path) = path_with(&[RUFF, TY]) else {
-        return skip("ruff and ty");
+fn builtin_eager_trial_json_has_no_untested_rule() -> Outcome {
+    let Some(path) = path_with(&[RUFF, TY, TACH]) else {
+        return skip("ruff, ty and tach");
     };
     let out = Project::new()?.run_on(&path, &["test", "--catalogue", "eager", "--output-format", "json"])?;
     let report: Value = serde_json::from_str(&out.stdout)?;
-    assert_eq!(report["failed"], 0);
     assert_eq!(
-        report["untested"],
-        serde_json::json!([
-            {"rule": "natures.declared-dependency", "need": "project"},
-            {"rule": "natures.layer-order", "need": "project"},
-            {"rule": "natures.no-forbidden-dependency", "need": "project"},
-            {"rule": "natures.no-cycle", "need": "project"},
-            {"rule": "natures.visible-dependency", "need": "project"},
-            {"rule": "natures.public-interface", "need": "project"},
-            {"rule": "natures.used-ignore", "need": "project"},
-            {"rule": "natures.ignore-reason", "need": "project"},
-            {"rule": "natures.declared-external", "need": "project"},
-            {"rule": "natures.no-unused-external", "need": "project"},
-            {"rule": "natures.declared-module-external", "need": "project"},
-            {"rule": "natures.no-forbidden-external", "need": "project"},
-            {"rule": "natures.provider-layout", "need": "directory"},
-            {"rule": "ost.logic-root", "need": "directory"},
-            {"rule": "ost.single-word-module", "need": "directory"},
-            {"rule": "ost.no-init", "need": "directory"},
-            {"rule": "ost.folder-vocabulary", "need": "directory"},
-            {"rule": "ost.no-toplevel-adapters", "need": "directory"},
-            {"rule": "symbolon.typed", "need": "environment"}
-        ])
+        (report["failed"].clone(), report["untested"].clone()),
+        (0.into(), serde_json::json!([]))
     );
     Ok(())
 }

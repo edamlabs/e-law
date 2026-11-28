@@ -60,6 +60,37 @@
   severity: error
   check: {engine: tach, code: UndeclaredDependency}
   fix: {safety: none, reason: "whether the dependency is declared or the import moves is a design decision on the layer map"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+            layers_explicit_depends_on = true
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+          src/pkg/a.py: "from pkg import b\n"
+          src/pkg/b.py: "y = 1\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+            layers_explicit_depends_on = true
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+          src/pkg/a.py: "from pkg import b\n"
+          src/pkg/b.py: "y = 1\n"
 
 - id: natures.layer-order
   message: "layers look only down: a module never imports a module of a higher layer"
@@ -67,6 +98,41 @@
   severity: error
   check: {engine: tach, code: LayerViolation}
   fix: {safety: none, reason: "the code that reaches up has to move down, or what it reaches has to be handed in from above"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+            layers = ["ui", "core"]
+
+            [[modules]]
+            path = "pkg.ui"
+            layer = "ui"
+            depends_on = ["pkg.core"]
+
+            [[modules]]
+            path = "pkg.core"
+            layer = "core"
+            depends_on = ["pkg.ui"]
+          src/pkg/ui.py: "from pkg import core\n"
+          src/pkg/core.py: "x = 1\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+            layers = ["ui", "core"]
+
+            [[modules]]
+            path = "pkg.ui"
+            layer = "ui"
+            depends_on = ["pkg.core"]
+
+            [[modules]]
+            path = "pkg.core"
+            layer = "core"
+            depends_on = ["pkg.ui"]
+          src/pkg/ui.py: "x = 1\n"
+          src/pkg/core.py: "from pkg import ui\n"
 
 - id: natures.no-forbidden-dependency
   message: "a module never imports what its tach.toml entry forbids in cannot_depend_on"
@@ -74,6 +140,39 @@
   severity: error
   check: {engine: tach, code: ForbiddenDependency}
   fix: {safety: none, reason: "the forbidden import has to be replaced by the port or the module the boundary allows"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+            layers_explicit_depends_on = true
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+            cannot_depend_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+          src/pkg/a.py: "x = 1\n"
+          src/pkg/b.py: "y = 1\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+            layers_explicit_depends_on = true
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+            cannot_depend_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+          src/pkg/a.py: "from pkg import b\n"
+          src/pkg/b.py: "y = 1\n"
 
 - id: natures.no-cycle
   message: "the modules' dependencies form no cycle"
@@ -83,6 +182,37 @@
   severity: error
   check: {engine: tach, code: CircularDependency}
   fix: {safety: none, reason: "which edge of the cycle goes is a layout decision: a cycle is a layout bug"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+            forbid_circular_dependencies = true
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+          src/pkg/a.py: "from pkg import b\n"
+          src/pkg/b.py: "y = 1\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+            forbid_circular_dependencies = true
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = ["pkg.a"]
+          src/pkg/a.py: "from pkg import b\n"
+          src/pkg/b.py: "from pkg import a\n"
 
 - id: natures.visible-dependency
   message: "a module depends only on modules whose visibility admits it"
@@ -92,6 +222,47 @@
   severity: error
   check: {engine: tach, code: Visibility}
   fix: {safety: none, reason: "widening a module's visibility or dropping the dependency is a decision on the boundary"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+            visibility = ["pkg.a"]
+
+            [[modules]]
+            path = "pkg.c"
+            depends_on = []
+          src/pkg/a.py: "from pkg import b\n"
+          src/pkg/b.py: "y = 1\n"
+          src/pkg/c.py: "z = 1\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+            visibility = ["pkg.c"]
+
+            [[modules]]
+            path = "pkg.c"
+            depends_on = []
+          src/pkg/a.py: "from pkg import b\n"
+          src/pkg/b.py: "y = 1\n"
+          src/pkg/c.py: "z = 1\n"
 
 - id: natures.public-interface
   message: "a module imports another only through what that module's interface exposes"
@@ -99,6 +270,43 @@
   severity: error
   check: {engine: tach, code: PrivateDependency}
   fix: {safety: none, reason: "the name either joins the interface or the import goes through one it already exposes"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [[interfaces]]
+            expose = ["y"]
+            from = ["pkg.b"]
+          src/pkg/a.py: "from pkg.b import y\n"
+          src/pkg/b.py: "y = 1\nz = 1\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = ["pkg.b"]
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [[interfaces]]
+            expose = ["y"]
+            from = ["pkg.b"]
+          src/pkg/a.py: "from pkg.b import z\n"
+          src/pkg/b.py: "y = 1\nz = 1\n"
 
 - id: natures.used-ignore
   message: "a tach-ignore ignores an import tach would otherwise refuse"
@@ -106,6 +314,43 @@
   severity: error
   check: {engine: tach, code: UnusedIgnoreDirective}
   fix: {safety: none, reason: "tach reports the directive, not its span inside the comment, so its removal is left to the hand"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "from pkg import b  # tach-ignore(legacy) pkg.b\n"
+          src/pkg/b.py: "y = 1\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "import os  # tach-ignore(legacy) pkg.b\n"
+          src/pkg/b.py: "y = 1\n"
 
 - id: natures.ignore-reason
   message: "a tach-ignore says why, between parentheses"
@@ -113,6 +358,43 @@
   severity: error
   check: {engine: tach, code: MissingIgnoreDirectiveReason}
   fix: {safety: none, reason: "the reason is a judgment only its author can write"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "from pkg import b  # tach-ignore(legacy) pkg.b\n"
+          src/pkg/b.py: "y = 1\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "from pkg import b  # tach-ignore pkg.b\n"
+          src/pkg/b.py: "y = 1\n"
 
 - id: natures.declared-external
   message: "a third-party package is imported only when its pyproject.toml declares it"
@@ -120,6 +402,35 @@
   severity: error
   check: {engine: tach, code: UndeclaredExternalDependency}
   fix: {safety: none, reason: "declaring the package pins a version and a dependency only its owner chooses"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+          pyproject.toml: |
+            [project]
+            name = "pkg"
+            version = "0"
+            dependencies = ["requests"]
+          src/pkg/a.py: "import requests\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+          pyproject.toml: |
+            [project]
+            name = "pkg"
+            version = "0"
+            dependencies = []
+          src/pkg/a.py: "import requests\n"
 
 - id: natures.no-unused-external
   message: "every third-party package pyproject.toml declares is imported"
@@ -129,6 +440,41 @@
   severity: error
   check: {engine: tach, code: UnusedExternalDependency}
   fix: {safety: none, reason: "a package imported only at run time, a plugin or a CLI, is unused to tach and needed all the same"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [rules]
+            unused_external_dependencies = "error"
+          pyproject.toml: |
+            [project]
+            name = "pkg"
+            version = "0"
+            dependencies = ["requests"]
+          src/pkg/a.py: "import requests\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [rules]
+            unused_external_dependencies = "error"
+          pyproject.toml: |
+            [project]
+            name = "pkg"
+            version = "0"
+            dependencies = ["requests"]
+          src/pkg/a.py: "import os\n"
 
 - id: natures.declared-module-external
   message: "a module imports a third-party package only when its tach.toml entry names it in depends_on_external"
@@ -136,6 +482,37 @@
   severity: error
   check: {engine: tach, code: ModuleUndeclaredExternalDependency}
   fix: {safety: none, reason: "whether the module may meet that package is a decision on its nature"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+            depends_on_external = ["requests"]
+          pyproject.toml: |
+            [project]
+            name = "pkg"
+            version = "0"
+            dependencies = ["requests"]
+          src/pkg/a.py: "import requests\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+            depends_on_external = ["httpx"]
+          pyproject.toml: |
+            [project]
+            name = "pkg"
+            version = "0"
+            dependencies = ["requests"]
+          src/pkg/a.py: "import requests\n"
 
 - id: natures.no-forbidden-external
   message: "a module never imports a third-party package its tach.toml entry forbids in cannot_depend_on_external"
@@ -143,6 +520,37 @@
   severity: error
   check: {engine: tach, code: ModuleForbiddenExternalDependency}
   fix: {safety: none, reason: "the package has to be reached through the provider that owns it"}
+  cases:
+    valid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+            cannot_depend_on_external = ["requests"]
+          pyproject.toml: |
+            [project]
+            name = "pkg"
+            version = "0"
+            dependencies = ["httpx"]
+          src/pkg/a.py: "import httpx\n"
+    invalid:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+            cannot_depend_on_external = ["requests"]
+          pyproject.toml: |
+            [project]
+            name = "pkg"
+            version = "0"
+            dependencies = ["requests"]
+          src/pkg/a.py: "import requests\n"
 
 - id: natures.provider-present
   message: "a provider's module, providers/<nature>/<capability>/<name>.py, holds its provider: a class ending in its nature"
@@ -302,3 +710,10 @@
     dirs: ["src/*/providers/drivers", "src/*/providers/adapters"]
     allow: ["*/"]
   fix: {safety: none, reason: "the capability is the module of the port the provider meets, and which port that is, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/drivers/database/psqlpy.py: "class PsqlpyDriver: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/drivers/psqlpy.py: "class PsqlpyDriver: ...\n"
