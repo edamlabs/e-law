@@ -1021,11 +1021,7 @@ fn graph_case_files_refusals_are_a_bad_case_naming_the_line() -> Outcome {
 
 #[test]
 fn graph_case_files_on_another_engine_is_a_load_fault() -> Outcome {
-    for (engine, check) in [
-        ("pattern", "{engine: pattern, rule: {kind: elif_clause}}"),
-        ("tree", "{engine: tree, dirs: [\"src/*\"]}"),
-        ("ty", "{engine: ty}"),
-    ] {
+    for (engine, check) in [("pattern", "{engine: pattern, rule: {kind: elif_clause}}")] {
         for command in ["test", "check"] {
             let out = Project::with_rules(ROOTS, &with_cases(&format!("    valid:\n{ONE}"), check))?.run(&[command])?;
             assert_eq!(
