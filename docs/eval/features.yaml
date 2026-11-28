@@ -107,3 +107,46 @@ features:
     kind: feature
     since: unknown
     plan: TODO_sentinel#12
+
+  ##### ENGINES #####
+
+  - id: engine.native
+    title: "what no other tool checks, read natively in one parse: tree, shape, pattern, profile, graph, metric"
+    description: >-
+      `law check` runs the native engines over one tree-sitter parse per file: paths and folders (`tree`), a module's
+      top level (`shape`), ast-grep rules in process (`pattern`), an entity against its kind (`profile`), import
+      cycles and orphans (`graph`), measures against a profile's thresholds (`metric`)
+      (`crates/law-cli/tests/{tree,shape,pattern,profile,graph,metric}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sentinel#5
+
+  - id: engine.tach
+    title: "NATURES' layers and declared dependencies checked through tach, under the catalogue's rule ids"
+    description: >-
+      The `natures.*` rules run tach on the project's own `tach.toml` and report its diagnostics as e-law findings;
+      `# tach-ignore` falls under the exceptions registry; e-law writes no tool configuration
+      (`crates/law-cli/tests/tach.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sentinel#7
+
+  - id: engine.parity
+    title: "the state tree's attributes stand for the modules beside them, checked statically"
+    description: >-
+      `ost.state-mirrors-tree` (engine `parity`) reports a class attribute or enum member that names no module beside
+      it; booting the lifespans and catching one object held at two paths stays the project's own `test_parity.py`
+      (`crates/law-cli/tests/parity_engine.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sentinel#8
+
+  - id: cli.outputs
+    title: "law check, rule, test, schema and report, in text, JSON, SARIF 2.1.0 and Markdown"
+    description: >-
+      `law check [--fix] [--unsafe-fixes] [--output-format text|json|sarif]` with ruff's exit codes, `law rule <id>`,
+      `law test`, `law schema`, `law report <run.json> --format md`; the SARIF validates against the OASIS schema
+      (`crates/law-cli/tests/{output,sarif,report,rule,schema}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sentinel#10
