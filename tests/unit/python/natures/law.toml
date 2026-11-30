@@ -1,0 +1,3 @@
+roots = ["src"]
+catalogues = ["eager"]
+select = ["natures.provider-*", "symbolon.provider-lifecycle", "symbolon.port-protocol", "lexis.no-abc-port"]
