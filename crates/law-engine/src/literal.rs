@@ -10,18 +10,23 @@ const START: &str = "string_start";
 const CONTENT: &str = "string_content";
 const END: &str = "string_end";
 const STATEMENT: &str = "expression_statement";
+const PAIR: &str = "pair";
+const KEY: &str = "key";
+const VALUE: &str = "value";
 const QUOTES: [char; 2] = ['"', '\''];
 const PREFIXES: &str = "rRuU";
 const DOT: char = '.';
 
 /// A string literal that is nothing but a dotted name of identifiers, the way `mocker.patch("pkg.mod.X")` writes a
 /// module: where its text sits, and what it says. Byte strings, f-strings, strings with an escape, docstrings and
-/// bare string statements are not names, whatever they spell.
+/// bare string statements are not names, whatever they spell. When it is the value of a dictionary entry whose key is
+/// a plain string, that key — the shape of a lazy-export table, `{"Name": "pkg.mod"}`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Literal {
     pub(crate) path: PathBuf,
     pub(crate) bytes: Range<usize>,
     pub(crate) value: String,
+    pub(crate) key: Option<String>,
 }
 
 impl Literal {
@@ -44,10 +49,8 @@ impl Literal {
             .is_some_and(|prefix| prefix.chars().all(|letter| PREFIXES.contains(letter)))
     }
 
-    fn of(path: &Path, node: &Syntax<'_>) -> Option<Self> {
-        if node.parent().is_some_and(|above| above.kind() == STATEMENT) {
-            return None;
-        }
+    /// The text of a plain string with no escape, no prefix other than the harmless ones and no interpolation.
+    fn contents<'t>(node: &Syntax<'t>) -> Option<Syntax<'t>> {
         let mut content = None;
         for child in node.children() {
             match &*child.kind() {
@@ -57,12 +60,28 @@ impl Literal {
                 _ => return None,
             }
         }
-        let content = content?;
+        content
+    }
+
+    /// The key of the dictionary entry the node is the value of, when it is a plain string.
+    fn keyed(node: &Syntax<'_>) -> Option<String> {
+        let pair = node.parent().filter(|above| above.kind() == PAIR)?;
+        pair.field(VALUE).filter(|value| value.range() == node.range())?;
+        let key = pair.field(KEY).filter(|key| key.kind() == STRING)?;
+        Self::contents(&key).map(|content| content.text().into_owned())
+    }
+
+    fn of(path: &Path, node: &Syntax<'_>) -> Option<Self> {
+        if node.parent().is_some_and(|above| above.kind() == STATEMENT) {
+            return None;
+        }
+        let content = Self::contents(node)?;
         let value = content.text().into_owned();
         Self::dotted(&value).then(|| Self {
             path: path.to_owned(),
             bytes: content.range(),
             value,
+            key: Self::keyed(node),
         })
     }
 

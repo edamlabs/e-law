@@ -28,8 +28,10 @@ const ANNOTATION: &str = "type";
 const GUARD: &str = "TYPE_CHECKING";
 const FINAL: &str = "Final";
 const UNDERSCORE: char = '_';
-const EFFECTS: [&str; 7] = [
-    "call",
+const CALL: &str = "call";
+const CALLEE: &str = "function";
+const ALIAS_STATEMENT: &str = "type_alias_statement";
+const EFFECTS: [&str; 6] = [
     "lambda",
     "await",
     "list_comprehension",
@@ -102,6 +104,7 @@ struct Unit {
     binds: Vec<String>,
     reads: BTreeSet<String>,
     constant: bool,
+    callees: Option<BTreeSet<String>>,
 }
 
 /// What becomes of a unit in the entity module.
@@ -363,8 +366,18 @@ impl<'t> Anatomy<'t> {
         }
     }
 
+    /// The name a `type X = ...` statement binds.
+    fn aliased(node: &Syntax<'_>) -> Vec<String> {
+        node.field(LEFT)
+            .and_then(|left| left.dfs().find(|name| name.kind() == IDENTIFIER))
+            .map(|name| name.text().into_owned())
+            .into_iter()
+            .collect()
+    }
+
     /// Whether a statement is a constant a split may carry: an assignment of names written in capitals, or annotated
-    /// `Final`, whose value holds no call, lambda, await or comprehension.
+    /// `Final`, whose value holds no lambda, await or comprehension. A call is let through here and judged by
+    /// `Self::calling`, which knows what the module's names are.
     fn constant(node: &Syntax<'_>) -> bool {
         let Some(inner) = node.children().find(ast_grep_core::Node::is_named) else {
             return false;
@@ -394,6 +407,26 @@ impl<'t> Anatomy<'t> {
                 .is_none_or(|value| value.dfs().all(|part| !EFFECTS.contains(&&*part.kind())))
     }
 
+    /// The name a callee begins with: `a` for `a(...)` and for `a.b.c(...)`.
+    fn rooted(callee: &Syntax<'_>) -> Option<String> {
+        match &*callee.kind() {
+            IDENTIFIER => Some(callee.text().into_owned()),
+            ATTRIBUTE => callee.field(OBJECT).and_then(|object| Self::rooted(&object)),
+            _ => None,
+        }
+    }
+
+    /// The names the calls of a statement begin with; none when it does not call.
+    fn callees(node: &Syntax<'_>) -> Option<BTreeSet<String>> {
+        let calls: Vec<Syntax<'_>> = node.dfs().filter(|part| part.kind() == CALL).collect();
+        (!calls.is_empty()).then(|| {
+            calls
+                .iter()
+                .filter_map(|call| call.field(CALLEE).and_then(|callee| Self::rooted(&callee)))
+                .collect()
+        })
+    }
+
     fn part(
         path: &Path,
         text: &str,
@@ -420,8 +453,53 @@ impl<'t> Anatomy<'t> {
                 }
             }
             STATEMENT => Self::assigned(node).ok_or_else(placeless),
+            ALIAS_STATEMENT => Ok((Part::Retained, Self::aliased(node))),
             IF => Ok((Part::Guard(Guard::of(path, text, node, line)?), Vec::new())),
             _ => Err(placeless()),
+        }
+    }
+
+    /// A constant that calls is model data only where it calls what moves with it: each callee is an import of the
+    /// module or a constant or companion that moves, and no name it reads stays in the entity module (a builtin
+    /// such as `str` is no name of the module). Its evaluation then moves from the entity module's import to
+    /// `models.py`'s, which is safe: the entity module imports `models.py` before it reads a name that moved, the
+    /// imports the call needs move with it, and what it calls is no code of the module. A call to a function of the
+    /// module, or to anything no import serves, keeps the constant in the entity module.
+    fn calling(units: &mut [Unit]) {
+        let imported: BTreeSet<String> = units
+            .iter()
+            .flat_map(|unit| match &unit.part {
+                Part::Import(statement) => statement.items.iter().map(|item| item.binding.clone()).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        loop {
+            let (moving, staying): (Vec<&Unit>, Vec<&Unit>) =
+                units.iter().partition(|unit| unit.companion() || unit.constant);
+            let names = |those: &[&Unit]| -> BTreeSet<String> {
+                those.iter().flat_map(|unit| unit.binds.iter().cloned()).collect()
+            };
+            let (moving, staying) = (names(&moving), names(&staying));
+            let unserved: Vec<usize> = units
+                .iter()
+                .enumerate()
+                .filter(|(_, unit)| unit.constant)
+                .filter(|(_, unit)| {
+                    unit.callees.as_ref().is_some_and(|callees| {
+                        callees
+                            .iter()
+                            .any(|name| !imported.contains(name) && !moving.contains(name))
+                            || unit.reads.iter().any(|name| staying.contains(name))
+                    })
+                })
+                .map(|(at, _)| at)
+                .collect();
+            if unserved.is_empty() {
+                break;
+            }
+            for at in unserved {
+                units[at].constant = false;
+            }
         }
     }
 
@@ -461,7 +539,7 @@ impl<'t> Anatomy<'t> {
         for node in tree.root().children() {
             let rows = node.start_pos().line()..node.end_pos().line();
             let (part, binds) = Self::part(path, text, &node, suffix, rows.start + 1)?;
-            let constant = matches!(part, Part::Retained) && Self::constant(&node);
+            let constant = matches!(part, Part::Retained) && (node.kind() == ALIAS_STATEMENT || Self::constant(&node));
             let mut start = node.range().start;
             let mut above = rows.start;
             if !matches!(part, Part::Comment) {
@@ -480,8 +558,10 @@ impl<'t> Anatomy<'t> {
                 binds,
                 reads: Self::reads(&node),
                 constant,
+                callees: Self::callees(&node),
             });
         }
+        Self::calling(&mut units);
         Self::promote(&mut units);
         Ok(Self { path, text, units })
     }

@@ -64,7 +64,7 @@ pub(crate) enum Refusal {
     #[error("{}: no companion to move to `models.py`: a move alone fixes nothing", path.display())]
     Barren { path: PathBuf },
     /// A module that is nothing but companions: no entity would stay.
-    #[error("{}: nothing but companions: no entity would stay in the module", path.display())]
+    #[error("{}: nothing but companions: no class ends in the suffix of the kind, so no entity would stay: rename the entity first", path.display())]
     Hollow { path: PathBuf },
     /// A module of the split's package that already exists, where the split would write.
     #[error("{}: already there, where the split writes", path.display())]

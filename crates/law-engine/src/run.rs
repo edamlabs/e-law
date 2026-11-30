@@ -457,6 +457,10 @@ impl Run {
         let mut reserved = Sink::default();
         self.ledger
             .license(&sink.pragmas, &self.roster, &self.pragma, &mut used, &mut reserved);
+        // The finding of the pragma rule is never silenced, but its fix is a fix like any: not applied unless chosen.
+        if !self.selection.chooses(self.pragma.id(), self.pragma.tags()) {
+            reserved.findings.iter_mut().for_each(|finding| finding.fix = None);
+        }
         self.ledger.expired(&self.expired, &mut reserved);
         if !explicit {
             self.ledger

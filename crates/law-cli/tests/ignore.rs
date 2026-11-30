@@ -449,3 +449,22 @@ fn ignore_tree_a_directory_finding_has_no_line_to_carry_a_pragma() -> Outcome {
     );
     Ok(())
 }
+
+#[test]
+fn ignore_former_form_is_not_respelled_by_a_fix_when_the_pragma_rule_is_not_selected() -> Outcome {
+    let code = "danger(1)  # ast-grep-ignore: t.danger\n";
+    for args in [
+        vec!["--fix", "--select", "t.danger"],
+        vec!["--fix", "--ignore", "law.pragma"],
+    ] {
+        let project = one(TWO, code)?;
+        licensed(&project, "[\"src\"]", &["t.danger"], "src/a.py")?;
+        project.check(&args)?;
+        assert_eq!(
+            std::fs::read_to_string(project.path().join("src/a.py"))?,
+            code,
+            "{args:?}"
+        );
+    }
+    Ok(())
+}

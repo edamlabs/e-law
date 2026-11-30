@@ -90,7 +90,8 @@ features:
       `<dir>/<name>/<kind>.py` with the entity and its other code and `<dir>/<name>/models.py` with the companions, each
       with exactly the imports its code uses, and rewrites every importer by the name it takes: a `from` import
       split by home, a plain `import` and its attribute chains, an aliased or module-as-name import bound once per home
-      it reaches, the strings that name a part. A move alone is never offered: no companion, nothing but companions, a
+      it reaches, the strings that name a part, a lazy-export entry `{"Name": "pkg.mod"}` by its key. A constant
+      (a call of imports included) or a `type X = ...` alias a companion reads goes with it. A move alone is never offered: no companion, nothing but companions, a
       companion that reads a constant, a function or the entity, a top-level statement with effects, a star import, a
       `models.py` already there, or a use of the module no name can route leaves the finding with no fix and the tree
       untouched (`crates/law-cli/tests/split.rs`, `crates/law-cli/tests/stratify.rs`, the `stratify` live case).

@@ -413,9 +413,15 @@ impl Dividing<'_> {
                 part,
             )
         };
-        let part = value[name.len()..].strip_prefix(DOT).ok_or_else(|| refuse(name))?;
-        let part = part.split(DOT).next().unwrap_or_default();
-        let home = self.routes.get(part).copied().ok_or_else(|| refuse(part))?;
+        // The module alone is no part, but a lazy-export entry `{"Name": "pkg.mod"}` says which: its key.
+        let home = match (value[name.len()..].strip_prefix(DOT), &literal.key) {
+            (Some(part), _) => {
+                let part = part.split(DOT).next().unwrap_or_default();
+                self.routes.get(part).copied().ok_or_else(|| refuse(part))?
+            }
+            (None, Some(key)) => self.routes.get(key).copied().ok_or_else(|| refuse(name))?,
+            (None, None) => return Err(refuse(name)),
+        };
         let start = literal.bytes.start;
         Ok(Some((start..start + name.len(), self.spelled(name, home)?)))
     }

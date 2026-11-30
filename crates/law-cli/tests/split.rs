@@ -897,6 +897,243 @@ class CacheEngine: ...
     )
 }
 
+#[test]
+fn split_a_constant_built_by_a_call_to_imports_goes_with_its_companions() -> Outcome {
+    split(
+        "from datetime import timedelta
+from typing import Final
+
+MARGIN: Final[timedelta] = timedelta(minutes=5)
+
+
+class CacheKey:
+    margin = MARGIN
+
+
+class CacheEngine: ...
+",
+        "class CacheEngine: ...
+",
+        "from datetime import timedelta
+from typing import Final
+
+MARGIN: Final[timedelta] = timedelta(minutes=5)
+
+
+class CacheKey:
+    margin = MARGIN
+",
+    )
+}
+
+#[test]
+fn split_a_call_that_reads_a_constant_that_calls_moves_with_it_and_the_entity_imports_what_it_reads() -> Outcome {
+    split(
+        "from datetime import timedelta
+
+BASE = timedelta(minutes=5)
+LIMIT = timedelta(seconds=BASE.seconds)
+
+
+class CacheKey:
+    limit = LIMIT
+
+
+class CacheEngine:
+    limit = LIMIT
+",
+        "from pkg.engines.cache.models import LIMIT
+
+
+class CacheEngine:
+    limit = LIMIT
+",
+        "from datetime import timedelta
+
+BASE = timedelta(minutes=5)
+LIMIT = timedelta(seconds=BASE.seconds)
+
+
+class CacheKey:
+    limit = LIMIT
+",
+    )
+}
+
+#[test]
+fn split_a_call_may_pass_builtins_to_what_it_calls() -> Outcome {
+    split(
+        "from typing import Final, TypedDict
+
+Ref: Final = TypedDict(\"Ref\", {\"id\": str})
+
+
+class CacheKey:
+    ref: Ref
+
+
+class CacheEngine: ...
+",
+        "class CacheEngine: ...
+",
+        "from typing import Final, TypedDict
+
+Ref: Final = TypedDict(\"Ref\", {\"id\": str})
+
+
+class CacheKey:
+    ref: Ref
+",
+    )
+}
+
+#[test]
+fn split_a_call_that_reads_what_stays_or_is_no_import_is_still_refused() -> Outcome {
+    refused(
+        "from datetime import timedelta
+
+base = 3
+LIMIT = timedelta(seconds=base)
+
+
+class CacheKey:
+    limit = LIMIT
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `LIMIT`",
+    )?;
+    refused(
+        "def build() -> int: ...
+
+
+LIMIT = build()
+
+
+class CacheKey:
+    limit = LIMIT
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `LIMIT`",
+    )?;
+    refused(
+        "from datetime import timedelta
+
+LIMIT = timedelta(seconds=(lambda: 3)())
+
+
+class CacheKey:
+    limit = LIMIT
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `LIMIT`",
+    )
+}
+
+///// PEP 695 aliases: declarations /////
+
+#[test]
+fn split_a_type_alias_a_companion_reads_goes_to_models_with_it() -> Outcome {
+    split(
+        "type Name = str
+
+
+class CacheKey:
+    name: Name
+
+
+class CacheEngine: ...
+",
+        "class CacheEngine: ...
+",
+        "type Name = str
+
+
+class CacheKey:
+    name: Name
+",
+    )
+}
+
+#[test]
+fn split_a_type_alias_both_read_goes_to_models_and_the_entity_imports_it() -> Outcome {
+    split(
+        "type Name[T] = dict[str, T]
+
+
+class CacheKey:
+    name: Name[int]
+
+
+class CacheEngine:
+    name: Name[str]
+",
+        "from pkg.engines.cache.models import Name
+
+
+class CacheEngine:
+    name: Name[str]
+",
+        "type Name[T] = dict[str, T]
+
+
+class CacheKey:
+    name: Name[int]
+",
+    )
+}
+
+#[test]
+fn split_a_type_alias_only_the_entity_reads_stays_and_imports_the_companion_it_names() -> Outcome {
+    split(
+        "type Keys = list[CacheKey]
+
+
+class CacheKey: ...
+
+
+class CacheEngine:
+    keys: Keys
+",
+        "from pkg.engines.cache.models import CacheKey
+
+
+type Keys = list[CacheKey]
+
+
+class CacheEngine:
+    keys: Keys
+",
+        "class CacheKey: ...
+",
+    )
+}
+
+#[test]
+fn split_a_type_alias_a_companion_reads_that_reads_what_stays_is_refused() -> Outcome {
+    refused(
+        "type Alias = CacheEngine
+
+
+class CacheKey:
+    alias: Alias
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `CacheEngine`",
+    )
+}
+
 ///// TYPE_CHECKING blocks: imports, each file with what its code uses /////
 
 #[test]
@@ -1459,6 +1696,77 @@ class CacheEngine: ...
     )
 }
 
+///// lazy-export tables: a name and the module that holds it /////
+
+const TABLE: &str = "from collections.abc import Mapping
+from importlib import import_module
+from types import MappingProxyType
+from typing import Final
+
+PUBLIC: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        \"CacheKey\": \"pkg.engines.cache\",
+        \"CacheEngine\": \"pkg.engines.cache\",
+        \"Other\": \"pkg.other\",
+    }
+)
+
+
+def load(name: str) -> object:
+    return getattr(import_module(PUBLIC[name]), name)
+";
+
+#[test]
+fn split_a_lazy_table_entry_names_the_home_of_its_key() -> Outcome {
+    let project = world(
+        "class CacheKey: ...\n\n\nclass CacheEngine: ...\n",
+        &[("src/pkg/__init__.py", TABLE)],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "src/pkg/__init__.py")?,
+        TABLE
+            .replace(
+                "\"CacheKey\": \"pkg.engines.cache\"",
+                "\"CacheKey\": \"pkg.engines.cache.models\""
+            )
+            .replace(
+                "\"CacheEngine\": \"pkg.engines.cache\"",
+                "\"CacheEngine\": \"pkg.engines.cache.engine\""
+            )
+    );
+    Ok(())
+}
+
+#[test]
+fn split_a_module_named_whole_by_anything_but_a_lazy_table_entry_of_its_own_name_is_refused() -> Outcome {
+    let source = "class CacheKey: ...\n\n\nclass CacheEngine: ...\n";
+    refused(
+        source,
+        &[("src/pkg/__init__.py", "TABLE = {\"Alias\": \"pkg.engines.cache\"}\n")],
+        "`pkg.engines.cache` is no name the split can route",
+    )?;
+    refused(
+        source,
+        &[("src/pkg/__init__.py", "TABLE = {NAME: \"pkg.engines.cache\"}\n")],
+        "`pkg.engines.cache` is no name the split can route",
+    )?;
+    refused(
+        source,
+        &[("src/pkg/__init__.py", "TABLE = [\"pkg.engines.cache\"]\n")],
+        "`pkg.engines.cache` is no name the split can route",
+    )?;
+    refused(
+        source,
+        &[(
+            "src/pkg/__init__.py",
+            "TABLE = {\"CacheKey\": \"pkg.engines.cache\".upper()}\n",
+        )],
+        "`pkg.engines.cache` is no name the split can route",
+    )
+}
+
 #[test]
 fn split_a_models_module_that_exists_is_not_merged_into_and_refuses() -> Outcome {
     let source = "class CacheKey: ...\n\n\nclass CacheEngine: ...\n";
@@ -1487,7 +1795,7 @@ fn split_a_module_of_companions_only_is_refused_for_it_would_leave_no_entity() -
     refused(
         "class CacheKey: ...\n\n\nclass CacheHit: ...\n",
         &[],
-        "nothing but companions",
+        "no class ends in the suffix of the kind, so no entity would stay: rename the entity first",
     )
 }
 
