@@ -260,3 +260,29 @@ fn patch_takes_no_move() -> Outcome {
     assert_eq!(text, "Xbc");
     Ok(())
 }
+
+#[test]
+fn project_a_split_moves_edits_and_creates_in_memory() -> Outcome {
+    let files: BTreeMap<PathBuf, String> =
+        [(PathBuf::from("src/a.py"), "class A: ...\nclass B: ...\n".to_owned())].into();
+    let split = finding(
+        "t.s",
+        "src/a.py",
+        "unsafe",
+        &[
+            replace("src/a.py", 0, 13, ""),
+            serde_json::json!({"edit": "create", "path": "src/a/models.py", "text": "class A: ...\n"}),
+            serde_json::json!({"edit": "move", "from": "src/a.py", "to": "src/a/engine.py"}),
+        ],
+    )?;
+    let (after, applied) = project(&files, &[split], Safety::Unsafe);
+    assert!(applied.faults.is_empty(), "{:?}", applied.faults);
+    assert_eq!(
+        after.into_iter().collect::<Vec<_>>(),
+        [
+            (PathBuf::from("src/a/engine.py"), "class B: ...\n".to_owned()),
+            (PathBuf::from("src/a/models.py"), "class A: ...\n".to_owned()),
+        ]
+    );
+    Ok(())
+}

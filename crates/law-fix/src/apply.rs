@@ -70,10 +70,12 @@ impl Staged {
         }
         let dir = to.parent().unwrap_or_else(|| Path::new("."));
         Self::dirs(dir, made).map_err(at(&to))?;
-        let permissions = fs::metadata(&from).map_err(at(&from))?.permissions();
         let mut temp = NamedTempFile::new_in(dir).map_err(at(&to))?;
         temp.write_all(item.after.as_bytes()).map_err(at(&to))?;
-        temp.as_file().set_permissions(permissions).map_err(at(&to))?;
+        if !item.made {
+            let permissions = fs::metadata(&from).map_err(at(&from))?.permissions();
+            temp.as_file().set_permissions(permissions).map_err(at(&to))?;
+        }
         if from != to {
             NamedTempFile::new_in(from.parent().unwrap_or_else(|| Path::new("."))).map_err(at(&from))?;
         }
@@ -114,7 +116,7 @@ impl Staged {
                 continue;
             };
             let to = root.join(&item.to);
-            let moved = item.from != item.to;
+            let moved = item.from != item.to || item.made;
             let landed = if moved {
                 temp.persist_noclobber(&to)
             } else {
@@ -257,8 +259,7 @@ pub fn patch(path: &Path, text: &str, findings: &[Finding], allow: Safety) -> (S
     let within = |finding: &Finding| {
         finding.fix.iter().flat_map(|fix| &fix.edits).all(|edit| match edit {
             Edit::Replace { path: edited, .. } => edited == path,
-            Edit::Create { .. } => true,
-            Edit::Move { .. } | Edit::Delete { .. } => false,
+            Edit::Create { .. } | Edit::Move { .. } | Edit::Delete { .. } => false,
         })
     };
     let local: Vec<Finding> = findings.iter().filter(|finding| within(finding)).cloned().collect();

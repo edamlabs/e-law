@@ -166,10 +166,10 @@ fn stratify_only_the_entity_rules_carry_a_fix_and_it_is_an_unsafe_move() -> Outc
 }
 
 #[test]
-fn stratify_the_fix_moves_the_entity_and_its_importers_and_the_next_check_offers_none() -> Outcome {
+fn stratify_the_fix_splits_the_entity_from_its_companions_and_the_next_check_offers_none() -> Outcome {
     let project = world(&[
-        ("src/pkg/engines/cache.py", lines(501)),
-        ("src/pkg/app.py", "from pkg.engines.cache import x0\n".to_owned()),
+        ("src/pkg/engines/cache.py", lines(501) + "\n\nclass Row: ...\n"),
+        ("src/pkg/app.py", "from pkg.engines.cache import x, Row\n".to_owned()),
     ])?;
     let id = "stratify.entity-lines";
     let kept = project.check(&["--select", id, "--fix"])?;
@@ -180,12 +180,41 @@ fn stratify_the_fix_moves_the_entity_and_its_importers_and_the_next_check_offers
     assert!(!project.path().join("src/pkg/engines/cache.py").exists());
     assert_eq!(
         std::fs::read_to_string(project.path().join("src/pkg/app.py"))?,
-        "from pkg.engines.cache.engine import x0\n"
+        "from pkg.engines.cache.engine import x\nfrom pkg.engines.cache.models import Row\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(project.path().join("src/pkg/engines/cache/models.py"))?,
+        "class Row: ...\n"
     );
     let again = project.json(&["--select", id])?;
     let findings = again["findings"].as_array().ok_or("no findings")?;
     assert_eq!(findings.len(), 1, "{again}");
     assert_eq!(findings[0]["path"], "src/pkg/engines/cache/engine.py");
     assert!(findings[0]["fix"].is_null());
+    Ok(())
+}
+
+#[test]
+fn stratify_a_module_over_its_lines_with_no_companion_is_found_and_never_moved_alone() -> Outcome {
+    let project = world(&[("src/pkg/engines/cache.py", lines(501))])?;
+    let out = project.check(&["--select", "stratify.entity-lines", "--fix", "--unsafe-fixes"])?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(out.stderr, "");
+    assert!(out.stdout.contains("stratify.entity-lines"), "{}", out.stdout);
+    assert!(project.path().join("src/pkg/engines/cache.py").exists());
+    assert!(!project.path().join("src/pkg/engines/cache").exists());
+    Ok(())
+}
+
+#[test]
+fn stratify_the_companions_fix_leaves_the_entity_with_none_and_models_unmeasured() -> Outcome {
+    let source = classes(4, "") + "\nclass CacheEngine:\n    row: Row0\n";
+    let project = world(&[("src/pkg/engines/cache.py", source)])?;
+    let id = "stratify.entity-companions";
+    let done = project.check(&["--select", id, "--fix", "--unsafe-fixes"])?;
+    assert_eq!(done.code, 0, "{done:?}");
+    let again = project.json(&["--select", "stratify.*"])?;
+    assert_eq!(again["findings"].as_array().ok_or("no findings")?.len(), 0, "{again}");
+    assert!(project.path().join("src/pkg/engines/cache/models.py").exists());
     Ok(())
 }

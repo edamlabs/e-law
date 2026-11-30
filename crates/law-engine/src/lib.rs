@@ -1,6 +1,7 @@
 //! The engine trait and the native engines.
 
 mod absolute;
+mod anatomy;
 mod ancestry;
 mod bank;
 mod census;
@@ -31,6 +32,7 @@ mod run;
 mod scope;
 mod shape;
 mod source;
+mod split;
 mod timing;
 mod tree;
 mod trial;

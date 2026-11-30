@@ -209,20 +209,56 @@ fn apply_missing_file_is_an_io_fault() -> Outcome {
     Ok(())
 }
 
+fn create(path: &str, text: &str) -> serde_json::Value {
+    serde_json::json!({"edit": "create", "path": path, "text": text})
+}
+
 #[test]
-fn apply_create_is_an_unsupported_fault_and_touches_nothing() -> Outcome {
+fn apply_create_writes_the_new_file_with_its_folders_and_edits_the_rest() -> Outcome {
     let dir = tree(&[("a.py", b"abc")])?;
-    let create = finding(
+    let made = finding(
+        "t.c",
+        "a.py",
+        "unsafe",
+        &[replace("a.py", 0, 1, "X"), create("n/m.py", "x = 1\n")],
+    )?;
+    let applied = apply(dir.path(), &[made], Safety::Unsafe);
+    assert!(applied.faults.is_empty(), "{:?}", applied.faults);
+    assert_eq!(applied.fixed.len(), 1);
+    assert_eq!(read(dir.path(), "n/m.py")?, "x = 1\n");
+    assert_eq!(read(dir.path(), "a.py")?, "Xbc");
+    Ok(())
+}
+
+#[test]
+fn apply_create_onto_a_file_that_exists_is_a_fault_and_touches_nothing() -> Outcome {
+    let dir = tree(&[("a.py", b"abc"), ("n.py", b"mine")])?;
+    let made = finding(
         "t.c",
         "a.py",
         "safe",
-        &[serde_json::json!({"edit": "create", "path": "n.py", "text": "x"})],
+        &[replace("a.py", 0, 1, "X"), create("n.py", "x")],
     )?;
-    let applied = apply(dir.path(), &[create], Safety::Safe);
-    assert!(matches!(applied.faults.as_slice(), [Fault::Unsupported { .. }]));
+    let applied = apply(dir.path(), &[made], Safety::Safe);
+    assert!(
+        matches!(applied.faults.as_slice(), [Fault::Occupied { .. }]),
+        "{:?}",
+        applied.faults
+    );
     assert!(applied.fixed.is_empty());
     assert_eq!(read(dir.path(), "a.py")?, "abc");
-    assert!(!dir.path().join("n.py").exists());
+    assert_eq!(read(dir.path(), "n.py")?, "mine");
+    Ok(())
+}
+
+#[test]
+fn apply_two_creates_of_one_path_take_the_first_and_leave_the_second_for_a_later_pass() -> Outcome {
+    let dir = tree(&[("a.py", b"abc")])?;
+    let first = finding("t.c", "a.py", "safe", &[create("n.py", "one")])?;
+    let second = finding("t.c", "a.py", "safe", &[create("n.py", "two")])?;
+    let applied = apply(dir.path(), &[first, second], Safety::Safe);
+    assert_eq!((applied.fixed.len(), applied.skipped.len()), (1, 1));
+    assert_eq!(read(dir.path(), "n.py")?, "one");
     Ok(())
 }
 

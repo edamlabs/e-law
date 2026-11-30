@@ -1,3 +1,1 @@
-src/shop/engines/cache/engine.py:1:1: stratify.entity-companions an entity past its measure becomes a package: `<kind>s/<name>/<kind>.py` beside its `models.py`; the fix moves the module and its imports, its companions go to `models.py` by hand: 4 companions, over 3
-
-Found 1 finding (0 errors, 1 warning).
+All checks passed.
