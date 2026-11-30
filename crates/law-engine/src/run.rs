@@ -312,7 +312,7 @@ impl Run {
         let declared: BTreeMap<_, _> = ScopeMatcher::profiles(&loaded.catalogues)
             .into_iter()
             .map(|(kind, profile)| match overrides.get(&kind) {
-                Some(over) => (kind, profile.tuned(&over.thresholds)),
+                Some(over) => (kind, profile.tuned(over)),
                 None => (kind, profile),
             })
             .collect();

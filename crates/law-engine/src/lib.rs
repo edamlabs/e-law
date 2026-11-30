@@ -12,6 +12,7 @@ mod environment;
 mod exception;
 mod factory;
 mod fault;
+mod fold;
 mod graph;
 mod ignore;
 mod listing;

@@ -8,6 +8,7 @@ use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::invalid::{Invalid, Refusal};
+use crate::profile::{Kind, Overrides};
 
 const BAD_FIXED: &str = "a fixed case sets `code` and a text to `expect`, with an optional `path`, or a non-empty `files` and a table of files to `expect`, with no `path`";
 const BAD_CASE: &str = "a case sets `code`, with an optional `path`, or a non-empty `files`, with no `path`";
@@ -61,6 +62,10 @@ pub struct Cases {
     /// Snippets the rule's fix must resolve.
     #[serde(default)]
     pub fixed: Vec<FixedCase>,
+    /// What the cases stand in for a project that overrides, per profile kind: the port a kind descends from, which a
+    /// catalogue cannot know.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub profiles: BTreeMap<Kind, Overrides>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

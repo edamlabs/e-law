@@ -74,7 +74,7 @@ impl TreeRule {
                 let path = dir.join(entry.trim_end_matches('/'));
                 let fix = match remedy {
                     TreeRemedy::Drop => self.drop(root, &path),
-                    TreeRemedy::Split | TreeRemedy::Nest(_) | TreeRemedy::Rename => None,
+                    TreeRemedy::Split | TreeRemedy::Nest(_) | TreeRemedy::Rename | TreeRemedy::Fold => None,
                 };
                 (path, fix)
             }
@@ -121,6 +121,17 @@ impl TreeRule {
             .collect()
     }
 
+    /// The module that holds the entity of a package of one: the only class of `suffix` under the directory sits in a
+    /// module of its own, whose entry is returned; none for a family, a package with no entity, or an entity below a folder.
+    fn packaged(root: &Path, dir: &Path, suffix: &str) -> Option<String> {
+        match Self::entities(root, dir, suffix).as_slice() {
+            [(path, _)] if path.parent() == Some(dir) => {
+                path.file_name().map(|name| name.to_string_lossy().into_owned())
+            }
+            _ => None,
+        }
+    }
+
     /// An entity package: the only class of its suffix under the directory sits in one of its own modules, and the
     /// package is stratified, holding something beside that module, or the module bears the package's own name.
     fn entity(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, suffix: &str, sink: &mut Sink) {
@@ -142,9 +153,20 @@ impl TreeRule {
             .entity
             .iter()
             .for_each(|suffix| self.entity(root, dir, entries, suffix, sink));
+        let holder = match self
+            .spec
+            .package
+            .as_deref()
+            .map(|suffix| Self::packaged(root, dir, suffix))
+        {
+            Some(None) => return,
+            Some(Some(module)) => Some(module),
+            None => None,
+        };
         self.spec.allow.iter().for_each(|allow| {
             entries
                 .iter()
+                .filter(|entry| holder.as_ref() != Some(*entry))
                 .filter(|entry| !allow.iter().any(|glob| glob.matches(entry.as_str())))
                 .for_each(|entry| self.found(root, dir, entry, &format!("{entry} is not allowed"), sink));
         });
@@ -206,6 +228,7 @@ impl TreeRule {
             TreeRemedy::Split => Way::Split,
             TreeRemedy::Nest(under) => Way::Nest(under.clone()),
             TreeRemedy::Rename => Way::Rename(self.spec.entity.as_deref()?.to_lowercase()),
+            TreeRemedy::Fold => Way::Fold,
         };
         Some(Relocating {
             rule: self.rule.id.clone(),

@@ -410,7 +410,12 @@ fn measured(rule: &Rule, file: &Path, declared: &BTreeMap<&Kind, &Profile>) -> V
 }
 
 fn judged<'a>(rule: &'a Rule, file: &'a Path, declared: &'a BTreeMap<&Kind, &Profile>) -> Vec<Fault> {
-    let Check::Profile(ProfileSpec { kinds, aspect }) = &rule.check else {
+    let Check::Profile(ProfileSpec {
+        kinds,
+        aspect,
+        optional,
+    }) = &rule.check
+    else {
         return measured(rule, file, declared);
     };
     kinds
@@ -420,7 +425,7 @@ fn judged<'a>(rule: &'a Rule, file: &'a Path, declared: &'a BTreeMap<&Kind, &Pro
                 path: file.to_owned(),
                 kind: kind.clone(),
             }),
-            Some(profile) if !profile.feeds(*aspect) => Some(Fault::UnfedAspect {
+            Some(profile) if !optional && !profile.feeds(*aspect) => Some(Fault::UnfedAspect {
                 path: file.to_owned(),
                 rule: rule.id.clone(),
                 kind: kind.clone(),

@@ -902,11 +902,11 @@
         code: "class LockBase:\n    def run(self) -> None: ...\n\n\nclass LockEngine(LockBase): ...\n"
 
 - id: natures.processor-async
-  message: "a processor's `run` is `async def`: the caller awaits every piece of the house, and a sync `run` on the loop blocks it for as long as it works"
+  message: "a processor's `run` is `async def`: the caller awaits every piece of the house, and a sync `run` on the loop blocks it for as long as it works; make `run` async, or it is no processor: a pure, atomic, CPU-bound function belongs in `ops/<category>.py`, named `<category>_<scope>`"
   tags: {law: "14", set: NATURES, principle: Rooted}
-  severity: warning
+  severity: error
   check: {engine: profile, kinds: [processor], aspect: coroutines}
-  fix: {safety: none, reason: "turning a method into a coroutine changes every caller, and whether it offloads its work to a thread is the author's to say"}
+  fix: {safety: none, reason: "turning a method into a coroutine changes every caller, and a function that is no processor moves to ops/ under the name its category gives it, which only its author knows"}
   cases:
     valid:
       - path: src/pkg/processors/doc.py
@@ -918,27 +918,336 @@
         code: "class MaskProcessor:\n    def run(self, data: str) -> str: ...\n"
 
 - id: natures.layer-root
-  message: "models, enums and nodes sit inside an entity's package, `<layer>/<name>/models.py`, never loose at the root of engines/, processors/ or providers/<nature>/: what one entity names is its own, what several share is a module of `models/`; the layer's state.py is the layer's branch of the state tree and stays"
+  message: "a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each: state, models, enums and nodes sit elsewhere, the layer's state branch and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
-    dirs: ["src/*/engines", "src/*/processors", "src/*/providers/drivers", "src/*/providers/adapters"]
-    deny: ["models.py", "enums.py", "nodes.py", "models/", "enums/", "nodes/"]
-  fix: {safety: none, reason: "which entity the file belongs to, or whether it is shared and goes to `models/`, is the author's to say"}
+    dirs: ["src/*/engines", "src/*/processors", "src/*/providers", "src/*/providers/drivers", "src/*/providers/adapters"]
+    deny: ["state.py", "models.py", "enums.py", "nodes.py", "models/", "enums/", "nodes/"]
+  fix: {safety: none, reason: "which entity the file belongs to, or whether it is shared and goes to `models/<layer>.py`, is the author's to say"}
   cases:
     valid:
       - files:
           src/pkg/processors/scan/models.py: "class ScanResult: ...\n"
-          src/pkg/processors/state.py: "class ProcessorsState: ...\n"
-          src/pkg/engines/state.py: "class EnginesState: ...\n"
+          src/pkg/processors/catalog.py: "class CatalogProcessor: ...\n"
+          src/pkg/engines/cache.py: "class CacheEngine: ...\n"
           src/pkg/providers/drivers/database/models.py: "class Row: ...\n"
+          src/pkg/models/processors.py: "class ProcessorsState: ...\n"
     invalid:
       - files:
           src/pkg/processors/models.py: "class PIIKind: ...\n"
       - files:
+          src/pkg/processors/state.py: "class ProcessorsState: ...\n"
+      - files:
+          src/pkg/engines/state.py: "class EnginesState: ...\n"
+      - files:
+          src/pkg/providers/state.py: "class ProvidersState: ...\n"
+      - files:
           src/pkg/engines/enums.py: "class Mode: ...\n"
           src/pkg/providers/adapters/nodes.py: "class Node: ...\n"
+
+- id: natures.entity-line
+  message: "an entity descends from its layer's port: `class CatalogProcessor(Processor[[str], str])`, an Engine from the port of engines; judged for a kind whose port the project names, `[profiles.processor] line = [\"<pkg>.ports.base.processor.Processor\"]` in law.toml, and silent where it names none; the generic parameters are the author's to write"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  scope:
+    exclude: *reserved
+  severity: error
+  check: {engine: profile, kinds: [engine, processor], aspect: line, optional: true}
+  fix: {safety: none, reason: "which port an entity descends from, and the generic parameters it gives it, are the author's design"}
+  cases:
+    profiles:
+      processor: {line: [typing.Protocol]}
+      engine: {line: [typing.Protocol]}
+    valid:
+      - path: src/pkg/processors/catalog.py
+        code: "from typing import Protocol\n\n\nclass CatalogProcessor(Protocol[[str], str]):\n    async def run(self, text): ...\n"
+      - path: src/pkg/processors/ingest/processor.py
+        code: "from typing import Protocol\n\n\nclass GraphProcessor(Protocol): ...\n\n\nclass IngestProcessor(GraphProcessor): ...\n"
+      - path: src/pkg/engines/cache.py
+        code: "from typing import Protocol\n\n\nclass CacheEngine(Protocol): ...\n\n\nclass TieredCacheEngine(CacheEngine): ...\n"
+      - path: src/pkg/engines/cache.py
+        code: "class Row: ...\n"
+    invalid:
+      - path: src/pkg/processors/catalog.py
+        code: "class CatalogProcessor:\n    async def run(self, text): ...\n"
+      - path: src/pkg/processors/catalog.py
+        code: "class Other: ...\n\n\nclass CatalogProcessor(Other): ...\n"
+      - path: src/pkg/engines/cache.py
+        code: "class CacheEngine:\n    async def run(self): ...\n"
+
+- id: natures.entity-stem
+  message: "a layer's root module holds the entity it is named for: `processors/catalog.py` holds `CatalogProcessor`, `engines/http.py` holds `HTTPEngine`; the module's name in CapWords (an acronym keeps its capitals), then the kind, and a second name is a second module"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/*/engines/*.py", "src/*/processors/*.py"]
+    exclude: *reserved
+  severity: error
+  check: {engine: profile, kinds: [engine, processor], aspect: stem}
+  fix: {safety: none, reason: "a rename rewrites every importer, and a class that is no entity of the module belongs in another module, which only its author knows"}
+  cases:
+    valid:
+      - path: src/pkg/processors/catalog.py
+        code: "class CatalogProcessor: ...\n"
+      - path: src/pkg/engines/http.py
+        code: "class HTTPEngine: ...\n\n\nclass TieredHTTPEngine(HTTPEngine): ...\n"
+      - path: src/pkg/processors/scan/processor.py
+        code: "class ScanProcessor: ...\n"
+    invalid:
+      - path: src/pkg/processors/catalog.py
+        code: "class ReaderProcessor: ...\n"
+      - path: src/pkg/processors/catalog.py
+        code: "class Reader(Processor): ...\n"
+      - path: src/pkg/engines/http.py
+        code: "class Engine: ...\n"
+
+- id: natures.processor-package
+  message: "a processor package admits only `processor.py`, `models.py`, `ports.py`, `nodes/` and `models/` (a models folder only past the measure), and `enums.py`, which natures.models-enums folds into `models.py`; a free file is the entity's module (`processor.py`), a model, a port, or a function of `ops/`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/processors/*"]
+    package: Processor
+    allow: ["processor.py", "models.py", "ports.py", "nodes/", "models/", "enums.py", "enums/", "__init__.py"]
+  fix: {safety: none, reason: "which module a free file becomes, or whether it is a model, a port or a function of ops/, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/models.py: "class ScanResult: ...\n"
+          src/pkg/processors/scan/ports.py: "class ScanFile: ...\n"
+          src/pkg/processors/scan/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/processors/scan/models/state.py: "class ScanState: ...\n"
+      - files:
+          src/pkg/processors/scan/call.py: "class CallProcessor: ...\n"
+          src/pkg/processors/scan/search.py: "class SearchProcessor: ...\n"
+          src/pkg/processors/scan/enums.py: "class Mode: ...\n"
+    invalid:
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/notes.py: "x = 1\n"
+
+- id: natures.engine-package
+  message: "a engine package admits only `engine.py`, `models.py`, `ports.py`, `nodes/` and `models/` (a models folder only past the measure), and `enums.py`, which natures.models-enums folds into `models.py`; a free file is the entity's module (`engine.py`), a model, a port, or a function of `ops/`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/engines/*"]
+    package: Engine
+    allow: ["engine.py", "models.py", "ports.py", "nodes/", "models/", "enums.py", "enums/", "__init__.py"]
+  fix: {safety: none, reason: "which module a free file becomes, or whether it is a model, a port or a function of ops/, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/engines/cache/engine.py: "class CacheEngine: ...\n"
+          src/pkg/engines/cache/models.py: "class CacheResult: ...\n"
+          src/pkg/engines/cache/ports.py: "class CacheFile: ...\n"
+          src/pkg/engines/cache/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/engines/cache/models/state.py: "class CacheState: ...\n"
+      - files:
+          src/pkg/engines/cache/call.py: "class CallEngine: ...\n"
+          src/pkg/engines/cache/search.py: "class SearchEngine: ...\n"
+          src/pkg/engines/cache/enums.py: "class Mode: ...\n"
+    invalid:
+      - files:
+          src/pkg/engines/cache/engine.py: "class CacheEngine: ...\n"
+          src/pkg/engines/cache/notes.py: "x = 1\n"
+
+- id: natures.driver-package
+  message: "a driver package admits only `driver.py`, `models.py`, `ports.py`, `nodes/` and `models/` (a models folder only past the measure), and `enums.py`, which natures.models-enums folds into `models.py`; a free file is the entity's module (`driver.py`), a model, a port, or a function of `ops/`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/drivers/*/*"]
+    package: Driver
+    allow: ["driver.py", "models.py", "ports.py", "nodes/", "models/", "enums.py", "enums/", "__init__.py"]
+  fix: {safety: none, reason: "which module a free file becomes, or whether it is a model, a port or a function of ops/, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/driver.py: "class PsqlpyDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/models.py: "class PsqlpyResult: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/ports.py: "class PsqlpyFile: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/models/state.py: "class PsqlpyState: ...\n"
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/call.py: "class CallDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/search.py: "class SearchDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/enums.py: "class Mode: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/driver.py: "class PsqlpyDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/notes.py: "x = 1\n"
+
+- id: natures.adapter-package
+  message: "a adapter package admits only `adapter.py`, `models.py`, `ports.py`, `nodes/` and `models/` (a models folder only past the measure), and `enums.py`, which natures.models-enums folds into `models.py`; a free file is the entity's module (`adapter.py`), a model, a port, or a function of `ops/`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/adapters/*/*"]
+    package: Adapter
+    allow: ["adapter.py", "models.py", "ports.py", "nodes/", "models/", "enums.py", "enums/", "__init__.py"]
+  fix: {safety: none, reason: "which module a free file becomes, or whether it is a model, a port or a function of ops/, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/adapter.py: "class AnytomdAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/models.py: "class AnytomdResult: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/ports.py: "class AnytomdFile: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/models/state.py: "class AnytomdState: ...\n"
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/call.py: "class CallAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/search.py: "class SearchAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/enums.py: "class Mode: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/adapter.py: "class AnytomdAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/notes.py: "x = 1\n"
+
+- id: natures.tool-package
+  message: "a tool package admits only `tool.py`, `models.py`, `ports.py`, `nodes/` and `models/` (a models folder only past the measure), and `enums.py`, which natures.models-enums folds into `models.py`; a free file is the entity's module (`tool.py`), a model, a port, or a function of `ops/`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/tools/**"]
+    package: Tool
+    allow: ["tool.py", "models.py", "ports.py", "nodes/", "models/", "enums.py", "enums/", "__init__.py"]
+  fix: {safety: none, reason: "which module a free file becomes, or whether it is a model, a port or a function of ops/, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/tools/show/cover/tool.py: "class CoverTool: ...\n"
+          src/pkg/logic/tools/show/cover/models.py: "class CoverResult: ...\n"
+          src/pkg/logic/tools/show/cover/ports.py: "class CoverFile: ...\n"
+          src/pkg/logic/tools/show/cover/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/logic/tools/show/cover/models/state.py: "class CoverState: ...\n"
+      - files:
+          src/pkg/logic/tools/show/cover/call.py: "class CallTool: ...\n"
+          src/pkg/logic/tools/show/cover/search.py: "class SearchTool: ...\n"
+          src/pkg/logic/tools/show/cover/enums.py: "class Mode: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/tools/show/cover/tool.py: "class CoverTool: ...\n"
+          src/pkg/logic/tools/show/cover/notes.py: "x = 1\n"
+
+- id: natures.middleware-package
+  message: "a middleware package admits only `middleware.py`, `models.py`, `ports.py`, `nodes/` and `models/` (a models folder only past the measure), and `enums.py`, which natures.models-enums folds into `models.py`; a free file is the entity's module (`middleware.py`), a model, a port, or a function of `ops/`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/middlewares/**"]
+    package: Middleware
+    allow: ["middleware.py", "models.py", "ports.py", "nodes/", "models/", "enums.py", "enums/", "__init__.py"]
+  fix: {safety: none, reason: "which module a free file becomes, or whether it is a model, a port or a function of ops/, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/middlewares/ingest/middleware.py: "class IngestMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/models.py: "class IngestResult: ...\n"
+          src/pkg/logic/middlewares/ingest/ports.py: "class IngestFile: ...\n"
+          src/pkg/logic/middlewares/ingest/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/logic/middlewares/ingest/models/state.py: "class IngestState: ...\n"
+      - files:
+          src/pkg/logic/middlewares/ingest/call.py: "class CallMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/search.py: "class SearchMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/enums.py: "class Mode: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/middlewares/ingest/middleware.py: "class IngestMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/notes.py: "x = 1\n"
+
+- id: natures.models-enums
+  message: "enums are no companion of their own: fold `enums.py` into `models.py` under `##### ENUMS #####`, the models under `##### MODELS #####`; it becomes a `models/` folder only past the measure; the unsafe fix merges them and rewrites every importer, and is refused where it would make an import cycle or bind one name twice"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/processors/*", "src/*/engines/*", "src/*/providers/drivers/*/*", "src/*/providers/adapters/*/*", "src/*/logic/tools/**", "src/*/logic/middlewares/**"]
+    deny: ["enums.py", "enums/"]
+    remedy: fold
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/models.py: "##### ENUMS #####\n\nclass Mode: ...\n"
+    invalid:
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/enums.py: "class Mode: ...\n"
+      - files:
+          src/pkg/logic/tools/show/cover/call.py: "class CallTool: ...\n"
+          src/pkg/logic/tools/show/cover/search.py: "class SearchTool: ...\n"
+          src/pkg/logic/tools/show/cover/enums.py: "class Mode: ...\n"
+    fixed:
+      - files:
+          src/pkg/processors/scan/processor.py: "from pkg.processors.scan.enums import Mode\n\n\nclass ScanProcessor:\n    mode: Mode\n"
+          src/pkg/processors/scan/enums.py: "from enum import StrEnum\n\n\nclass Mode(StrEnum):\n    A = \"a\"\n"
+        expect:
+          src/pkg/processors/scan/processor.py: "from pkg.processors.scan.models import Mode\n\n\nclass ScanProcessor:\n    mode: Mode\n"
+          src/pkg/processors/scan/models.py: "from enum import StrEnum\n\n\n##### ENUMS #####\n\nclass Mode(StrEnum):\n    A = \"a\"\n"
+      - files:
+          src/pkg/processors/scan/processor.py: "from pkg.processors.scan.models import Result\n\n\nclass ScanProcessor: ...\n"
+          src/pkg/processors/scan/enums.py: "from enum import StrEnum\n\n\nclass Mode(StrEnum):\n    A = \"a\"\n"
+          src/pkg/processors/scan/models.py: "\"\"\"Scan models.\"\"\"\n\nfrom dataclasses import dataclass\n\nfrom pkg.processors.scan.enums import Mode\n\n\n@dataclass\nclass Result:\n    mode: Mode\n"
+        expect:
+          src/pkg/processors/scan/processor.py: "from pkg.processors.scan.models import Result\n\n\nclass ScanProcessor: ...\n"
+          src/pkg/processors/scan/models.py: "\"\"\"Scan models.\"\"\"\n\nfrom dataclasses import dataclass\nfrom enum import StrEnum\n\n\n##### ENUMS #####\n\nclass Mode(StrEnum):\n    A = \"a\"\n\n\n##### MODELS #####\n\n@dataclass\nclass Result:\n    mode: Mode\n"
+
+- id: natures.models-layer
+  message: "a first-level folder of `models/` is a layer's own, `models/<layer>/` (engines, processors, providers, logic, api, cli, ports, infra, ops), or `shared/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/models"]
+    only: ["*/"]
+    name: '^(api|cli|engines|infra|logic|ops|ports|processors|providers|shared)$'
+  fix: {safety: none, reason: "which layers read the model, and the name of the entity they have in common, are the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/models/processors.py: "class ProcessorsState: ...\n"
+          src/pkg/models/shared/catalog.py: "class Edition: ...\n"
+          src/pkg/models/logic/tools.py: "class ToolsState: ...\n"
+          src/pkg/models/edition.py: "class Edition: ...\n"
+    invalid:
+      - files:
+          src/pkg/models/catalog/edition.py: "class Edition: ...\n"
+      - files:
+          src/pkg/models/shared/catalog.py: "class Edition: ...\n"
+          src/pkg/models/product/line.py: "class Line: ...\n"
+
+- id: natures.shared-spread
+  message: "a model in `models/shared/` is read by more than one layer (engines, processors, providers, logic, api, cli): what one layer reads belongs in `models/<layer>.py`, or beside its entity"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: graph
+    aspect: spread
+    targets: ["src/*/models/shared/*.py"]
+    importers: ["src/*/api/**", "src/*/cli/**", "src/*/engines/**", "src/*/infra/**", "src/*/logic/**", "src/*/ops/**", "src/*/processors/**", "src/*/providers/**"]
+  fix: {safety: none, reason: "which layer or entity the model belongs to, and whether a second layer should read it, are the author's design"}
+  cases:
+    valid:
+      - files:
+          src/pkg/models/shared/catalog.py: "class Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+    invalid:
+      - files:
+          src/pkg/models/shared/catalog.py: "class Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/processors/scan/processor.py: "from pkg.models.shared.catalog import Edition\n"
+      - files:
+          src/pkg/models/shared/catalog.py: "class Edition: ...\n"
 
 - id: natures.processor-module
   message: "name the module that holds an entity `processor.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Processor classes is a family and is not judged"

@@ -23,6 +23,14 @@ pub struct ProfileRule {
     profiles: Vec<Profile>,
 }
 
+/// A name as one word to compare: no underscores, no capitals.
+fn flat(text: &str) -> String {
+    text.chars()
+        .filter(|letter| *letter != '_')
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// The `profile` engine: each kind's entity classes judged for one aspect, their bases walked as `members` walks them.
 pub struct ProfileEngine {
     rules: Vec<ProfileRule>,
@@ -154,6 +162,15 @@ impl ProfileRule {
             .any(|base| profile.bases.contains(&Ancestry::written(outline, base)))
     }
 
+    fn barred<'p>(outline: &Outline, profile: &'p Profile, class: &Class) -> Option<&'p String> {
+        class.bases.iter().find_map(|base| {
+            profile
+                .never
+                .iter()
+                .find(|name| **name == Ancestry::written(outline, base))
+        })
+    }
+
     fn entities(
         &self,
         outline: &Outline,
@@ -180,6 +197,26 @@ impl ProfileRule {
                     let detail = format!("{} does not end in {suffix}", class.name);
                     sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
                 }),
+            Aspect::Barred => entities
+                .filter_map(|(class, _)| Self::barred(outline, profile, class).map(|name| (class, name)))
+                .for_each(|(class, name)| {
+                    let detail = format!("{} writes {name} among its bases", class.name);
+                    sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
+                }),
+            Aspect::Stem => {
+                let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+                let wanted = flat(stem);
+                let held = classes.iter().any(|(class, _)| {
+                    class
+                        .name
+                        .strip_suffix(suffix)
+                        .is_some_and(|name| !name.is_empty() && flat(name) == wanted)
+                });
+                if !held {
+                    let detail = format!("{stem}.py holds no class named for it: <{stem}>{suffix}");
+                    sink.report(&self.rule, path, Sink::origin(), Some(&detail), None);
+                }
+            }
             Aspect::Bases => entities
                 .filter(|(class, _)| !Self::named(outline, profile, class))
                 .for_each(|(class, _)| {
@@ -237,6 +274,7 @@ impl ProfileRule {
                 .kinds
                 .iter()
                 .filter_map(|kind| profiles.get(kind))
+                .filter(|profile| profile.feeds(spec.aspect))
                 .cloned()
                 .collect(),
         }

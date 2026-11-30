@@ -29,3 +29,7 @@
   suffix: Port
   bases: [typing.Protocol, typing_extensions.Protocol]
   never: [abc.ABC]
+
+- kind: need
+  home: ["src/**/ports.py"]
+  bases: [typing.Protocol, typing_extensions.Protocol]

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 use law_model::{Glob, GraphAspect, GraphSpec, Rule};
@@ -86,6 +86,48 @@ impl GraphRule {
             });
     }
 
+    /// The layer of a module: the folder, or the module without its extension, right under `src/<package>`.
+    fn layer(path: &Path) -> Option<String> {
+        path.components().nth(2).map(|part| {
+            Path::new(part.as_os_str())
+                .with_extension("")
+                .to_string_lossy()
+                .into_owned()
+        })
+    }
+
+    fn spread(&self, graph: &Graph, sink: &mut Sink) {
+        let nodes = graph.nodes();
+        let inside = |globs: &[Glob], path: &Path| globs.iter().any(|glob| glob.matches(path));
+        let asked = usize::try_from(self.spec.spread.unwrap_or(2)).unwrap_or(2);
+        nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| inside(&self.spec.targets, &node.path) && self.scope.admits(&node.path))
+            .for_each(|(at, node)| {
+                let layers: BTreeSet<String> = graph
+                    .importers(at)
+                    .into_iter()
+                    .map(|importer| &nodes[importer].path)
+                    .filter(|path| self.spec.importers.is_empty() || inside(&self.spec.importers, path))
+                    .filter_map(|path| Self::layer(path))
+                    .collect();
+                if layers.len() < asked {
+                    let plural = if layers.len() == 1 { "layer" } else { "layers" };
+                    let detail = format!(
+                        "read by {} {plural} ({}), {} are asked",
+                        layers.len(),
+                        layers.iter().cloned().collect::<Vec<_>>().join(", "),
+                        ["zero", "one", "two", "three", "four"]
+                            .get(asked)
+                            .copied()
+                            .unwrap_or("more"),
+                    );
+                    sink.report(&self.rule, &node.path, Sink::origin(), Some(&detail), None);
+                }
+            });
+    }
+
     /// A rule over the import graph.
     #[must_use]
     pub fn new(rule: &Rule, spec: &GraphSpec, scope: ScopeMatcher) -> Self {
@@ -117,6 +159,7 @@ impl ProjectEngine for GraphEngine {
             GraphAspect::Cycle => rule.cycles(graph, asked, sink),
             GraphAspect::Orphan => rule.orphans(graph, sink),
             GraphAspect::Edge => rule.edges(graph, asked, sink),
+            GraphAspect::Spread => rule.spread(graph, sink),
         });
     }
 }

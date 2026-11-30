@@ -15,6 +15,9 @@ pub enum GraphAspect {
     Orphan,
     /// A module of `importers` that imports a module of `targets`, though it is no entry and no target itself.
     Edge,
+    /// A module of `targets` read by fewer than `spread` layers: the layer of an importer is the folder, or the module,
+    /// right under its source package (`src/<package>/<layer>`), and only importers of `importers` count.
+    Spread,
 }
 
 /// What a `graph` rule judges: one aspect of the import graph of every module under the roots.
@@ -26,12 +29,15 @@ pub struct GraphSpec {
     /// The doors: `orphan` never judges them, `edge` lets them import a target.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entries: Vec<Glob>,
-    /// The modules `edge` judges: the importers; absent, every module.
+    /// The modules `edge` judges and `spread` counts: the importers; absent, every module.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub importers: Vec<Glob>,
-    /// The modules `edge` guards: only an entry, or another target, imports one.
+    /// The modules `edge` guards, only an entry or another target importing one, and `spread` judges.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<Glob>,
+    /// The layers `spread` asks of every target; absent, two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spread: Option<u32>,
     /// Whether an import under `if TYPE_CHECKING:` closes a cycle.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub typing: bool,
@@ -45,6 +51,7 @@ impl GraphAspect {
             Self::Cycle => "cycle",
             Self::Orphan => "orphan",
             Self::Edge => "edge",
+            Self::Spread => "spread",
         }
     }
 }

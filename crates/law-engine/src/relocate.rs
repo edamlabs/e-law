@@ -36,6 +36,7 @@ const JOINT: &str = "; ";
 pub const ALSO: &str = ": also named in ";
 const PYTHON: &str = "py";
 const PACKAGE: &str = "__init__";
+const ENUMS: &str = "enums.py";
 const UNDERSCORE: char = '_';
 
 /// Why a module cannot be moved with every import of it rewritten exactly: the house writes no relative import, and
@@ -78,6 +79,12 @@ pub(crate) enum Refusal {
     /// A companion that reads a name of the module that goes nowhere with it.
     #[error("{}:{line}: a companion reads `{name}`, a name of the module that is neither an import nor a companion", path.display())]
     Leaning { path: PathBuf, line: usize, name: String },
+    /// A name both modules of a fold bind.
+    #[error("{}: `{name}` is bound by both modules, a fold would merge two things of one name", path.display())]
+    Colliding { path: PathBuf, name: String },
+    /// A fold that makes an import cycle the project does not have.
+    #[error("{}: the fold makes an import cycle: a module the merged one imports imports it back", path.display())]
+    Looping { path: PathBuf },
     /// A use of the module the split cannot route: a name it does not define, or the module taken whole.
     #[error("{}:{line}: `{name}` is no name the split can route", path.display())]
     Unrouted { path: PathBuf, line: usize, name: String },
@@ -130,6 +137,8 @@ pub(crate) enum Way {
     Nest(String),
     /// The module goes to a module of that name beside it: `<dir>/<name>.py` to `<dir>/<stem>.py`.
     Rename(String),
+    /// An `enums.py` is folded into the `models.py` beside it.
+    Fold,
 }
 
 /// The modules a finding's fix moves or splits, and the edits of the fix, or why it cannot be made.
@@ -208,7 +217,7 @@ impl Relocating {
     fn moves(&self, path: &Path, files: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
         let one = |to: Option<PathBuf>| to.map(|to| (path.to_owned(), to)).into_iter().collect();
         match &self.way {
-            Way::Package(_) => Vec::new(),
+            Way::Package(_) | Way::Fold => Vec::new(),
             Way::Split => one(Self::split(path)),
             Way::Nest(under) => Self::nest(path, under, files),
             Way::Rename(stem) => one(Some(path.with_file_name(stem).with_extension(PYTHON))),
@@ -221,6 +230,12 @@ impl Relocating {
         if let Way::Package(profiles) = &self.way {
             return Self::package(profiles, path)
                 .map(|(to, suffix)| (vec![path.to_owned()], relocation.split(path, &to, suffix)));
+        }
+        if matches!(self.way, Way::Fold) {
+            return path
+                .file_name()
+                .is_some_and(|name| name == ENUMS)
+                .then(|| (vec![path.to_owned()], relocation.fold(path)));
         }
         let moves = self.moves(path, relocation.files);
         (!moves.is_empty()).then(|| {

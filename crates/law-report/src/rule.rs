@@ -58,7 +58,7 @@ impl Card {
             Check::Tach(TachSpec { code }) => code
                 .as_ref()
                 .map_or_else(|| "tach".to_owned(), |code| format!("tach {code}")),
-            Check::Profile(ProfileSpec { kinds, aspect }) => {
+            Check::Profile(ProfileSpec { kinds, aspect, .. }) => {
                 let kinds: Vec<&str> = kinds.iter().map(Kind::as_str).collect();
                 format!("profile {} {aspect}", kinds.join(LIST))
             }
@@ -91,12 +91,14 @@ impl Card {
                 importers,
                 targets,
                 typing,
+                spread,
             }) => {
                 let list = |globs: &[Glob]| globs.iter().map(Glob::as_str).collect::<Vec<&str>>().join(LIST);
                 let (entries, importers, targets) = (list(entries), list(importers), list(targets));
                 [
                     Some(format!("graph {aspect}")),
                     typing.then(|| "typing".to_owned()),
+                    spread.map(|layers| format!("spread {layers}")),
                     (!importers.is_empty()).then(|| format!("importers {importers}")),
                     (!targets.is_empty()).then(|| format!("targets {targets}")),
                     (!entries.is_empty()).then(|| format!("entries {entries}")),

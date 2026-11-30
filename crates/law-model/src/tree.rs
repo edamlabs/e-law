@@ -22,6 +22,10 @@ pub enum TreeRemedy {
     /// The module holding the only entity of a directory renamed to the entity's kind, `entity` in lowercase, every
     /// import of it rewritten; needs `entity`.
     Rename,
+    /// An `enums.py` merged into the `models.py` beside it, under `##### ENUMS #####` ahead of the models, every import
+    /// of it rewritten; refused where it would make an import cycle or bind one name twice. Any other entry is left as
+    /// it is, with no fix.
+    Fold,
 }
 
 /// A tree that mirrors another: every `test_<name>.py` a directory of a tier holds is owed a module of the same path
@@ -64,6 +68,11 @@ pub struct TreeSpec {
     /// holding several such classes is a family and is not judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entity: Option<String>,
+    /// The suffix of an entity class, narrowing every other check but `entity`'s to the packages that hold one entity: a
+    /// directory whose only class ending in it sits in a module of its own, the others (a family, a package with
+    /// no entity) are not judged; the module that holds the entity is not read by `allow`, its name being `entity`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
     /// The fix of the rule, at the path of each entry it flags; a rule that names one promises a `safe` or `unsafe`
     /// fix, one that does not promises none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

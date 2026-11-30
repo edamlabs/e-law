@@ -49,6 +49,19 @@ pub struct Profile {
     pub thresholds: BTreeMap<String, u32>,
 }
 
+/// The values a project overrides in a profile: its thresholds, and the names its entity classes descend from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Overrides {
+    /// Thresholds, by the name the profile declares.
+    #[serde(default)]
+    pub thresholds: BTreeMap<String, u32>,
+    /// The dotted names one of which an entity class descends from, in place of the profile's own `line`: the port a
+    /// project names for a kind. Empty, the profile's own stands.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub line: Vec<String>,
+}
+
 /// What a `profile` rule judges of the entity classes of its kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -69,6 +82,11 @@ pub enum Aspect {
     Bases,
     /// No entity class descends from a name of the profile's `never`.
     Never,
+    /// No entity class writes a name of the profile's `never` among its own direct bases.
+    Barred,
+    /// A module holds a class named for it: the module's name in `CapWords`, then the suffix. Case is not judged, so an
+    /// acronym keeps its capitals (`http.py` holds `HTTPDriver`).
+    Stem,
 }
 
 /// A `profile` check as written: the spec before it is checked.
@@ -80,6 +98,9 @@ pub struct Profiled {
     pub kinds: Vec<Kind>,
     /// What is judged.
     pub aspect: Aspect,
+    /// A profile that gives no data for the aspect is not a fault: the rule is silent for it, until a project feeds it.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 /// What a `profile` rule judges: one aspect of the entity classes of one or more kinds.
@@ -91,6 +112,10 @@ pub struct ProfileSpec {
     pub kinds: Vec<Kind>,
     /// What is judged.
     pub aspect: Aspect,
+    /// A profile that gives no data for the aspect is not a fault: the rule is silent for it, until a project feeds it
+    /// (`[profiles.<kind>] line = [...]` in `law.toml`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
 }
 
 impl Aspect {
@@ -106,6 +131,8 @@ impl Aspect {
             Self::Line => "line",
             Self::Bases => "bases",
             Self::Never => "never",
+            Self::Barred => "barred",
+            Self::Stem => "stem",
         }
     }
 }
@@ -121,25 +148,29 @@ impl Profile {
     #[must_use]
     pub fn feeds(&self, aspect: Aspect) -> bool {
         match aspect {
-            Aspect::Present | Aspect::Surname => self.suffix.is_some(),
+            Aspect::Present | Aspect::Surname | Aspect::Stem => self.suffix.is_some(),
             Aspect::Methods => !self.methods.is_empty(),
             Aspect::Coroutines => !self.coroutines.is_empty(),
             Aspect::Attributes => !self.attributes.is_empty(),
             Aspect::Line => !self.line.is_empty(),
             Aspect::Bases => !self.bases.is_empty(),
-            Aspect::Never => !self.never.is_empty(),
+            Aspect::Never | Aspect::Barred => !self.never.is_empty(),
         }
     }
 }
 
 impl Profile {
-    /// The profile with the thresholds a project overrides in place of its own; a name it does not declare is left.
+    /// The profile with the thresholds a project overrides in place of its own, a name it does not declare left, and
+    /// its `line` in place of the profile's when it names one.
     #[must_use]
-    pub fn tuned(mut self, overrides: &BTreeMap<String, u32>) -> Self {
+    pub fn tuned(mut self, overrides: &Overrides) -> Self {
         self.thresholds
             .iter_mut()
-            .filter_map(|(name, number)| overrides.get(name).map(|over| (number, over)))
+            .filter_map(|(name, number)| overrides.thresholds.get(name).map(|over| (number, over)))
             .for_each(|(number, over)| *number = *over);
+        if !overrides.line.is_empty() {
+            self.line.clone_from(&overrides.line);
+        }
         self
     }
 }
@@ -153,7 +184,15 @@ impl TryFrom<Profiled> for ProfileSpec {
                 Refusal::EmptyKinds,
                 "a profile check names at least one kind",
             )),
-            Profiled { kinds, aspect } => Ok(Self { kinds, aspect }),
+            Profiled {
+                kinds,
+                aspect,
+                optional,
+            } => Ok(Self {
+                kinds,
+                aspect,
+                optional,
+            }),
         }
     }
 }

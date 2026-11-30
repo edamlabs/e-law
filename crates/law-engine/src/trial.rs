@@ -8,8 +8,8 @@ use std::sync::Arc;
 use ast_grep_language::{LanguageExt, SupportLang};
 use law_config::{Loaded, Selection};
 use law_model::{
-    Case, CaseKind, Check, Finding, FixPolicy, FixedCase, Glob, Kind, MetricSpec, Profile, ProfileSpec, Rule, Safety,
-    Snippet, Trial, Trials,
+    Case, CaseKind, Check, Finding, FixPolicy, FixedCase, Glob, Kind, MetricSpec, Overrides, Profile, ProfileSpec,
+    Rule, Safety, Snippet, Trial, Trials,
 };
 use tempfile::TempDir;
 
@@ -396,6 +396,21 @@ impl Proven {
 }
 
 impl TrialRunner {
+    /// The profiles as a rule's cases stand in for a project that overrides them.
+    fn tuned(profiles: &BTreeMap<Kind, Profile>, overrides: &BTreeMap<Kind, Overrides>) -> BTreeMap<Kind, Profile> {
+        profiles
+            .iter()
+            .map(|(kind, profile)| {
+                (
+                    kind.clone(),
+                    overrides
+                        .get(kind)
+                        .map_or_else(|| profile.clone(), |over| profile.clone().tuned(over)),
+                )
+            })
+            .collect()
+    }
+
     fn homes(rule: &Rule, profiles: &BTreeMap<Kind, Profile>) -> Option<Vec<Glob>> {
         match &rule.check {
             Check::Profile(ProfileSpec { kinds, .. }) | Check::Metric(MetricSpec { kinds, .. }) => Some(
@@ -495,11 +510,12 @@ impl TrialRunner {
             .flat_map(|catalogue| &catalogue.rules)
             .filter(|rule| selection.admits(rule))
             .filter_map(|rule| {
-                Self::prover(rule, Plan::default().take(rule, &profiles), &cases, &batch)
+                let tuned = Self::tuned(&profiles, &rule.cases.profiles);
+                Self::prover(rule, Plan::default().take(rule, &tuned), &cases, &batch)
                     .map(|prover| Proven {
                         rule: rule.clone(),
                         prover,
-                        homes: Self::homes(rule, &profiles),
+                        homes: Self::homes(rule, &tuned),
                     })
                     .map_err(|errors| faults.extend(errors))
                     .ok()

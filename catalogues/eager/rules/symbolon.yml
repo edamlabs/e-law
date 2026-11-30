@@ -507,6 +507,44 @@
       - path: src/pkg/ports/database.py
         code: "from abc import ABC\n\n\nclass DatabasePort(ABC): ...\n"
 
+- id: symbolon.models-protocol
+  message: "a Protocol lives in a ports module, never in `models.py`: `ports.py` of the package, or the project's `ports/` when shared; the models hold values, the ports hold the shapes a consumer asks of them"
+  tags: {law: "9", set: SYMBOLON, principle: Expressive}
+  severity: error
+  check: {engine: profile, kinds: [models], aspect: barred}
+  fix: {safety: none, reason: "the class moves to a ports module and its importers follow, and a value its signature names then needs a Protocol view of its own, which is the author's design"}
+  cases:
+    valid:
+      - path: src/pkg/processors/ingest/models.py
+        code: "from dataclasses import dataclass\n\n\n@dataclass\nclass IngestRead:\n    text: str\n"
+      - path: src/pkg/processors/ingest/models.py
+        code: "class Protocol: ...\n\n\nclass IngestFile(Protocol): ...\n"
+      - path: src/pkg/processors/ingest/models.py
+        code: "from pkg.ports.file import FilePort\n\n\nclass IngestFile(FilePort): ...\n"
+    invalid:
+      - path: src/pkg/engines/agents/models.py
+        code: "from typing import Protocol\n\n\nclass SummaryFile(Protocol):\n    text: str\n"
+      - path: src/pkg/engines/agents/models.py
+        code: "import typing_extensions as te\n\n\nclass SummaryFile(te.Protocol[int]): ...\n"
+
+- id: symbolon.ports-only-protocols
+  message: "`ports.py` holds only Protocols: a class of it names `typing.Protocol` among its own bases; a value a port names sits in `models.py`"
+  tags: {law: "9", set: SYMBOLON, principle: Expressive}
+  severity: error
+  check: {engine: profile, kinds: [need], aspect: bases}
+  fix: {safety: none, reason: "the value moves to the package's models.py and its importers follow, unless a signature of the ports module names it, which a Protocol view of the value answers and only its author designs"}
+  cases:
+    valid:
+      - path: src/pkg/processors/ingest/ports.py
+        code: "from typing import Protocol\n\n\nclass IngestFile(Protocol):\n    text: str\n"
+      - path: src/pkg/logic/middlewares/ports.py
+        code: "import typing\n\nfrom pkg.ports.base import Provider\n\n\nclass AttachedFile(Provider, typing.Protocol): ...\n"
+    invalid:
+      - path: src/pkg/processors/ingest/ports.py
+        code: "from dataclasses import dataclass\n\n\n@dataclass\nclass IngestRead:\n    text: str\n"
+      - path: src/pkg/processors/ingest/ports.py
+        code: "from enum import StrEnum\n\n\nclass Kind(StrEnum):\n    A = \"a\"\n"
+
 - id: symbolon.no-finalizer
   message: "no `__del__`: non-deterministic and not run at shutdown; a scope (`with`) owns the resource, `weakref.finalize` is the net"
   tags: {law: "4", set: SYMBOLON, principle: Asynchronous}

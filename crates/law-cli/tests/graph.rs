@@ -1160,3 +1160,76 @@ fn graph_edge_one_finding_per_module_pair() -> Outcome {
     );
     Ok(())
 }
+
+fn spread_rule() -> String {
+    rule(
+        "t.spread",
+        "aspect: spread, targets: [\"src/*/models/shared/*.py\"], importers: [\"src/*/engines/**\", \"src/*/processors/**\", \"src/*/cli/**\"]",
+        "",
+    )
+}
+
+fn spread(files: &[(&str, &str)]) -> Result<Out, Box<dyn std::error::Error>> {
+    project(ROOTS, &spread_rule(), files)?.check(&[])
+}
+
+#[test]
+fn spread_a_model_read_by_two_layers_passes() -> Outcome {
+    let out = spread(&[
+        ("src/pkg/models/shared/catalog.py", "class Edition: ...\n"),
+        (
+            "src/pkg/processors/catalog.py",
+            "from pkg.models.shared.catalog import Edition\n",
+        ),
+        (
+            "src/pkg/engines/catalog.py",
+            "from pkg.models.shared.catalog import Edition\n",
+        ),
+    ])?;
+    assert!(passed(&out), "{out:?}");
+    Ok(())
+}
+
+#[test]
+fn spread_a_model_read_by_one_layer_is_found_at_the_model_however_many_modules_read_it() -> Outcome {
+    let out = spread(&[
+        ("src/pkg/models/shared/catalog.py", "class Edition: ...\n"),
+        (
+            "src/pkg/processors/catalog.py",
+            "from pkg.models.shared.catalog import Edition\n",
+        ),
+        (
+            "src/pkg/processors/scan/processor.py",
+            "from pkg.models.shared.catalog import Edition\n",
+        ),
+    ])?;
+    assert_eq!(
+        out.stdout,
+        report(&["src/pkg/models/shared/catalog.py:1:1: t.spread spread: read by 1 layer (processors), two are asked"])
+    );
+    Ok(())
+}
+
+#[test]
+fn spread_a_model_nobody_reads_is_found_and_a_reader_outside_the_layers_does_not_count() -> Outcome {
+    let out = spread(&[
+        ("src/pkg/models/shared/catalog.py", "class Edition: ...\n"),
+        ("src/pkg/models/shared/other.py", "class Other: ...\n"),
+        (
+            "src/pkg/models/processors.py",
+            "from pkg.models.shared.other import Other\n",
+        ),
+        (
+            "src/pkg/engines/other.py",
+            "from pkg.models.shared.other import Other\n",
+        ),
+    ])?;
+    assert_eq!(
+        out.stdout,
+        report(&[
+            "src/pkg/models/shared/catalog.py:1:1: t.spread spread: read by 0 layers (), two are asked",
+            "src/pkg/models/shared/other.py:1:1: t.spread spread: read by 1 layer (engines), two are asked",
+        ])
+    );
+    Ok(())
+}

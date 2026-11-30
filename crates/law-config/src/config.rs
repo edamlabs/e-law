@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use law_model::{Kind, RuleId, Selector};
+use law_model::{Kind, Overrides, RuleId, Selector};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
@@ -22,15 +22,6 @@ pub enum Source {
     Builtin(String),
     /// A catalogue directory.
     Dir(PathBuf),
-}
-
-/// The values a project overrides in a profile.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Overrides {
-    /// Thresholds, by the name the profile declares.
-    #[serde(default)]
-    pub thresholds: BTreeMap<String, u32>,
 }
 
 /// A project's configuration: `law.toml`, or `[tool.law]` in `pyproject.toml`.
