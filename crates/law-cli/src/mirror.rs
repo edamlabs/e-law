@@ -8,7 +8,8 @@ use std::str::FromStr;
 
 const MARKER: &str = ".law-fixed";
 const SUFFIX: &str = "_fixed";
-const SKIPPED: [&str; 5] = [".git", "__pycache__", ".venv", "target", ".ruff_cache"];
+const SKIPPED: [&str; 4] = [".git", "__pycache__", "target", ".ruff_cache"];
+const LINKED: [&str; 1] = [".venv"];
 const RUFF_CACHE: &str = ".ruff_cache";
 
 /// Why a copy of the project could not be made.
@@ -120,23 +121,32 @@ impl Mirror {
                 .is_some_and(|root| name.to_string_lossy() == format!("{}{SUFFIX}", root.to_string_lossy()))
     }
 
+    fn linked(name: &OsStr) -> bool {
+        LINKED.iter().any(|linked| *linked == name)
+    }
+
     fn copy(&self, from: &Path, to: &Path) -> Result<(), Fault> {
         fs::create_dir_all(to).map_err(Self::io(to))?;
         fs::read_dir(from).map_err(Self::io(from))?.try_for_each(|entry| {
             let entry = entry.map_err(Self::io(from))?;
             let (source, target) = (entry.path(), to.join(entry.file_name()));
             let kind = entry.file_type().map_err(Self::io(&source))?;
+            let name = entry.file_name();
             match (
-                self.skipped(&entry.file_name()) && kind.is_dir(),
+                self.skipped(&name) && kind.is_dir(),
+                Self::linked(&name) && kind.is_dir(),
                 kind.is_dir(),
                 kind.is_symlink(),
             ) {
-                (true, _, _) => Ok(()),
-                (false, true, _) => self.copy(&source, &target),
-                (false, false, true) => fs::read_link(&source)
+                (true, _, _, _) => Ok(()),
+                (false, true, _, _) => fs::canonicalize(&source)
+                    .and_then(|original| symlink(original, &target))
+                    .map_err(Self::io(&source)),
+                (false, false, true, _) => self.copy(&source, &target),
+                (false, false, false, true) => fs::read_link(&source)
                     .and_then(|link| symlink(link, &target))
                     .map_err(Self::io(&source)),
-                (false, false, false) => fs::copy(&source, &target).map(drop).map_err(Self::io(&source)),
+                (false, false, false, false) => fs::copy(&source, &target).map(drop).map_err(Self::io(&source)),
             }
         })
     }

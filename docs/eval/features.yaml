@@ -185,3 +185,14 @@ features:
     kind: feature
     since: unknown
     plan: TODO_coverage#4b
+
+  - id: fix.into-copy
+    title: "law check --fix-into writes the fixed project beside the original and re-checks the copy"
+    description: >-
+      `law check --fix-into[=DIR] [--unsafe-fixes]` copies the project root to `<root>_fixed` (or DIR), its `.venv`
+      linked to the original, applies the fixes there only, re-checks the copy and exits with that result; the marker
+      `.law-fixed` holds the re-check and gates any later replace. The live cases under `tests/unit/python/` are
+      golden through it, byte for byte (`crates/law-cli/tests/{into,cases}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#7

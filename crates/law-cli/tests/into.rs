@@ -191,15 +191,24 @@ fn into_refuses_a_dir_inside_the_root_and_one_around_it() -> Outcome {
 }
 
 #[test]
+fn into_copy_links_the_environment_to_the_original() -> Outcome {
+    let project = nested(SWAP, "old(1)\n")?;
+    project.file("proj/.venv/pyvenv.cfg", "home = x\n")?;
+    into(&project, &["--fix-into=../out"])?;
+    let link = project.path().join("out/.venv");
+    assert!(fs::symlink_metadata(&link)?.file_type().is_symlink());
+    assert_eq!(
+        fs::read_link(&link)?,
+        fs::canonicalize(project.path().join("proj/.venv"))?
+    );
+    assert_eq!(fs::read_to_string(link.join("pyvenv.cfg"))?, "home = x\n");
+    Ok(())
+}
+
+#[test]
 fn into_copy_skips_vcs_caches_environments_and_a_previous_copy() -> Outcome {
     let project = nested(SWAP, "old(1)\n")?;
-    for skipped in [
-        ".git/HEAD",
-        "src/__pycache__/a.pyc",
-        ".venv/pyvenv.cfg",
-        "target/x",
-        "proj_fixed/old.txt",
-    ] {
+    for skipped in [".git/HEAD", "src/__pycache__/a.pyc", "target/x", "proj_fixed/old.txt"] {
         project.file(&format!("proj/{skipped}"), "x")?;
     }
     project.file("proj/docs/note.md", "kept")?;
