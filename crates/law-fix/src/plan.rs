@@ -24,6 +24,8 @@ pub(crate) struct Item {
     pub(crate) before: String,
     pub(crate) after: String,
     pub(crate) gone: bool,
+    /// A file the pass creates: nothing was there before, `from` and `to` are its path.
+    pub(crate) made: bool,
 }
 
 /// Why a pass could not be settled: the paths that failed and the faults.
@@ -33,22 +35,24 @@ pub(crate) struct Failure {
     pub(crate) faults: Vec<Fault>,
 }
 
-/// The edits of a fix: splices of files, by the path they have before the pass, moves of files and files removed;
-/// none when it asks for a file to be created.
+/// The edits of a fix: splices of files, by the path they have before the pass, moves of files, files removed and
+/// files created with their text.
 struct Parts {
     splices: Vec<(PathBuf, Splice)>,
     moves: Vec<(PathBuf, PathBuf)>,
     deletes: Vec<PathBuf>,
+    creates: Vec<(PathBuf, String)>,
 }
 
 /// The fixes taken from a set of findings: no two edits of a file overlap, the first by position wins; a file moves
-/// or goes once, goes without being edited, and a path is landed on once. Every edit speaks of the paths as the check
+/// or goes once, goes without being edited, and a path is landed on once, by a move or by a creation. Every edit speaks of the paths as the check
 /// saw them, a moved file's too.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
     pub(crate) files: BTreeMap<PathBuf, Vec<Splice>>,
     pub(crate) moves: BTreeMap<PathBuf, PathBuf>,
     pub(crate) deletes: BTreeSet<PathBuf>,
+    pub(crate) creates: BTreeMap<PathBuf, String>,
     pub(crate) fixed: Vec<Finding>,
     pub(crate) skipped: Vec<Finding>,
     pub(crate) faults: Vec<Fault>,
@@ -60,6 +64,7 @@ struct Taken {
     from: BTreeSet<PathBuf>,
     to: BTreeSet<PathBuf>,
     deleted: BTreeSet<PathBuf>,
+    made: BTreeSet<PathBuf>,
 }
 
 impl Taken {
@@ -89,8 +94,10 @@ impl Taken {
         let moved = parts.moves.iter().all(|(from, to)| {
             let free = !self.from.contains(from)
                 && !self.to.contains(to)
+                && !self.made.contains(to)
                 && !local.from.contains(from)
-                && !local.to.contains(to);
+                && !local.to.contains(to)
+                && !local.made.contains(to);
             local.from.insert(from.clone());
             local.to.insert(to.clone());
             free
@@ -103,7 +110,15 @@ impl Taken {
             local.deleted.insert(path.clone());
             free
         });
-        spliced && moved && removed
+        let created = parts.creates.iter().all(|(path, _)| {
+            let free = !self.made.contains(path)
+                && !self.to.contains(path)
+                && !local.made.contains(path)
+                && !local.to.contains(path);
+            local.made.insert(path.clone());
+            free
+        });
+        spliced && moved && removed && created
     }
 
     fn take(&mut self, parts: &Parts) {
@@ -118,15 +133,17 @@ impl Taken {
             self.to.insert(to.clone());
         });
         self.deleted.extend(parts.deletes.iter().cloned());
+        self.made.extend(parts.creates.iter().map(|(path, _)| path.clone()));
     }
 }
 
 impl Parts {
-    fn of(fix: &Fix) -> Option<Self> {
+    fn of(fix: &Fix) -> Self {
         let mut parts = Self {
             splices: Vec::new(),
             moves: Vec::new(),
             deletes: Vec::new(),
+            creates: Vec::new(),
         };
         for edit in &fix.edits {
             match edit {
@@ -139,29 +156,27 @@ impl Parts {
                 )),
                 Edit::Move { from, to } => parts.moves.push((from.clone(), to.clone())),
                 Edit::Delete { path } => parts.deletes.push(path.clone()),
-                Edit::Create { .. } => return None,
+                Edit::Create { path, text } => parts.creates.push((path.clone(), text.clone())),
             }
         }
-        Some(parts)
+        parts
     }
 }
 
 impl Plan {
     fn take(mut self, taken: &mut Taken, finding: &Finding, fix: &Fix) -> Self {
-        match Parts::of(fix) {
-            None => self.faults.push(Fault::Unsupported {
-                rule: finding.rule.clone(),
-            }),
-            Some(parts) if taken.fits(&parts) => {
-                taken.take(&parts);
-                for (path, splice) in parts.splices {
-                    self.files.entry(path).or_default().push(splice);
-                }
-                self.moves.extend(parts.moves);
-                self.deletes.extend(parts.deletes);
-                self.fixed.push(finding.clone());
+        let parts = Parts::of(fix);
+        if taken.fits(&parts) {
+            taken.take(&parts);
+            for (path, splice) in parts.splices {
+                self.files.entry(path).or_default().push(splice);
             }
-            Some(_) => self.skipped.push(finding.clone()),
+            self.moves.extend(parts.moves);
+            self.deletes.extend(parts.deletes);
+            self.creates.extend(parts.creates);
+            self.fixed.push(finding.clone());
+        } else {
+            self.skipped.push(finding.clone());
         }
         self
     }
@@ -233,7 +248,26 @@ impl Plan {
             before,
             after,
             gone,
+            made: false,
         }))
+    }
+
+    /// A file the pass creates: nothing may be there, and its folders are made when it lands.
+    fn item_made(ground: &impl Ground, path: &Path, text: &str) -> Result<Item, Failure> {
+        if ground.exists(path) {
+            return Err(Failure {
+                paths: vec![path.to_owned()],
+                faults: vec![Fault::Occupied { path: path.to_owned() }],
+            });
+        }
+        Ok(Item {
+            from: path.to_owned(),
+            to: path.to_owned(),
+            before: String::new(),
+            after: text.to_owned(),
+            gone: false,
+            made: true,
+        })
     }
 
     /// Every file the plan changes as the pass leaves it, or what stops it: each file read, its splices applied to
@@ -248,6 +282,11 @@ impl Plan {
         let (items, failures): (Vec<_>, Vec<_>) = paths
             .into_iter()
             .map(|path| self.item(ground, path))
+            .chain(
+                self.creates
+                    .iter()
+                    .map(|(path, text)| Self::item_made(ground, path, text).map(Some)),
+            )
             .partition(Result::is_ok);
         let failure = failures
             .into_iter()

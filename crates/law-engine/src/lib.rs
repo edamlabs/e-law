@@ -1,6 +1,7 @@
 //! The engine trait and the native engines.
 
 mod absolute;
+mod anatomy;
 mod ancestry;
 mod bank;
 mod census;
@@ -9,6 +10,7 @@ mod directive;
 mod engine;
 mod environment;
 mod exception;
+mod factory;
 mod fault;
 mod graph;
 mod ignore;
@@ -31,6 +33,7 @@ mod run;
 mod scope;
 mod shape;
 mod source;
+mod split;
 mod timing;
 mod tree;
 mod trial;

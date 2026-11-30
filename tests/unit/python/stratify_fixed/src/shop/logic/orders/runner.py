@@ -1,4 +1,5 @@
-from shop.engines.cache.engine import CacheEngine, CacheKey
+from shop.engines.cache.engine import CacheEngine
+from shop.engines.cache.models import CacheKey
 
 
 class OrderRunner:

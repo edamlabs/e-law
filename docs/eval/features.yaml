@@ -73,20 +73,36 @@ features:
   ##### FIX #####
 
   - id: fix.module-move
-    title: "an entity past its measure moves to its package, every import rewritten"
+    title: "a module moved by a fix has every import of it rewritten, byte-exact"
     description: >-
-      `law check --fix --unsafe-fixes` on `stratify.entity-lines` or `stratify.entity-companions` moves
-      `<dir>/<name>.py` to `<dir>/<name>/<kind>.py` and rewrites every absolute import of it in the project, byte-exact,
+      `law check --fix --unsafe-fixes` on a rule that moves a module (`ost.single-word-module` splitting `a_b.py` into
+      `a/b.py`, `ost.no-toplevel-adapters` nesting a folder) rewrites every absolute import of it in the project,
       staged and renamed so no finding is half applied; a relative import, an occupied target or a read-only file
-      leaves the tree untouched (`crates/law-cli/tests/{move,stratify}.rs`, `crates/law-fix/tests/relocate.rs`).
+      leaves the tree untouched (`crates/law-cli/tests/move.rs`, `crates/law-fix/tests/relocate.rs`).
     kind: feature
     since: unknown
     plan: TODO_sentinel#9
 
+  - id: fix.entity-split
+    title: "an entity past its measure is split: the entity to `<kind>.py`, its companions to `models.py`, every importer routed by name"
+    description: >-
+      `law check --fix --unsafe-fixes` on `stratify.entity-lines` or `stratify.entity-companions` writes
+      `<dir>/<name>/<kind>.py` with the entity and its other code and `<dir>/<name>/models.py` with the companions, each
+      with exactly the imports its code uses, and rewrites every importer by the name it takes: a `from` import
+      split by home, a plain `import` and its attribute chains, an aliased or module-as-name import bound once per home
+      it reaches, the strings that name a part, a lazy-export entry `{"Name": "pkg.mod"}` by its key. A constant
+      (a call of imports included) or a `type X = ...` alias a companion reads goes with it. A move alone is never offered: no companion, nothing but companions, a
+      companion that reads a constant, a function or the entity, a top-level statement with effects, a star import, a
+      `models.py` already there, or a use of the module no name can route leaves the finding with no fix and the tree
+      untouched (`crates/law-cli/tests/split.rs`, `crates/law-cli/tests/stratify.rs`, the `stratify` live case).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#4c
+
   - id: fix.module-move-strings
     title: "a module move rewrites the strings that name it and reports the non-Python files that do"
     description: >-
-      The same fix rewrites every Python string whose whole value is the moved module's dotted name or that name and a
+      A module move or split rewrites every Python string whose whole value is the moved module's dotted name or that name and a
       dotted tail (`mocker.patch("pkg.mod.X")`, `importlib.import_module`), in every file of the run, importer or not;
       byte, f-, docstring and prose strings are left. Files that are not Python and name the module or its path (git's
       tracked files, else the walk) are reported on the finding, `: also named in <path>:<line>`, never edited

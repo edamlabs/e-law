@@ -13,19 +13,19 @@ use crate::literal::Literal;
 use crate::mention::Others;
 use crate::source::Syntax;
 
-const IMPORT: &str = "import_statement";
+pub(crate) const IMPORT: &str = "import_statement";
 pub(crate) const FROM: &str = "import_from_statement";
-const ALIASED: &str = "aliased_import";
+pub(crate) const ALIASED: &str = "aliased_import";
 pub(crate) const RELATIVE: &str = "relative_import";
-const ATTRIBUTE: &str = "attribute";
-const IDENTIFIER: &str = "identifier";
-const STRING: &str = "string";
-const TYPE: &str = "type";
-const NAME: &str = "name";
+pub(crate) const ATTRIBUTE: &str = "attribute";
+pub(crate) const IDENTIFIER: &str = "identifier";
+pub(crate) const STRING: &str = "string";
+pub(crate) const TYPE: &str = "type";
+pub(crate) const NAME: &str = "name";
 const ALIAS: &str = "alias";
 pub(crate) const MODULE: &str = "module_name";
-const OBJECT: &str = "object";
-const DOT: char = '.';
+pub(crate) const OBJECT: &str = "object";
+pub(crate) const DOT: char = '.';
 const QUOTES: [char; 2] = ['"', '\''];
 const TRIPLE: [&str; 2] = ["\"\"\"", "'''"];
 const PREFIXES: &str = "rRuU";
@@ -60,6 +60,27 @@ pub(crate) enum Refusal {
     /// A module no source root names, or whose new place no root names.
     #[error("{}: no dotted name under a source root, before or after the move", path.display())]
     Unnamed { path: PathBuf },
+    /// A split with nothing to split: a move alone fixes nothing, so it is never offered.
+    #[error("{}: no companion to move to `models.py`: a move alone fixes nothing", path.display())]
+    Barren { path: PathBuf },
+    /// A module that is nothing but companions: no entity would stay.
+    #[error("{}: nothing but companions: no class ends in the suffix of the kind, so no entity would stay: rename the entity first", path.display())]
+    Hollow { path: PathBuf },
+    /// A module of the split's package that already exists, where the split would write.
+    #[error("{}: already there, where the split writes", path.display())]
+    Crowded { path: PathBuf },
+    /// A top-level statement a split cannot place: neither an import, a class, a function, a constant nor a docstring.
+    #[error("{}:{line}: a top-level statement that is not an import, class, function, constant or docstring cannot be placed", path.display())]
+    Placeless { path: PathBuf, line: usize },
+    /// A star import, which serves names nobody can tell apart.
+    #[error("{}:{line}: a star import cannot be routed by name", path.display())]
+    Starred { path: PathBuf, line: usize },
+    /// A companion that reads a name of the module that goes nowhere with it.
+    #[error("{}:{line}: a companion reads `{name}`, a name of the module that is neither an import nor a companion", path.display())]
+    Leaning { path: PathBuf, line: usize, name: String },
+    /// A use of the module the split cannot route: a name it does not define, or the module taken whole.
+    #[error("{}:{line}: `{name}` is no name the split can route", path.display())]
+    Unrouted { path: PathBuf, line: usize, name: String },
 }
 
 /// What reads a file of the project, by its path from the root.
@@ -70,9 +91,9 @@ pub(crate) type Reader<'a> = &'a (dyn Fn(&Path) -> Option<String> + Sync);
 /// alone — and, where the project is on disk, its root, under which the non-Python files that mention the module are
 /// read. The strings and the others are read once, at the first move asked.
 pub(crate) struct Relocation<'a> {
-    graph: &'a Graph,
-    ancestry: &'a Ancestry,
-    read: Reader<'a>,
+    pub(crate) graph: &'a Graph,
+    pub(crate) ancestry: &'a Ancestry,
+    pub(crate) read: Reader<'a>,
     files: &'a [PathBuf],
     root: Option<&'a Path>,
     literals: OnceLock<Vec<Literal>>,
@@ -80,10 +101,10 @@ pub(crate) struct Relocation<'a> {
 }
 
 /// One module moving.
-struct Moving<'a> {
-    by: &'a Relocation<'a>,
-    from: &'a Path,
-    to: &'a Path,
+pub(crate) struct Moving<'a> {
+    pub(crate) by: &'a Relocation<'a>,
+    pub(crate) from: &'a Path,
+    pub(crate) to: &'a Path,
 }
 
 /// What is found writing about the module in one file: edits, and the dotted names a plain `import` binds there,
@@ -95,12 +116,12 @@ struct Found {
 }
 
 /// An item of a `from` import that names the module: the item, the dotted name it gives, the name it binds.
-type Named<'a> = (Syntax<'a>, String, String);
+pub(crate) type Named<'a> = (Syntax<'a>, String, String);
 
 /// Where the modules a rule flags are moved to.
 pub(crate) enum Way {
-    /// A module over its measure becomes a package, `<dir>/<name>.py` to `<dir>/<name>/<kind>.py`, `<kind>` the kind
-    /// of the profile whose home it sits in.
+    /// A module over its measure is split into a package: its entity to `<dir>/<name>/<kind>.py`, `<kind>` the kind
+    /// of the profile whose home it sits in, its companions to `<dir>/<name>/models.py`. Never a move alone.
     Package(Vec<Profile>),
     /// A module whose name holds underscores goes into the folders they stand for: `a_b.py` to `a/b.py`.
     Split,
@@ -108,6 +129,9 @@ pub(crate) enum Way {
     /// `<dir>/<under>/<name>/`.
     Nest(String),
 }
+
+/// The modules a finding's fix moves or splits, and the edits of the fix, or why it cannot be made.
+type Planned = (Vec<PathBuf>, Result<Vec<Edit>, Refusal>);
 
 /// A rule whose fix moves modules, where to, and the safety of the fix.
 pub(crate) struct Relocating {
@@ -131,16 +155,20 @@ pub(crate) struct Refused {
 }
 
 impl Relocating {
-    /// Where a module in a home goes: `<dir>/<name>/<kind>.py`; none when it is already a `<kind>.py` or a package's
-    /// `__init__`.
-    fn package(profiles: &[Profile], path: &Path) -> Option<PathBuf> {
-        let kind = profiles
+    /// Where the entity of a module in a home goes: `<dir>/<name>/<kind>.py`, and the suffix of its kind's classes;
+    /// none when it is already a `<kind>.py` or a package's `__init__`.
+    fn package<'p>(profiles: &'p [Profile], path: &Path) -> Option<(PathBuf, &'p str)> {
+        let profile = profiles
             .iter()
-            .find(|profile| profile.home.iter().any(|glob| glob.matches(path)))?
-            .kind
-            .as_str();
+            .find(|profile| profile.home.iter().any(|glob| glob.matches(path)))?;
+        let kind = profile.kind.as_str();
         let stem = path.file_stem()?.to_str()?;
-        (stem != kind && stem != PACKAGE).then(|| path.with_extension("").join(kind).with_extension(PYTHON))
+        (stem != kind && stem != PACKAGE).then(|| {
+            (
+                path.with_extension("").join(kind).with_extension(PYTHON),
+                profile.suffix.as_deref().unwrap_or_default(),
+            )
+        })
     }
 
     /// Where a module whose name holds underscores goes, each word a folder but the last; none when a word is empty
@@ -173,14 +201,31 @@ impl Relocating {
             .collect()
     }
 
-    /// The modules a finding at `path` moves, and where each goes; none when the entry cannot be moved.
+    /// The modules a finding at `path` moves, and where each goes; none when the entry cannot be moved, or the rule
+    /// does not move but splits.
     fn moves(&self, path: &Path, files: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
         let one = |to: Option<PathBuf>| to.map(|to| (path.to_owned(), to)).into_iter().collect();
         match &self.way {
-            Way::Package(profiles) => one(Self::package(profiles, path)),
+            Way::Package(_) => Vec::new(),
             Way::Split => one(Self::split(path)),
             Way::Nest(under) => Self::nest(path, under, files),
         }
+    }
+
+    /// The edits of the finding of a rule that moves or splits, and the modules whose other mentions go with them;
+    /// none when the entry cannot be.
+    fn planned(&self, relocation: &Relocation<'_>, path: &Path) -> Option<Planned> {
+        if let Way::Package(profiles) = &self.way {
+            return Self::package(profiles, path)
+                .map(|(to, suffix)| (vec![path.to_owned()], relocation.split(path, &to, suffix)));
+        }
+        let moves = self.moves(path, relocation.files);
+        (!moves.is_empty()).then(|| {
+            (
+                moves.iter().map(|(from, _)| from.clone()).collect(),
+                relocation.moves(&moves),
+            )
+        })
     }
 }
 
@@ -208,16 +253,13 @@ impl Relocator {
             .iter_mut()
             .filter_map(|finding| {
                 let rule = self.rules.iter().find(|rule| rule.rule == finding.rule)?;
-                let moves = rule.moves(&finding.path, relocation.files);
-                if moves.is_empty() {
-                    return None;
-                }
-                match relocation.moves(&moves) {
+                let (froms, planned) = rule.planned(relocation, &finding.path)?;
+                match planned {
                     Ok(edits) => {
                         finding.message.extend(
-                            moves
+                            froms
                                 .iter()
-                                .flat_map(|(from, _)| relocation.mentions(from))
+                                .flat_map(|from| relocation.mentions(from))
                                 .flat_map(|mention| [LF, ALSO].into_iter().map(str::to_owned).chain([mention])),
                         );
                         finding.fix = Some(Fix {
@@ -226,6 +268,8 @@ impl Relocator {
                         });
                         None
                     }
+                    // A split with nothing to split is no fault: the finding stays, with no fix.
+                    Err(Refusal::Barren { .. }) => None,
                     Err(why) => Some(Refused {
                         rule: rule.rule.clone(),
                         safety: rule.safety,
@@ -259,7 +303,7 @@ impl<'a> Relocation<'a> {
         }
     }
 
-    fn literals(&self) -> &[Literal] {
+    pub(crate) fn literals(&self) -> &[Literal] {
         self.literals.get_or_init(|| {
             self.files
                 .par_iter()
@@ -278,7 +322,7 @@ impl<'a> Relocation<'a> {
     }
 
     /// The folders a move makes that a module of the same name beside them would hide.
-    fn shadows(&self, from: &Path, to: &Path) -> Result<(), Refusal> {
+    pub(crate) fn shadows(&self, from: &Path, to: &Path) -> Result<(), Refusal> {
         let floor = from.parent().map_or(0, |parent| parent.components().count());
         let shadow = to
             .parent()
@@ -293,15 +337,23 @@ impl<'a> Relocation<'a> {
     /// The edits of several moves at once: each module's, the replacements pooled and ordered, the moves after them;
     /// none when two moves rewrite the same bytes of a file differently.
     pub(crate) fn moves(&self, moves: &[(PathBuf, PathBuf)]) -> Result<Vec<Edit>, Refusal> {
-        let mut replaced: BTreeMap<PathBuf, Vec<(Range<usize>, String)>> = BTreeMap::new();
-        let mut renames = Vec::new();
+        let mut all = Vec::new();
         for (from, to) in moves {
             self.shadows(from, to)?;
-            for edit in self.edits(from, to)? {
-                match edit {
-                    Edit::Replace { path, bytes, text } => replaced.entry(path).or_default().push((bytes, text)),
-                    other => renames.push(other),
-                }
+            all.extend(self.edits(from, to)?);
+        }
+        Self::pooled(all)
+    }
+
+    /// The edits of a fix pooled: the replacements of each file ordered and made once, the other edits after them;
+    /// none when two replacements of a file overlap.
+    pub(crate) fn pooled(all: Vec<Edit>) -> Result<Vec<Edit>, Refusal> {
+        let mut replaced: BTreeMap<PathBuf, Vec<(Range<usize>, String)>> = BTreeMap::new();
+        let mut renames = Vec::new();
+        for edit in all {
+            match edit {
+                Edit::Replace { path, bytes, text } => replaced.entry(path).or_default().push((bytes, text)),
+                other => renames.push(other),
             }
         }
         let mut edits = Vec::new();
@@ -365,15 +417,15 @@ impl<'a> Relocation<'a> {
 }
 
 impl Moving<'_> {
-    fn text(&self, path: &Path) -> Result<String, Refusal> {
+    pub(crate) fn text(&self, path: &Path) -> Result<String, Refusal> {
         (self.by.read)(path).ok_or_else(|| Refusal::Unread { path: path.to_owned() })
     }
 
-    fn line(text: &str, at: usize) -> usize {
+    pub(crate) fn line(text: &str, at: usize) -> usize {
         text[..at].matches(LF).count() + 1
     }
 
-    fn reaches(&self, module: &str) -> bool {
+    pub(crate) fn reaches(&self, module: &str) -> bool {
         self.by
             .ancestry
             .project(module, |path| self.by.graph.at(path).is_some())
@@ -389,11 +441,11 @@ impl Moving<'_> {
             })
     }
 
-    fn origin(module: &Syntax<'_>) -> String {
+    pub(crate) fn origin(module: &Syntax<'_>) -> String {
         module.text().split_whitespace().collect()
     }
 
-    fn items<'a>(node: &Syntax<'a>) -> Vec<(Syntax<'a>, Syntax<'a>, String)> {
+    pub(crate) fn items<'a>(node: &Syntax<'a>) -> Vec<(Syntax<'a>, Syntax<'a>, String)> {
         node.field_children(NAME)
             .filter_map(|item| {
                 let (name, binding) = match &*item.kind() {
@@ -406,7 +458,7 @@ impl Moving<'_> {
     }
 
     /// The module's own relative imports, which would mean something else one folder deeper.
-    fn within(&self) -> Result<(), Refusal> {
+    pub(crate) fn within(&self) -> Result<(), Refusal> {
         let text = self.text(self.from)?;
         let tree = SupportLang::Python.ast_grep(&text);
         let relative = tree
@@ -436,7 +488,7 @@ impl Moving<'_> {
         Ok(())
     }
 
-    fn separator(text: &str, at: usize) -> String {
+    pub(crate) fn separator(text: &str, at: usize) -> String {
         let start = text[..at].rfind(LF).map_or(0, |line| line + 1);
         let prefix = &text[start..at];
         let eol = if text.contains(CRLF) { CRLF } else { LF };
@@ -472,27 +524,35 @@ impl Moving<'_> {
                 })
             })
             .collect::<Result<Vec<String>, Refusal>>()?;
+        Self::splice(text, node, moved, &news, &mut found.edits);
+        Ok(())
+    }
+
+    /// The statements `news` standing for the items `moved` of a `from` import: the statement alone is replaced by
+    /// them, one among others loses them and the new statements follow it.
+    pub(crate) fn splice(
+        text: &str,
+        node: &Syntax<'_>,
+        moved: &[Named<'_>],
+        news: &[String],
+        edits: &mut Vec<(Range<usize>, String)>,
+    ) {
         let range = node.range();
         let separator = Self::separator(text, range.start);
         let ranges: Vec<Range<usize>> = Self::items(node).iter().map(|(item, ..)| item.range()).collect();
         if moved.len() == ranges.len() {
-            found.edits.push((range, news.join(&separator)));
-            return Ok(());
+            edits.push((range, news.join(&separator)));
+            return;
         }
         let gone = |at: usize| moved.iter().any(|(item, ..)| item.range() == ranges[at]);
         let last = (0..ranges.len()).rev().find(|&at| !gone(at)).unwrap_or_default();
         for at in (0..last).filter(|&at| gone(at)) {
-            found
-                .edits
-                .push((ranges[at].start..ranges[at + 1].start, String::new()));
+            edits.push((ranges[at].start..ranges[at + 1].start, String::new()));
         }
         if let Some(end) = ranges.last().filter(|_| last + 1 < ranges.len()) {
-            found.edits.push((ranges[last].end..end.end, String::new()));
+            edits.push((ranges[last].end..end.end, String::new()));
         }
-        found
-            .edits
-            .push((range.end..range.end, format!("{separator}{}", news.join(&separator))));
-        Ok(())
+        edits.push((range.end..range.end, format!("{separator}{}", news.join(&separator))));
     }
 
     fn from(&self, path: &Path, text: &str, within: &str, node: &Syntax<'_>, found: &mut Found) -> Result<(), Refusal> {
@@ -532,7 +592,7 @@ impl Moving<'_> {
         }
     }
 
-    fn spelled(node: &Syntax<'_>) -> Option<String> {
+    pub(crate) fn spelled(node: &Syntax<'_>) -> Option<String> {
         match &*node.kind() {
             IDENTIFIER => Some(node.text().into_owned()),
             ATTRIBUTE => {
@@ -558,14 +618,13 @@ impl Moving<'_> {
         }));
     }
 
-    /// A string annotation, its dotted names that begin with a name a plain `import` bound rewritten.
-    fn quoted(node: &Syntax<'_>, chains: &[(String, String)], found: &mut Found) {
+    /// What a string literal says between its quotes, and the byte of the file it starts at; none for a string with a
+    /// prefix other than `r` or `u`.
+    pub(crate) fn contents(node: &Syntax<'_>) -> Option<(usize, String)> {
         let text = node.text();
-        let Some(open) = text.find(QUOTES) else {
-            return;
-        };
+        let open = text.find(QUOTES)?;
         if !text[..open].chars().all(|letter| PREFIXES.contains(letter)) {
-            return;
+            return None;
         }
         let width = if TRIPLE.iter().any(|triple| text[open..].starts_with(triple)) {
             3
@@ -573,32 +632,45 @@ impl Moving<'_> {
             1
         };
         let start = open + width;
-        let Some(inside) = text.get(start..text.len().saturating_sub(width).max(start)) else {
-            return;
+        let inside = text.get(start..text.len().saturating_sub(width).max(start))?;
+        Some((node.range().start + start, inside.to_owned()))
+    }
+
+    /// The dotted names written in a string annotation, each with the byte of the file it starts at.
+    pub(crate) fn tokens(node: &Syntax<'_>) -> Vec<(usize, String)> {
+        let Some((base, inside)) = Self::contents(node) else {
+            return Vec::new();
         };
-        let base = node.range().start + start;
+        let mut found = Vec::new();
         let mut at = 0;
         while at < inside.len() {
             let rest = &inside[at..];
             let run = rest
                 .find(|letter: char| !(letter.is_alphanumeric() || letter == '_' || letter == DOT))
                 .unwrap_or(rest.len());
-            let token = &rest[..run];
-            let spelled = chains.iter().find(|(written, _)| {
-                token
-                    .strip_prefix(written.as_str())
-                    .is_some_and(|tail| tail.is_empty() || tail.starts_with(DOT))
-            });
-            if let Some((written, renamed)) = spelled {
-                found
-                    .edits
-                    .push((base + at..base + at + written.len(), renamed.clone()));
+            if run > 0 {
+                found.push((base + at, rest[..run].to_owned()));
             }
             at += if run == 0 {
                 rest.chars().next().map_or(1, char::len_utf8)
             } else {
                 run
             };
+        }
+        found
+    }
+
+    /// A string annotation, its dotted names that begin with a name a plain `import` bound rewritten.
+    fn quoted(node: &Syntax<'_>, chains: &[(String, String)], found: &mut Found) {
+        for (at, token) in Self::tokens(node) {
+            let spelled = chains.iter().find(|(written, _)| {
+                token
+                    .strip_prefix(written.as_str())
+                    .is_some_and(|tail| tail.is_empty() || tail.starts_with(DOT))
+            });
+            if let Some((written, renamed)) = spelled {
+                found.edits.push((at..at + written.len(), renamed.clone()));
+            }
         }
     }
 
