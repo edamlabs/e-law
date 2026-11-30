@@ -1029,12 +1029,14 @@
   message: "an entity past its measure becomes a package: `<kind>s/<name>/<kind>.py` and its companions in `<kind>s/<name>/models.py`; the unsafe fix splits the module and rewrites every importer by the name it takes, and is not offered when a companion leans on the module's own names, a top-level statement has effects, or no companion would move"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
-    exclude: *reserved
+    exclude: ["**/__init__.py", "**/models.py", "**/enums.py", "**/state.py", "**/nodes.py", "**/nodes/**", "**/ports.py"]
   severity: warning
   check: {engine: metric, kinds: [driver, adapter, engine, processor], measure: companions, over: companions, relocate: package}
   fix: {safety: unsafe}
   cases:
     valid:
+      - path: src/pkg/processors/scan/ports.py
+        code: "class ScanPort(Protocol): ...\n\n\nclass Row0: ...\n\n\nclass Row1: ...\n\n\nclass Row2: ...\n\n\nclass Row3: ...\n"
       - path: src/pkg/engines/cache.py
         code: |
           class C0Engine: ...

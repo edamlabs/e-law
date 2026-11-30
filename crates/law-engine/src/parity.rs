@@ -131,7 +131,10 @@ impl ParityRule {
         let path = outline.path.as_path();
         let entries = self.entries(path, listing, &mut sink.faults);
         let name = self.spec.names.class.of(Self::dir(path), Self::stem(path));
-        let mut judged = classes.iter().filter(|class| class.name == name).peekable();
+        let mut judged = classes
+            .iter()
+            .filter(|class| class.name.eq_ignore_ascii_case(&name))
+            .peekable();
         if judged.peek().is_none() {
             let detail = format!("no class named {name}");
             sink.report(&self.rule, path, Sink::origin(), Some(&detail), None);

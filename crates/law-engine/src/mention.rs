@@ -15,6 +15,8 @@ const SIZE: u64 = 2 << 20;
 const DOT: char = '.';
 const DASH: char = '-';
 const ESCAPED: &str = "\\.";
+const BUILT_DIR: &str = "site";
+const BUILT_EXTENSIONS: [&str; 3] = ["html", "htm", "svg"];
 
 /// The text files of a project that are not Python: what git tracks, or, outside a repository, what the walk sees.
 /// A file over two mebibytes, or that is not text, is not read: a lockfile or a model does not name a module. A dot
@@ -42,6 +44,16 @@ impl Others {
         })
     }
 
+    /// Built documentation: a page or an index of a `site/` names every module its prose mentions, and reading it
+    /// was most of the cost of a fix on a project that ships its built site.
+    fn built(path: &Path) -> bool {
+        path.components().any(|part| part.as_os_str() == BUILT_DIR)
+            || path
+                .extension()
+                .and_then(OsStr::to_str)
+                .is_some_and(|extension| BUILT_EXTENSIONS.contains(&extension))
+    }
+
     fn walked(root: &Path) -> Vec<PathBuf> {
         WalkBuilder::new(root)
             .require_git(false)
@@ -56,7 +68,7 @@ impl Others {
     /// The others of the project at a root, by path.
     pub(crate) fn new(root: &Path) -> Self {
         let mut paths = Self::tracked(root).unwrap_or_else(|| Self::walked(root));
-        paths.retain(|path| path.extension() != Some(OsStr::new(PYTHON)));
+        paths.retain(|path| path.extension() != Some(OsStr::new(PYTHON)) && !Self::built(path));
         paths.sort();
         let files = paths
             .into_iter()

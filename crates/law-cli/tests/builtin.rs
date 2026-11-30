@@ -72,13 +72,13 @@ fn failing(out: &Out, id: &str) -> bool {
 }
 
 #[test]
-fn builtin_eager_has_159_rules_by_engine() -> Outcome {
+fn builtin_eager_has_158_rules_by_engine() -> Outcome {
     let all = eager(&Project::new()?)?;
     let by: BTreeMap<&str, usize> = all.iter().fold(BTreeMap::new(), |mut by, rule| {
         *by.entry(engine_of(rule)).or_default() += 1;
         by
     });
-    assert_eq!(all.len(), 159);
+    assert_eq!(all.len(), 158);
     assert_eq!(
         by,
         BTreeMap::from([
@@ -86,10 +86,10 @@ fn builtin_eager_has_159_rules_by_engine() -> Outcome {
             ("members", 2),
             ("metric", 5),
             ("parity", 1),
-            ("pattern", 57),
+            ("pattern", 59),
             ("profile", 14),
-            ("ruff", 41),
-            ("tach", 12),
+            ("ruff", 40),
+            ("tach", 10),
             ("tree", 22),
             ("ty", 1)
         ])
@@ -306,7 +306,7 @@ fn builtin_eager_proves_itself_with_no_project_and_the_real_tools() -> Outcome {
         return skip("ruff, ty and tach");
     };
     let out = Project::new()?.run_on(&path, &["test", "--catalogue", "eager"])?;
-    assert_eq!(out.stdout, "Tested 159 rules, 723 cases: 0 failed, 0 untested.\n");
+    assert_eq!(out.stdout, "Tested 158 rules, 785 cases: 0 failed, 0 untested.\n");
     assert_eq!((out.stderr.as_str(), out.code), ("", 0));
     Ok(())
 }
@@ -450,7 +450,7 @@ fn builtin_flag_takes_a_directory_and_several_sources_in_order() -> Outcome {
         "- id: mine.one\n  message: m\n  check: {engine: pattern, rule: {kind: elif_clause}}\n  fix: {safety: none, reason: x}\n",
     )?;
     let both = rules(&project, &["--catalogue", "eager", "--catalogue", "mine/"])?;
-    assert_eq!(both.len(), 160);
+    assert_eq!(both.len(), 159);
     assert_eq!(both.last().map(|rule| rule["id"].clone()), Some("mine.one".into()));
     let only_mine = rules(&project, &["--catalogue", "./mine"])?;
     assert_eq!(only_mine.len(), 1);
@@ -463,7 +463,7 @@ fn builtin_flag_replaces_the_projects_catalogues() -> Outcome {
     let own = rules(&project, &[])?;
     assert_eq!(own.len(), 1);
     let given = eager(&project)?;
-    assert_eq!(given.len(), 159);
+    assert_eq!(given.len(), 158);
     assert!(given.iter().all(|rule| rule["id"] != "t.elif"));
     Ok(())
 }

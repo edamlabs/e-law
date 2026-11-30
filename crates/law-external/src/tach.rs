@@ -303,8 +303,9 @@ impl TachEngine {
             .codes()
             .into_iter()
             .map(|code| match code {
-                Some(code) => TachCommand::of(code)
-                    .map(|command| vec![command])
+                Some(code) => Some(TachCommand::reporters(code))
+                    .filter(|commands| !commands.is_empty())
+                    .map(<[TachCommand]>::to_vec)
                     .ok_or_else(|| fault(Failure::Unknown { kind: code.to_owned() })),
                 None => Ok(vec![TachCommand::Check, TachCommand::External]),
             })

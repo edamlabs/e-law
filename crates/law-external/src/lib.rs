@@ -19,7 +19,9 @@ pub use fault::{Failure, Fault};
 pub use lines::Lines;
 pub use route::{RuffRoute, TachRoute, TyRoute};
 pub use ruff::RuffEngine;
-pub use sarif::{Sarif, SarifArtifact, SarifLocation, SarifMessage, SarifPhysical, SarifRegion, SarifResult, SarifRun};
+pub use sarif::{
+    Sarif, SarifArtifact, SarifLevel, SarifLocation, SarifMessage, SarifPhysical, SarifRegion, SarifResult, SarifRun,
+};
 pub use tach::TachEngine;
 pub use tool::Tool;
 pub use ty::TyEngine;

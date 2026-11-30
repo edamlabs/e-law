@@ -443,6 +443,20 @@ fn move_a_non_python_name_that_only_looks_alike_is_not_a_mention() -> Outcome {
 }
 
 #[test]
+fn move_built_site_output_is_not_a_mention() -> Outcome {
+    let project = world(&[])?;
+    project.file("site/api/index.html", "<p>pkg.engines.cache_store</p>\n")?;
+    project.file("site/search/index.json", "{\"t\": \"pkg.engines.cache_store\"}\n")?;
+    project.file("docs/page.svg", "<text>pkg.engines.cache_store</text>\n")?;
+    project.file("README.md", "pkg.engines.cache_store\n")?;
+    let out = project.check(&[])?;
+    assert!(out.stdout.contains(": also named in README.md:1"), "{}", out.stdout);
+    assert!(!out.stdout.contains("site/"), "{}", out.stdout);
+    assert!(!out.stdout.contains(".svg"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
 fn move_in_a_repository_the_mentions_are_the_tracked_files_only() -> Outcome {
     let project = world(&[])?;
     project.file(".gitignore", "ignored.md\n")?;

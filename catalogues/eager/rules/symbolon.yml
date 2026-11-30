@@ -36,17 +36,18 @@
 
 - id: symbolon.no-object
   formerly: [object-annotation]
-  message: "object is avoidable: a generic that hides the type — name it, bind a type parameter or a Protocol; where anything at all is the contract: register an exception"
+  message: "object is avoidable: a return or a field that hides the type — name it, bind a type parameter or a Protocol; where anything at all is the contract of a return or a field: register an exception (a parameter that takes anything is let through)"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   scope:
     include: ["src/**/*.py", "scripts/**/*.py"]
-  severity: error
+  severity: warning
   check:
     engine: pattern
     rule:
       all:
         - {kind: identifier, regex: '^object$'}
         - inside: {kind: type, stopBy: end}
+        - not: {inside: {any: [{kind: typed_parameter}, {kind: typed_default_parameter}], stopBy: end}}
         - not:
             inside:
               kind: function_definition
@@ -58,11 +59,13 @@
       - "def __eq__(self, other: object) -> bool: ..."
       - "async def __aexit__(self, *exc: object) -> None: ..."
       - "def f[T](x: T) -> T: ..."
-    invalid:
       - "def f(x: object) -> None: ..."
+      - "def f(state: Mapping[str, object], *args: object, flag: object = None) -> None: ..."
+    invalid:
       - "x: Mapping[str, object]"
       - "def f() -> object: ..."
-      - "def f(*args: object) -> None: ..."
+      - "def f(x: int) -> Mapping[str, object]: ..."
+      - "class Box:\n    held: object\n"
 
 - id: symbolon.no-object-base
   message: "no `object` among the bases: every class inherits from it already — name the base you mean or write none"
@@ -94,7 +97,7 @@
     engine: pattern
     rule:
       kind: call
-      has: {field: function, regex: '^(typing\.)?cast$'}
+      has: {field: function, regex: '^((typing|typing_extensions|t|tp)\.)?cast$'}
       not:
         has: {field: arguments, regex: '^\(\s*"?LiteralString"?\s*,'}
   fix: {safety: none, reason: "removing the cast turns a silenced claim into a checker error that only narrowing or a typed source resolves"}
@@ -105,6 +108,7 @@
     invalid:
       - 'x = cast("Any", state)'
       - "x = typing.cast(int, y)"
+      - "import typing as t\n\nx = t.cast('int', 1)\n"
 
 - id: symbolon.no-type-ignore
   formerly: [type-ignore]
@@ -228,11 +232,18 @@
       kind: call
       all:
         - has: {field: function, regex: '^(getattr|hasattr|setattr|delattr)$'}
-        - has: {field: arguments, has: {kind: string, nthChild: 2}}
+        - has:
+            field: arguments
+            has:
+              kind: string
+              nthChild: 2
+              not: {regex: '^[rbu]*["'']__\w+__["'']$'}
   fix: {safety: none, reason: "a default or a hasattr test means the attribute may be missing, which plain access would turn into a raise"}
   cases:
     valid:
       - "getattr(state, str(slot))"
+      - "name = getattr(fn, '__name__', '')"
+      - "ok = hasattr(kind, '__qualname__')"
     invalid:
       - 'getattr(cls, "run", None)'
       - 'hasattr(kind, "_is_protocol")'
@@ -446,6 +457,20 @@
       - "class Box:\n    items: tuple[int, ...] = ()\n"
     invalid:
       - "class Box:\n    items: list[int] = []\n"
+
+- id: symbolon.no-mutable-argument
+  message: "a function default is never mutable: `None` and the value built inside, or a frozen one"
+  tags: {law: "13", set: SYMBOLON, principle: Grounded}
+  severity: error
+  check: {engine: ruff, code: B006}
+  fix: {safety: none, reason: "None-and-build or a frozen value is the author's choice, and the body that builds it is theirs"}
+  cases:
+    valid:
+      - "def f(items: tuple[int, ...] = ()) -> None: ...\n"
+      - "def f(items: list[int] | None = None) -> None: ...\n"
+    invalid:
+      - "def f(items: list[int] = []) -> None: ...\n"
+      - "class Box:\n    def f(self, seen: dict[str, int] = {}) -> None: ...\n"
 
 - id: symbolon.typed
   message: "the types hold: ty finds no error"

@@ -410,6 +410,15 @@ impl Run {
         }
     }
 
+    /// Whether a selector chooses the pragma rule: an ignore never hides it, only a selection that leaves it out
+    /// narrows its findings to the pragmas that name a selected rule.
+    fn pragma_selected(&self) -> bool {
+        self.selection
+            .select
+            .iter()
+            .any(|selector| selector.chooses(self.pragma.id(), self.pragma.tags()))
+    }
+
     /// The report of the paths given, from the project root, or of the configured roots when none is; stamped `at`.
     #[must_use]
     pub fn check(&self, paths: &[PathBuf], at: Timestamp) -> Outcome {
@@ -455,8 +464,13 @@ impl Run {
         let findings = self.ledger.apply(sink.findings, &mut used);
         let findings = self.ledger.silence(&sink.pragmas, &self.roster.native, findings);
         let mut reserved = Sink::default();
-        self.ledger
-            .license(&sink.pragmas, &self.roster, &self.pragma, &mut used, &mut reserved);
+        self.ledger.license(
+            &sink.pragmas,
+            &self.roster,
+            (&self.pragma, self.pragma_selected(), &self.admitted),
+            &mut used,
+            &mut reserved,
+        );
         // The finding of the pragma rule is never silenced, but its fix is a fix like any: not applied unless chosen.
         if !self.selection.chooses(self.pragma.id(), self.pragma.tags()) {
             reserved.findings.iter_mut().for_each(|finding| finding.fix = None);

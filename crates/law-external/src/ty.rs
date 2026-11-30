@@ -10,7 +10,7 @@ use law_model::{Position, RuleId};
 use crate::fault::{Failure, Fault};
 use crate::lines::Lines;
 use crate::route::TyRoute;
-use crate::sarif::{Sarif, SarifResult};
+use crate::sarif::{Sarif, SarifLevel, SarifResult};
 use crate::tool::Tool;
 
 type Placed<'a> = (&'a SarifResult, Position, Position);
@@ -26,7 +26,8 @@ const ARGS: [&str; 6] = [
 ];
 
 /// The ty engine: one `ty check` per run in the project's own environment, its SARIF results signed by the rules
-/// they route to, a file it cannot parse a fault; ty offers no fix.
+/// they route to, only those it rates errors (a warning is its notice, not a failing type), a file it cannot parse
+/// a fault; ty offers no fix.
 #[derive(Debug, Clone)]
 pub struct TyEngine {
     path: PathBuf,
@@ -126,6 +127,7 @@ impl TyEngine {
             .runs
             .iter()
             .flat_map(|run| &run.results)
+            .filter(|result| result.level == SarifLevel::Error)
             .filter_map(|result| match Self::placed(root, result) {
                 Ok((path, start, end)) => {
                     files.entry(path).or_default().push((result, start, end));

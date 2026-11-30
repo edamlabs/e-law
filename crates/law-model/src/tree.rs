@@ -37,6 +37,9 @@ pub struct Mirror {
     pub tiers: Vec<PathBuf>,
     /// The source roots the tiers mirror, from the project root; a module under any of them answers.
     pub sources: Vec<PathBuf>,
+    /// The test files owed no module, by name: a parity or a gate test checks the tree, not a module.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exempt: Vec<Glob>,
 }
 
 /// What each directory matching `dirs` may hold, must not hold and must hold; an entry is a name, a subdirectory's with a trailing `/`.

@@ -4,13 +4,14 @@
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["**/*.py"]
+    exclude: ["tests/resources/**", "**/tests/resources/**"]
   severity: error
   check:
     engine: pattern
     rule:
       kind: comment
       not:
-        regex: '^(#+|#{5} .+ #{5}|### \S.*|#!.*|# ?(noqa|type: ?ignore|ty: ?ignore|fmt: ?(skip|off|on)|nosec|nosemgrep|ast-grep-ignore|pragma)\b.*)$'
+        regex: '^(#+|#{5} .+ #{5}|### \S.*|#!.*|# ?(noqa|type: ?ignore|ty: ?ignore|fmt: ?(skip|off|on)|nosec|nosemgrep|[aA]st-grep-ignore|law: ?ignore|gitleaks: ?allow|pragma)\b.*)$'
   fix: {safety: none, reason: "a chatty comment is either deleted or rewritten as a reason, and only its author knows which"}
   cases:
     valid:
@@ -21,6 +22,13 @@
       - "x = (1, 2)  # fmt: skip"
       - "x = 1  # pragma: no cover"
       - "x = 1  # pragma: allowlist secret"
+      - "x: object = 1  # ast-grep-ignore: object-annotation"
+      - "# ast-grep-ignore: any-annotation"
+      - "x: Any = 1  # law: ignore[symbolon.no-any-field]"
+      - "key = 'abc'  # gitleaks:allow"
+      - "x = 1  # type: ignore[assignment]"
+      - path: tests/resources/sample/src/app.py
+        code: "from wreq import Client  # the transport\n"
     invalid:
       - "# a chatty comment"
       - "x = 1  # explains the obvious"
@@ -32,8 +40,8 @@
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["**/ops/**", "**/operational/**"]
-  severity: error
+    exclude: ["**/ops/**", "**/operational/**", "**/api/**", "**/cli/**", "**/cli.py", "**/commands/**", "**/transforms/**", "**/nodes/**", "**/runners/**", "**/lifespan/**", "**/state.py", "**/state/**"]
+  severity: warning
   check:
     engine: pattern
     rule:
@@ -44,13 +52,21 @@
             kind: decorated_definition
             inside: {kind: module}
             not:
-              has: {kind: decorator, regex: '^@(ovld|dispatch|singledispatch|\w+\.register)\b'}
+              has: {kind: decorator, regex: '^@(ovld|dispatch|singledispatch|asynccontextmanager|contextmanager|fixture|\w+\.(register|command|default|callback|get|post|put|patch|delete|route|websocket|tool|node))\b'}
   fix: {safety: none, reason: "which class owns the function, or which ops/ category it belongs to, is a design decision"}
   cases:
     valid:
       - "class A:\n    def run(self): ...\n"
       - "@ovld\ndef render(node: Text) -> str: ...\n"
       - "@render.register\ndef text(node: Text) -> str: ...\n"
+      - "@app.command()\ndef serve() -> None: ...\n"
+      - "@asynccontextmanager\nasync def lifespan(app): ...\n"
+      - path: src/pkg/api/deps.py
+        code: "def caller(request): ...\n"
+      - path: src/pkg/cli/commands/serve.py
+        code: "def serve(): ...\n"
+      - path: src/pkg/transforms/openhuman.py
+        code: "def search_providers(value, ctx): ...\n"
     invalid:
       - "def helper(): ..."
       - "async def fetch(): ..."
@@ -99,12 +115,14 @@
         - has:
             field: left
             any:
-              - {kind: identifier, not: {regex: '^(__\w+__|[A-Z][A-Z0-9_]*)$'}}
-              - {has: {kind: identifier, not: {regex: '^(__\w+__|[A-Z][A-Z0-9_]*)$'}}}
+              - {kind: identifier, not: {regex: '^(__\w+__|_?[A-Z][A-Z0-9_]*)$'}}
+              - {has: {kind: identifier, not: {regex: '^(__\w+__|_?[A-Z][A-Z0-9_]*)$'}}}
   fix: {safety: none, reason: "renaming the constant rewrites every reader of it, across modules a single-file edit cannot see"}
   cases:
     valid:
       - "LIMIT: Final = 30"
+      - "_COLOR: Final[re.Pattern[str]] = re.compile(r'#[0-9a-f]{6}')"
+      - "_LIMIT = 30"
       - "MORNING, NIGHT = 6, 21"
       - "settings = Settings()"
       - "first, second = make(), make()"
@@ -158,17 +176,23 @@
           - {kind: set_comprehension}
           - {kind: call, has: {field: function, regex: '^(list|dict|set|defaultdict|deque|Counter|OrderedDict)$'}}
       not:
-        has: {field: left, regex: '^__\w+__$'}
+        any:
+          - has: {field: left, regex: '^__\w+__$'}
+          - has: {field: type, kind: type, regex: '^Final\[(Mapping|Sequence|Set|AbstractSet|MappingProxyType|frozenset|tuple|Collection|Iterable)\b'}
   fix: {safety: none, reason: "freezing breaks any writer of the global, and a written one has to become a branch of the state tree"}
   cases:
     valid:
       - "NAMES = frozenset({'a'})"
       - "TABLE = MappingProxyType({'a': 1})"
       - "__all__ = ['a']"
+      - "TABLE: Final[Mapping[str, int]] = {'a': 1}"
+      - "NAMES: Final[Sequence[str]] = ['a']"
+      - "KINDS: Final[Set[str]] = {'a'}"
     invalid:
       - "CACHE = {}"
       - "seen = set()"
       - "ITEMS: list[str] = []"
+      - "TABLE: Final[dict[str, int]] = {'a': 1}"
 
 - id: ost.logic-root
   formerly: [logic-root]
@@ -192,18 +216,24 @@
 - id: ost.single-word-module
   message: "a module or package is one word: an underscore in a name is a folder that was not created"
   tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    exclude: ["**/node_modules", "**/node_modules/**", "**/cassettes", "**/cassettes/**", "**/__snapshots__", "**/__snapshots__/**", "**/resources", "**/resources/**"]
   severity: error
   check:
     engine: tree
     dirs: ["src/*", "src/*/**", "tests/{unit,integration,evaluation,acceptance,benchmark}/*", "tests/{unit,integration,evaluation,acceptance,benchmark}/*/**"]
     only: ["*.py", "*/"]
-    name: '__\w+__(\.py)?|test_\w+\.py|[^_]+'
+    name: '__\w+__(\.py)?|test_\w+\.py|node_modules/?|[^_]+'
     remedy: split
   fix: {safety: unsafe}
   cases:
     valid:
       - files:
           src/pkg/models.py: "x = 1\n"
+      - files:
+          src/pkg/ui/node_modules/some_pkg/index.py: "x = 1\n"
+          tests/integration/pkg/logic/cassettes/test_agent/a.py: "x = 1\n"
+          tests/unit/pkg/api/__snapshots__/test_pipelines/a.py: "x = 1\n"
     invalid:
       - files:
           src/pkg/my_models.py: "x = 1\n"
@@ -224,6 +254,8 @@
 - id: ost.no-init
   message: "no `__init__.py`: the tree is a namespace package, a folder is a package by its path"
   tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    exclude: ["**/resources", "**/resources/**"]
   severity: error
   check:
     engine: tree
@@ -235,6 +267,9 @@
     valid:
       - files:
           src/pkg/models.py: "x = 1\n"
+      - files:
+          src/pkg/models.py: "x = 1\n"
+          tests/resources/transpile/plugins/intake/__init__.py: "\"\"\"A fixture plugin.\"\"\"\n"
     invalid:
       - files:
           src/pkg/models.py: "x = 1\n"
@@ -492,7 +527,7 @@
   tags: {law: "22", set: OST, principle: Rooted}
   scope:
     include: ["src/*/*/state.py", "src/*/logic/*/state.py"]
-    exclude: ["src/*/infra/state.py", "src/*/api/state.py"]
+    exclude: ["src/*/infra/state.py", "src/*/api/state.py", "src/*/providers/state.py", "src/*/logic/infra/state.py"]
   severity: warning
   check:
     engine: parity
@@ -521,6 +556,11 @@
       - files:
           src/pkg/infra/state.py: "class State:\n    ghost: int\n"
           src/pkg/api/state.py: "class AppState:\n    ghost: int\n"
+          src/pkg/providers/state.py: "class ProvidersState:\n    store: StoreState\n"
+          src/pkg/logic/infra/state.py: "class LogicState:\n    served: int\n"
+      - files:
+          src/pkg/mcp/state.py: "class MCPState:\n    server: Server\n"
+          src/pkg/mcp/server.py: "class Server: ...\n"
     invalid:
       - files:
           src/pkg/engines/state.py: "class EnginesState:\n    cache: CacheEngine\n    lock: LockEngine\n"
@@ -536,13 +576,13 @@
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
 
 - id: ost.tests-mirror-src
-  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py`"
+  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, mirrors nothing)"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["tests/unit/**", "tests/integration/**"]
-    mirror: {tiers: [tests/unit, tests/integration], sources: [src]}
+    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py"]}
   fix: {safety: none, reason: "whether the test moves, is renamed or tests a module that was never written is the author's"}
   cases:
     valid:
@@ -562,6 +602,11 @@
       - files:
           src/pkg/a/b.py: "x = 1\n"
           tests/acceptance/pkg/anything/test_whole.py: "async def test_whole() -> None: ...\n"
+      - files:
+          src/pkg/a/b.py: "x = 1\n"
+          tests/unit/pkg/api/lifespan/test_parity.py: "async def test_parity() -> None: ...\n"
+          tests/unit/pkg/test_dead.py: "async def test_dead() -> None: ...\n"
+          tests/unit/pkg/systems/kanon/test_categories.py: "async def test_categories() -> None: ...\n"
     invalid:
       - files:
           src/pkg/a/b.py: "x = 1\n"

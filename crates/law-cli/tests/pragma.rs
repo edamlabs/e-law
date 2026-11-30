@@ -289,13 +289,37 @@ fn pragma_rule_cannot_be_ignored_or_deselected() -> Outcome {
         vec!["--ignore", "law.pragma"],
         vec!["--ignore", "law.*"],
         vec!["--ignore", "ALL"],
-        vec!["--select", "t.danger"],
         vec!["--select", "law.pragma"],
     ] {
         let out = project.check(&args)?;
         assert_eq!(out.stdout, only_pragma("1:8", "names no rule"), "{args:?}");
         assert_eq!(out.code, 1, "{args:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn pragma_selection_of_another_rule_hides_the_pragma_that_names_none_of_it() -> Outcome {
+    let project = Project::with_rules("[\"src\"]", DANGER)?;
+    project.file("src/a.py", "x = 1  # law: ignore\ny = 2  # law: ignore[t.danger]\n")?;
+    let alone = project.check(&["--select", "t.danger"])?;
+    assert_eq!(
+        alone.stdout,
+        only_pragma("2:8", "t.danger has no registered exception"),
+        "a pragma that names the selected rule is its finding; the bare one is not"
+    );
+    let pragma = project.check(&["--select", "law.pragma"])?;
+    assert!(pragma.stdout.contains("1:8"), "{}", pragma.stdout);
+    assert!(pragma.stdout.contains("2:8"), "{}", pragma.stdout);
+    Ok(())
+}
+
+#[test]
+fn pragma_ignore_never_hides_the_pragma_finding() -> Outcome {
+    let project = Project::with_rules("[\"src\"]", DANGER)?;
+    project.file("src/a.py", "x = 1  # law: ignore\n")?;
+    let out = project.check(&["--ignore", "law.pragma"])?;
+    assert_eq!(out.stdout, only_pragma("1:8", "names no rule"));
     Ok(())
 }
 

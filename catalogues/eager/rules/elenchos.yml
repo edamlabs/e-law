@@ -14,13 +14,18 @@
   message: "a failure is never swallowed: no `except` that only passes"
   tags: {law: "11", set: ELENCHOS, principle: Grounded}
   severity: error
-  check: {engine: ruff, code: S110}
+  check:
+    engine: ruff
+    code: S110
+    settings:
+      lint.flake8-bandit.check-typed-exception: true
   fix: {safety: none, reason: "ruff offers no fix: what the failure means here is the author's"}
   cases:
     valid:
       - "try:\n    run()\nexcept ValueError as error:\n    raise KeyError('k') from error\n"
     invalid:
       - "try:\n    run()\nexcept Exception:\n    pass\n"
+      - "try:\n    run()\nexcept ValueError:\n    pass\n"
 
 - id: elenchos.no-cover-pragma
   message: "a red is never hidden: no `# pragma: no cover`, the untested branch is tested or deleted"
