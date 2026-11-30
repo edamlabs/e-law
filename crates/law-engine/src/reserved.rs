@@ -5,7 +5,7 @@ use crate::engine::Author;
 /// The rules the engine itself holds, outside every catalogue; selected and ignored like any rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Reserved {
-    /// An inline `ast-grep-ignore` pragma.
+    /// An inline `law: ignore` pragma, or the former `ast-grep-ignore`.
     Pragma,
     /// An exception past its expiry date.
     Expired,

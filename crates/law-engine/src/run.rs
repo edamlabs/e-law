@@ -10,7 +10,7 @@ use ast_grep_language::{LanguageExt, SupportLang};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use law_config::{Loaded, Selection};
-use law_model::{Catalogue, Former, Report, RuleId, Safety, Stamp, Tags, Version};
+use law_model::{Catalogue, Check, Former, Report, RuleId, Safety, Stamp, Tags, Version};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -22,7 +22,7 @@ use crate::census::Census;
 use crate::digraph::{Extent, Graph};
 use crate::engine::{Author, BatchEngine, FileEngine, ProjectEngine, Sink};
 use crate::environment::Environment;
-use crate::exception::ExceptionLedger;
+use crate::exception::{ExceptionLedger, Roster};
 use crate::fault::Fault;
 use crate::graph::GraphEngine;
 use crate::outline::Outline;
@@ -58,8 +58,7 @@ pub struct Run {
     batch: Vec<Box<dyn BatchEngine>>,
     external: BTreeMap<RuleId, ScopeMatcher>,
     ledger: ExceptionLedger,
-    known: BTreeMap<RuleId, Tags>,
-    former: BTreeMap<Former, RuleId>,
+    roster: Roster,
     messages: BTreeMap<RuleId, String>,
     admitted: Vec<(RuleId, Tags)>,
     pragma: ReservedRule,
@@ -354,6 +353,11 @@ impl Run {
         let former: BTreeMap<Former, RuleId> = rules()
             .flat_map(|rule| rule.formerly.iter().map(|old| (old.clone(), rule.id.clone())))
             .collect();
+        let native: BTreeSet<RuleId> = rules()
+            .filter(|rule| !matches!(rule.check, Check::Ruff(_) | Check::Ty(_) | Check::Tach(_)))
+            .map(|rule| rule.id.clone())
+            .collect();
+        let roster = Roster { known, former, native };
         let messages: BTreeMap<RuleId, String> = rules()
             .map(|rule| (rule.id.clone(), rule.message.as_str().to_owned()))
             .chain(
@@ -391,8 +395,7 @@ impl Run {
                     batch,
                     external,
                     ledger,
-                    known,
-                    former,
+                    roster,
                     messages,
                     admitted,
                     pragma,
@@ -450,19 +453,14 @@ impl Run {
         }
         let mut used = self.ledger.unmarked();
         let findings = self.ledger.apply(sink.findings, &mut used);
+        let findings = self.ledger.silence(&sink.pragmas, &self.roster.native, findings);
         let mut reserved = Sink::default();
-        self.ledger.license(
-            &sink.pragmas,
-            &self.known,
-            &self.former,
-            &self.pragma,
-            &mut used,
-            &mut reserved,
-        );
+        self.ledger
+            .license(&sink.pragmas, &self.roster, &self.pragma, &mut used, &mut reserved);
         self.ledger.expired(&self.expired, &mut reserved);
         if !explicit {
             self.ledger
-                .unused(&self.unused, &used, &self.known, &self.admitted, &mut reserved);
+                .unused(&self.unused, &used, &self.roster.known, &self.admitted, &mut reserved);
         }
         faults.extend(sink.faults);
         let run = law_model::Run {

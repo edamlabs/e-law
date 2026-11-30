@@ -6,14 +6,14 @@ use std::path::Path;
 use ast_grep_config::{CombinedScan, GlobalRules, RuleConfig, SerializableRuleConfig};
 use ast_grep_core::NodeMatch;
 use ast_grep_core::tree_sitter::StrDoc;
-use ast_grep_language::SupportLang;
+use ast_grep_language::{LanguageExt, SupportLang};
 use law_model::{Edit, Fix, FixPolicy, PatternSpec, Rule, Safety};
 use serde_json::Value;
 
 use crate::engine::{FileEngine, Sink};
 use crate::fault::Fault;
 use crate::scope::ScopeMatcher;
-use crate::source::Source;
+use crate::source::{Source, Tree};
 
 const ID: &str = "id";
 const LANGUAGE: &str = "language";
@@ -28,6 +28,8 @@ const STRING: &str = "string";
 const MODULE: &str = "module_name";
 const NAME: &str = "name";
 const DOT: char = '.';
+const IGNORE: &str = "ast-grep-ignore";
+const MUTED: &str = "Ast-grep-ignore";
 
 /// A `pattern` rule compiled by ast-grep once, with its scope and the safety of its fix.
 pub struct PatternRule {
@@ -136,11 +138,14 @@ impl PatternRule {
         }
     }
 
-    fn fix(&self, source: &Source<'_>, found: &NodeMatch<'_, StrDoc<SupportLang>>) -> Option<Fix> {
+    fn fix(&self, source: &Source<'_>, found: &NodeMatch<'_, StrDoc<SupportLang>>, muted: bool) -> Option<Fix> {
         let safety = self.safety?;
         let edit = found.make_edit(&self.config.matcher, self.config.fixer.first()?);
         let start = edit.position;
         let mut text = String::from_utf8_lossy(&edit.inserted_text).into_owned();
+        if muted {
+            text = text.replace(MUTED, IGNORE);
+        }
         let mut edits = Vec::new();
         for (at, line) in self
             .imports
@@ -204,6 +209,32 @@ impl PatternEngine {
     }
 }
 
+impl PatternEngine {
+    /// The file parsed again with every `ast-grep-ignore` comment muted by one byte (`A` for `a`, so every offset
+    /// holds), when it has any: ast-grep-core silences those comments on its own, licence or none, and the one
+    /// verdict on a pragma is the registry's, whichever engine the rule belongs to.
+    fn muted(source: &Source<'_>) -> Option<Tree> {
+        let marks: Vec<usize> = source
+            .root
+            .root()
+            .dfs()
+            .filter(|node| node.kind().contains(COMMENT))
+            .filter_map(|node| {
+                let text = node.text();
+                let at = text.find(char::is_alphabetic)?;
+                text[at..].starts_with(IGNORE).then(|| node.range().start + at)
+            })
+            .collect();
+        (!marks.is_empty()).then(|| {
+            let bytes = marks.iter().fold(source.text.as_bytes().to_vec(), |mut bytes, &at| {
+                bytes[at] = b'A';
+                bytes
+            });
+            SupportLang::Python.ast_grep(String::from_utf8_lossy(&bytes))
+        })
+    }
+}
+
 impl FileEngine for PatternEngine {
     fn admits(&self, path: &Path) -> bool {
         self.rules.iter().any(|rule| rule.scope.admits(path))
@@ -217,7 +248,8 @@ impl FileEngine for PatternEngine {
             .map(|rule| &rule.config)
             .collect();
         let scan = CombinedScan::new(admitted);
-        let result = scan.scan(source.root, true);
+        let muted = Self::muted(source);
+        let result = scan.scan(muted.as_ref().unwrap_or(source.root), true);
         let found = result
             .matches
             .into_iter()
@@ -231,7 +263,7 @@ impl FileEngine for PatternEngine {
                     .map(|rule| (rule, node))
             })
             .for_each(|(rule, node)| {
-                let fix = rule.fix(source, &node);
+                let fix = rule.fix(source, &node, muted.is_some());
                 sink.report(&rule.rule, source.path, Source::span(node.get_node()), None, fix);
             });
     }

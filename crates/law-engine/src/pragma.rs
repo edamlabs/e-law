@@ -12,6 +12,30 @@ use crate::source::{Source, Syntax};
 
 const COMMENT: &str = "comment";
 const IGNORE: &str = "ast-grep-ignore";
+const LAW: &str = "law:";
+const LAW_IGNORE: &str = "ignore";
+
+/// The grammar a pragma is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    /// `# law: ignore[a.b, c.d]`: e-law's own.
+    Law,
+    /// `# ast-grep-ignore: a.b, c.d`: the former form, still read, respelled by `--fix`.
+    Grep,
+    /// An external tool's own: `noqa`, `ty: ignore`, `tach-ignore`.
+    Tool,
+}
+
+type Listed = Vec<(String, Range<usize>)>;
+
+/// What one comment says, before it is placed.
+struct Written {
+    ids: BTreeSet<String>,
+    any: bool,
+    form: Form,
+    listed: Listed,
+    legacy: Option<Range<usize>>,
+}
 
 /// An inline pragma: where it sits and the rule ids it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,40 +46,53 @@ pub struct Pragma {
     pub span: Span,
     /// The comment's text.
     pub text: String,
-    /// The ids it names: as written in an `ast-grep-ignore`, the catalogue's rules for the codes of a `noqa` or the
+    /// The ids it names: as written in a `law: ignore` or `ast-grep-ignore`, the catalogue's rules for the codes of a `noqa` or the
     /// names of a `ty: ignore`, every tach rule for a `tach-ignore`; empty when it names none and so silences
     /// everything, as a bare `noqa` or `ty: ignore`.
     pub ids: BTreeSet<String>,
     /// Whether one licensed id licenses it whole: a `tach-ignore`, which names modules, never a rule.
     pub any: bool,
+    /// The grammar it is written in.
+    pub form: Form,
+    /// The ids of a `law: ignore` or `ast-grep-ignore`, in the order written, each with its bytes of the file.
+    pub listed: Vec<(String, Range<usize>)>,
+    /// What an `ast-grep-ignore` respells: its bytes of the file, from the keyword to the end of its last id.
+    pub legacy: Option<Range<usize>>,
+    /// The line it silences, from 1: that of the statement it trails, else the next.
+    pub anchor: u32,
+    /// Whether it stands alone on the first line of the file, so it also covers what a whole file reports, at line 1.
+    pub top: bool,
 }
 
 impl Pragma {
-    /// Where an id is written among the ids of an `ast-grep-ignore`, as bytes of the file: the whole id, never part of
-    /// a longer one.
+    /// Where an id is written, as bytes of the file: the whole id, never part of a longer one.
     #[must_use]
     pub fn locate(&self, id: &str) -> Option<Range<usize>> {
-        let from = self
-            .text
-            .find(IGNORE)
-            .and_then(|at| self.text[at..].find(':').map(|colon| at + colon + 1))?;
-        let boundary = |at: Option<char>| at.is_none_or(|c| c.is_whitespace() || c == ',');
-        self.text[from..]
-            .match_indices(id)
-            .map(|(at, _)| from + at)
-            .find(|&start| {
-                boundary(self.text[..start].chars().next_back())
-                    && boundary(self.text[start + id.len()..].chars().next())
-            })
-            .map(|start| {
-                let at = self.span.bytes.start + start;
-                at..at + id.len()
-            })
+        self.listed
+            .iter()
+            .find(|(written, _)| written == id)
+            .map(|(_, bytes)| bytes.clone())
+    }
+
+    /// Whether it silences findings at a line.
+    #[must_use]
+    pub fn covers(&self, line: u32) -> bool {
+        line == self.anchor || (self.top && line == 1)
+    }
+
+    /// What respells an `ast-grep-ignore` as a `law: ignore`: the bytes to replace and the text, the ids as written.
+    #[must_use]
+    pub fn respelled(&self) -> Option<(Range<usize>, String)> {
+        let ids: Vec<&str> = self.listed.iter().map(|(id, _)| id.as_str()).collect();
+        self.legacy
+            .clone()
+            .filter(|_| self.form == Form::Grep && !ids.is_empty())
+            .map(|bytes| (bytes, format!("{LAW} {LAW_IGNORE}[{}]", ids.join(", "))))
     }
 }
 
-/// The engine that finds every inline pragma, in every file, for the exceptions registry to license or report:
-/// `ast-grep-ignore` always, ruff's `noqa` when a ruff rule is loaded, ty's `ignore` when a ty rule is, tach's
+/// The engine that finds every inline pragma, in every file, for the exceptions registry to license, report or honour:
+/// `law: ignore` and the former `ast-grep-ignore` always, ruff's `noqa` when a ruff rule is loaded, ty's `ignore` when a ty rule is, tach's
 /// `tach-ignore` when a tach rule is.
 #[derive(Debug, Clone)]
 pub struct PragmaEngine {
@@ -66,27 +103,60 @@ pub struct PragmaEngine {
 }
 
 impl PragmaEngine {
-    fn silences(text: &str) -> bool {
-        text.find(char::is_alphabetic)
-            .is_some_and(|start| text[start..].starts_with(IGNORE))
+    fn first(text: &str) -> Option<&str> {
+        text.find(char::is_alphabetic).map(|start| &text[start..])
     }
 
-    fn ids(text: &str) -> BTreeSet<String> {
-        text.trim()
-            .split_once(IGNORE)
-            .and_then(|(_, after)| after.trim().split_once(':'))
-            .map(|(_, ids)| {
-                ids.split(',')
-                    .filter_map(|id| id.trim_start().split(' ').next())
-                    .filter(|id| !id.is_empty())
-                    .map(str::to_owned)
-                    .collect()
+    /// The ids written in a run of text, each cut at a comma or a blank, with its offset in `base`.
+    fn names(text: &str, base: usize, close: Option<char>) -> Listed {
+        let end = close.and_then(|close| text.find(close)).unwrap_or(text.len());
+        let mut at = 0;
+        text[..end]
+            .split(',')
+            .filter_map(|part| {
+                let start = at + part.len() - part.trim_start().len();
+                at += part.len() + 1;
+                part.split_whitespace()
+                    .next()
+                    .map(|id| (id.to_owned(), base + start..base + start + id.len()))
             })
-            .unwrap_or_default()
+            .collect()
     }
 
-    fn grep(text: &str) -> Option<BTreeSet<String>> {
-        Self::silences(text).then(|| Self::ids(text))
+    /// An `ast-grep-ignore: a, b`: its ids, and the bytes from the keyword to the end of the last.
+    fn grep(text: &str) -> Option<(Listed, Option<Range<usize>>)> {
+        let rest = Self::first(text)?.strip_prefix(IGNORE)?;
+        let keyword = text.len() - rest.len() - IGNORE.len();
+        let after = rest.trim_start().strip_prefix(':');
+        let base = after.map_or(0, |after| text.len() - after.len());
+        let listed = after.map(|after| Self::names(after, base, None)).unwrap_or_default();
+        let end = listed.last().map(|(_, bytes)| keyword..bytes.end);
+        Some((listed, end))
+    }
+
+    /// A `law: ignore[a, b]`: its ids; none when it has no brackets, no id, or is prose (`ignored`).
+    fn law(text: &str) -> Option<Listed> {
+        let rest = Self::first(text)?
+            .strip_prefix(LAW)?
+            .trim_start()
+            .strip_prefix(LAW_IGNORE)?;
+        let named = rest.strip_prefix('[');
+        let boundary = named.is_some()
+            || rest
+                .chars()
+                .next()
+                .is_none_or(|c| !(c.is_alphanumeric() || matches!(c, '_' | '-')));
+        boundary.then(|| {
+            named
+                .map(|inner| Self::names(inner, text.len() - inner.len(), Some(']')))
+                .unwrap_or_default()
+        })
+    }
+
+    fn written(text: &str) -> Option<(Form, Listed, Option<Range<usize>>)> {
+        Self::law(text)
+            .map(|listed| (Form::Law, listed, None))
+            .or_else(|| Self::grep(text).map(|(listed, legacy)| (Form::Grep, listed, legacy)))
     }
 
     fn noqa(&self, noqa: Noqa) -> Option<BTreeSet<String>> {
@@ -132,15 +202,28 @@ impl PragmaEngine {
         }
     }
 
-    fn pragmas(&self, text: &str) -> Vec<(BTreeSet<String>, bool)> {
-        let grep = Self::grep(text);
+    fn pragmas(&self, text: &str) -> Vec<Written> {
+        let own = Self::written(text).map(|(form, listed, legacy)| Written {
+            ids: listed.iter().map(|(id, _)| id.clone()).collect(),
+            any: false,
+            form,
+            listed,
+            legacy,
+        });
+        let tool = |ids: BTreeSet<String>, any: bool| Written {
+            ids,
+            any,
+            form: Form::Tool,
+            listed: Vec::new(),
+            legacy: None,
+        };
         let noqa = Noqa::parse(text).into_iter().filter_map(|noqa| self.noqa(noqa));
         let ignore = Ignore::parse(text).into_iter().filter_map(|ignore| self.ignore(ignore));
-        let named = grep.into_iter().chain(noqa).chain(ignore).map(|ids| (ids, false));
+        let named = noqa.chain(ignore).map(|ids| tool(ids, false));
         let tach = Directive::parse(text)
             .filter(|_| !self.tach.is_empty())
-            .map(|_| (self.tach.clone(), true));
-        named.chain(tach).collect()
+            .map(|_| tool(self.tach.clone(), true));
+        own.into_iter().chain(named).chain(tach).collect()
     }
 
     /// The engine over the loaded catalogues: which rules each ruff code and each ty name belongs to, and the tach
@@ -189,12 +272,29 @@ impl FileEngine for PragmaEngine {
             .flat_map(|node| {
                 let span = Source::span(&node);
                 let text = node.text().into_owned();
-                self.pragmas(&text).into_iter().map(move |(ids, any)| Pragma {
+                let line = span.start.line;
+                let trailed = node
+                    .prev()
+                    .filter(|prev| u32::try_from(prev.end_pos().line() + 1).is_ok_and(|end| end == line))
+                    .and_then(|prev| u32::try_from(prev.start_pos().line() + 1).ok());
+                let (anchor, top) = (trailed.unwrap_or(line + 1), trailed.is_none() && line == 1);
+                let base = span.bytes.start;
+                let shift = move |bytes: Range<usize>| base + bytes.start..base + bytes.end;
+                self.pragmas(&text).into_iter().map(move |written| Pragma {
                     path: source.path.to_owned(),
                     span: span.clone(),
                     text: text.clone(),
-                    ids,
-                    any,
+                    ids: written.ids,
+                    any: written.any,
+                    form: written.form,
+                    listed: written
+                        .listed
+                        .into_iter()
+                        .map(|(id, bytes)| (id, shift(bytes)))
+                        .collect(),
+                    legacy: written.legacy.map(shift),
+                    anchor,
+                    top,
                 })
             });
         sink.pragmas.extend(pragmas);
