@@ -4,6 +4,7 @@ use std::path::Path;
 
 use ast_grep_language::{LanguageExt, SupportLang};
 
+use crate::factory::Factory;
 use crate::relocate::{
     ALIASED, ATTRIBUTE, DOT, FROM, IDENTIFIER, IMPORT, MODULE, Moving, NAME, OBJECT, Refusal, STRING, TYPE,
 };
@@ -105,6 +106,7 @@ struct Unit {
     reads: BTreeSet<String>,
     constant: bool,
     callees: Option<BTreeSet<String>>,
+    declaration: Option<String>,
 }
 
 /// What becomes of a unit in the entity module.
@@ -156,6 +158,15 @@ impl Statement {
             })
             .collect();
         Ok(Self { head, module, items })
+    }
+
+    /// The dotted name an item resolves to: `typing.TypedDict` for `TypedDict` of `from typing import TypedDict as T`,
+    /// `typing` for `t` of `import typing as t`.
+    fn origin(&self, item: &Item) -> String {
+        let name = item.text.split_whitespace().next().unwrap_or_default();
+        self.module
+            .as_ref()
+            .map_or_else(|| name.to_owned(), |module| format!("{module}{DOT}{name}"))
     }
 
     /// Whether the statement imports from the package at `root`.
@@ -407,6 +418,21 @@ impl<'t> Anatomy<'t> {
                 .is_none_or(|value| value.dfs().all(|part| !EFFECTS.contains(&&*part.kind())))
     }
 
+    /// The callee, written out, of a statement that declares a name in `CapWords` by one call: `Ref = f(...)` or
+    /// `Ref: T = a.f(...)`. Whether the callee is a type factory is for `Self::calling`, which has the imports.
+    fn declared(node: &Syntax<'_>) -> Option<String> {
+        let inner = node.children().find(ast_grep_core::Node::is_named)?;
+        let left = inner.field(LEFT).filter(|left| left.kind() == IDENTIFIER)?;
+        let name = left.text();
+        (!name.starts_with(UNDERSCORE) && name.starts_with(char::is_uppercase))
+            .then_some(())
+            .and_then(|()| inner.field(RIGHT))
+            .filter(|value| value.kind() == CALL)
+            .and_then(|call| call.field(CALLEE))
+            .filter(|callee| Self::rooted(callee).is_some())
+            .map(|callee| callee.text().into_owned())
+    }
+
     /// The name a callee begins with: `a` for `a(...)` and for `a.b.c(...)`.
     fn rooted(callee: &Syntax<'_>) -> Option<String> {
         match &*callee.kind() {
@@ -473,6 +499,32 @@ impl<'t> Anatomy<'t> {
                 _ => Vec::new(),
             })
             .collect();
+        let origins: BTreeMap<String, String> = units
+            .iter()
+            .flat_map(|unit| match &unit.part {
+                Part::Import(statement) => statement
+                    .items
+                    .iter()
+                    .map(|item| (item.binding.clone(), statement.origin(item)))
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        let bound: BTreeSet<String> = units.iter().flat_map(|unit| unit.binds.iter().cloned()).collect();
+        let resolves = |callee: &str| {
+            let (root, rest) = callee
+                .split_once(DOT)
+                .map_or((callee, None), |(root, rest)| (root, Some(rest)));
+            origins.get(root).is_some_and(|origin| {
+                Factory::declares(&rest.map_or_else(|| origin.clone(), |rest| format!("{origin}{DOT}{rest}")))
+            })
+        };
+        let served = |name: &String, moving: &BTreeSet<String>| {
+            imported.contains(name) || moving.contains(name) || (Factory::immutable(name) && !bound.contains(name))
+        };
+        for unit in units.iter_mut() {
+            unit.constant = unit.constant || unit.declaration.as_deref().is_some_and(&resolves);
+        }
         loop {
             let (moving, staying): (Vec<&Unit>, Vec<&Unit>) =
                 units.iter().partition(|unit| unit.companion() || unit.constant);
@@ -486,9 +538,7 @@ impl<'t> Anatomy<'t> {
                 .filter(|(_, unit)| unit.constant)
                 .filter(|(_, unit)| {
                     unit.callees.as_ref().is_some_and(|callees| {
-                        callees
-                            .iter()
-                            .any(|name| !imported.contains(name) && !moving.contains(name))
+                        callees.iter().any(|name| !served(name, &moving))
                             || unit.reads.iter().any(|name| staying.contains(name))
                     })
                 })
@@ -540,6 +590,9 @@ impl<'t> Anatomy<'t> {
             let rows = node.start_pos().line()..node.end_pos().line();
             let (part, binds) = Self::part(path, text, &node, suffix, rows.start + 1)?;
             let constant = matches!(part, Part::Retained) && (node.kind() == ALIAS_STATEMENT || Self::constant(&node));
+            let declaration = (matches!(part, Part::Retained) && !constant)
+                .then(|| Self::declared(&node))
+                .flatten();
             let mut start = node.range().start;
             let mut above = rows.start;
             if !matches!(part, Part::Comment) {
@@ -559,6 +612,7 @@ impl<'t> Anatomy<'t> {
                 reads: Self::reads(&node),
                 constant,
                 callees: Self::callees(&node),
+                declaration,
             });
         }
         Self::calling(&mut units);

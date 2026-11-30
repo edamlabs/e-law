@@ -10,6 +10,7 @@ mod directive;
 mod engine;
 mod environment;
 mod exception;
+mod factory;
 mod fault;
 mod graph;
 mod ignore;

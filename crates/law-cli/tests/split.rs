@@ -1038,6 +1038,232 @@ class CacheEngine: ...
     )
 }
 
+///// type factories: a declaration is model data whatever its case /////
+
+fn declared(import: &str, declaration: &str) -> Outcome {
+    split(
+        &format!("{import}\n\n{declaration}\n\n\nclass CacheKey:\n    ref = Ref\n\n\nclass CacheEngine: ...\n"),
+        "class CacheEngine: ...\n",
+        &format!("{import}\n\n{declaration}\n\n\nclass CacheKey:\n    ref = Ref\n"),
+    )
+}
+
+#[test]
+fn split_a_declaration_built_by_a_type_factory_goes_with_the_companion_that_reads_it() -> Outcome {
+    [
+        (
+            "from typing import TypedDict",
+            "Ref = TypedDict(\"Ref\", {\"$ref\": str})",
+        ),
+        (
+            "from typing import NamedTuple",
+            "Ref = NamedTuple(\"Ref\", [(\"id\", str)])",
+        ),
+        ("from typing import NewType", "Ref = NewType(\"Ref\", str)"),
+        ("from typing import TypeVar", "Ref = TypeVar(\"Ref\")"),
+        ("from typing import ParamSpec", "Ref = ParamSpec(\"Ref\")"),
+        ("from typing import TypeVarTuple", "Ref = TypeVarTuple(\"Ref\")"),
+        (
+            "from typing_extensions import TypedDict",
+            "Ref = TypedDict(\"Ref\", {\"id\": str})",
+        ),
+        (
+            "from typing_extensions import NamedTuple",
+            "Ref = NamedTuple(\"Ref\", [(\"id\", str)])",
+        ),
+        ("from typing_extensions import NewType", "Ref = NewType(\"Ref\", str)"),
+        ("from typing_extensions import TypeVar", "Ref = TypeVar(\"Ref\")"),
+        ("from typing_extensions import ParamSpec", "Ref = ParamSpec(\"Ref\")"),
+        (
+            "from typing_extensions import TypeVarTuple",
+            "Ref = TypeVarTuple(\"Ref\")",
+        ),
+        (
+            "from collections import namedtuple",
+            "Ref = namedtuple(\"Ref\", \"id\")",
+        ),
+        ("from enum import Enum", "Ref = Enum(\"Ref\", \"A B\")"),
+        ("from enum import IntEnum", "Ref = IntEnum(\"Ref\", \"A B\")"),
+        ("from enum import StrEnum", "Ref = StrEnum(\"Ref\", \"A B\")"),
+        ("from enum import Flag", "Ref = Flag(\"Ref\", \"A B\")"),
+    ]
+    .into_iter()
+    .try_for_each(|(import, declaration)| declared(import, declaration))
+}
+
+#[test]
+fn split_a_factory_is_resolved_through_the_imports_of_the_module() -> Outcome {
+    declared(
+        "from typing import TypedDict as Shape",
+        "Ref = Shape(\"Ref\", {\"id\": str})",
+    )?;
+    declared("import typing as t", "Ref = t.TypedDict(\"Ref\", {\"id\": str})")?;
+    declared("import typing", "Ref = typing.NewType(\"Ref\", str)")?;
+    declared("import collections", "Ref = collections.namedtuple(\"Ref\", \"id\")")
+}
+
+#[test]
+fn split_a_type_variable_both_read_goes_to_models_and_the_entity_imports_it() -> Outcome {
+    split(
+        "from typing import TypeVar
+
+Key = TypeVar(\"Key\")
+
+
+class CacheKey:
+    key: Key
+
+
+class CacheEngine:
+    key: Key
+",
+        "from pkg.engines.cache.models import Key
+
+
+class CacheEngine:
+    key: Key
+",
+        "from typing import TypeVar
+
+Key = TypeVar(\"Key\")
+
+
+class CacheKey:
+    key: Key
+",
+    )
+}
+
+#[test]
+fn split_a_declaration_only_the_entity_reads_stays_with_it() -> Outcome {
+    split(
+        "from typing import TypeVar
+
+Key = TypeVar(\"Key\")
+
+
+class CacheKey: ...
+
+
+class CacheEngine:
+    key: Key
+",
+        "from typing import TypeVar
+
+Key = TypeVar(\"Key\")
+
+
+class CacheEngine:
+    key: Key
+",
+        "class CacheKey: ...\n",
+    )
+}
+
+#[test]
+fn split_a_call_to_an_immutable_builtin_builds_a_constant_that_moves() -> Outcome {
+    split(
+        "KEYS = frozenset({\"a\", \"b\"})
+PAIR = tuple((1, 2))
+
+
+class CacheKey:
+    keys = KEYS
+    pair = PAIR
+
+
+class CacheEngine: ...
+",
+        "class CacheEngine: ...
+",
+        "KEYS = frozenset({\"a\", \"b\"})
+PAIR = tuple((1, 2))
+
+
+class CacheKey:
+    keys = KEYS
+    pair = PAIR
+",
+    )
+}
+
+#[test]
+fn split_a_call_to_a_mutable_builtin_or_a_shadowed_one_is_still_refused() -> Outcome {
+    for call in ["list((1, 2))", "dict(a=1)", "set((1, 2))", "print(1)"] {
+        refused(
+            &format!("KEYS = {call}\n\n\nclass CacheKey:\n    keys = KEYS\n\n\nclass CacheEngine: ...\n"),
+            &[],
+            "a companion reads `KEYS`",
+        )?;
+    }
+    refused(
+        "def tuple(items: object) -> int: ...
+
+
+KEYS = tuple((1, 2))
+
+
+class CacheKey:
+    keys = KEYS
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `KEYS`",
+    )
+}
+
+#[test]
+fn split_a_declaration_built_by_anything_but_a_type_factory_is_still_refused() -> Outcome {
+    for (import, declaration) in [
+        ("from pkg.util import make", "Ref = make(\"Ref\")"),
+        ("from other import TypedDict", "Ref = TypedDict(\"Ref\", {\"id\": str})"),
+        (
+            "import other as typing",
+            "Ref = typing.TypedDict(\"Ref\", {\"id\": str})",
+        ),
+        ("from typing import Any", "Ref = Any(\"Ref\")"),
+    ] {
+        refused(
+            &format!("{import}\n\n{declaration}\n\n\nclass CacheKey:\n    ref = Ref\n\n\nclass CacheEngine: ...\n"),
+            &[],
+            "a companion reads `Ref`",
+        )?;
+    }
+    refused(
+        "def TypedDict(name: str) -> int: ...
+
+
+Ref = TypedDict(\"Ref\")
+
+
+class CacheKey:
+    ref = Ref
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `Ref`",
+    )?;
+    refused(
+        "from typing import TypedDict
+
+Ref = TypedDict
+
+
+class CacheKey:
+    ref = Ref
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `Ref`",
+    )
+}
+
 ///// PEP 695 aliases: declarations /////
 
 #[test]
