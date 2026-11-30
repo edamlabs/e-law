@@ -16,6 +16,7 @@ use crate::source::Syntax;
 
 const MODELS: &str = "models.py";
 const WILDCARD: &str = "wildcard_import";
+const ARGUMENTS: &str = "argument_list";
 const COMMA: &str = ", ";
 
 type Edits = Vec<(Range<usize>, String)>;
@@ -136,17 +137,16 @@ impl Dividing<'_> {
             edits.push((module.range(), self.spelled(base, home)?));
             return Ok(());
         }
-        let statements = groups
+        let mut statements = groups
             .iter()
             .map(|(home, items)| {
-                Ok(format!(
-                    "from {} import {}",
-                    self.spelled(base, *home)?,
-                    items.join(COMMA)
-                ))
+                let module = self.spelled(base, *home)?;
+                Ok((format!("from {module} import {}", items.join(COMMA)), module))
             })
-            .collect::<Result<Vec<String>, Refusal>>()?;
-        edits.push((node.range(), statements.join(&Moving::separator(text, at))));
+            .collect::<Result<Vec<(String, String)>, Refusal>>()?;
+        statements.sort_by(|(_, one), (_, other)| one.cmp(other));
+        let lines: Vec<String> = statements.into_iter().map(|(line, _)| line).collect();
+        edits.push((node.range(), lines.join(&Moving::separator(text, at))));
         Ok(())
     }
 
@@ -201,6 +201,17 @@ impl Dividing<'_> {
         Ok(())
     }
 
+    /// The home of the part of the module a call names by a string, `patch(module, "part", ...)`: only a name the module
+    /// has, for any other string says nothing of it.
+    fn patched(&self, node: &Syntax<'_>) -> Option<Home> {
+        let list = node.parent().filter(|above| above.kind() == ARGUMENTS)?;
+        let mut arguments = list.children().filter(ast_grep_core::Node::is_named);
+        arguments.next().filter(|first| first.range() == node.range())?;
+        let second = arguments.next().filter(|second| second.kind() == STRING)?;
+        let (_, name) = Moving::contents(&second)?;
+        self.routes.get(&name).copied()
+    }
+
     /// A name or a chain the code writes for a module: used where an attribute is taken of it, bare anywhere else.
     fn reached(&self, path: &Path, text: &str, node: &Syntax<'_>, bindings: &mut [Binding<'_>]) -> Result<(), Refusal> {
         let Some(spelled) = Moving::spelled(node) else {
@@ -221,15 +232,16 @@ impl Dividing<'_> {
         if parent.is_some() && taken.is_none() {
             return Ok(());
         }
-        let home = taken
-            .map(|above| {
+        let home = match (taken, self.patched(node)) {
+            (Some(above), _) => {
                 let name = above
                     .field(ATTRIBUTE)
                     .map(|name| name.text().into_owned())
                     .unwrap_or_default();
-                self.route(path, text, above.range().start, &name)
-            })
-            .transpose()?;
+                Some(self.route(path, text, above.range().start, &name)?)
+            }
+            (None, patched) => patched,
+        };
         for binding in bindings.iter_mut().filter(|binding| binding.spot == spelled) {
             match home {
                 Some(home) => binding.uses.push((node.range(), home)),
@@ -289,11 +301,13 @@ impl Dividing<'_> {
         if let Some(at) = binding.bare.filter(|_| !aliased || !one) {
             return Err(Self::unrouted(path, text, at, &binding.spot));
         }
-        let needed: Vec<Home> = if homes.is_empty() {
+        let mut needed: Vec<Home> = if homes.is_empty() {
             vec![Home::Entity]
         } else {
             homes.into_iter().collect()
         };
+        // The statements follow the order of the modules they import, as isort writes them.
+        needed.sort_by_key(|&home| self.spelled(&binding.module, home).unwrap_or_default());
         let bound = |home: Home| {
             if one {
                 binding.spot.clone()

@@ -620,7 +620,7 @@ impl Moving<'_> {
 
     /// What a string literal says between its quotes, and the byte of the file it starts at; none for a string with a
     /// prefix other than `r` or `u`.
-    fn contents(node: &Syntax<'_>) -> Option<(usize, String)> {
+    pub(crate) fn contents(node: &Syntax<'_>) -> Option<(usize, String)> {
         let text = node.text();
         let open = text.find(QUOTES)?;
         if !text[..open].chars().all(|letter| PREFIXES.contains(letter)) {

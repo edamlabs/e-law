@@ -19,6 +19,24 @@ const ASSIGNMENT: &str = "assignment";
 const WILDCARD: &str = "wildcard_import";
 const KEYWORD: &str = "keyword_argument";
 const DEFINITION: &str = "definition";
+const IF: &str = "if_statement";
+const BRANCHES: [&str; 2] = ["elif_clause", "else_clause"];
+const CONDITION: &str = "condition";
+const CONSEQUENCE: &str = "consequence";
+const RIGHT: &str = "right";
+const ANNOTATION: &str = "type";
+const GUARD: &str = "TYPE_CHECKING";
+const FINAL: &str = "Final";
+const UNDERSCORE: char = '_';
+const EFFECTS: [&str; 7] = [
+    "call",
+    "lambda",
+    "await",
+    "list_comprehension",
+    "set_comprehension",
+    "dictionary_comprehension",
+    "generator_expression",
+];
 const LEFT: &str = "left";
 const ALIAS: &str = "alias";
 const DOCSTRINGS: [&str; 2] = ["string", "concatenated_string"];
@@ -29,6 +47,8 @@ const SUCCESSION: &str = "\n\n";
 const CRLF: &str = "\r\n";
 const LF: &str = "\n";
 const COMMA: &str = ", ";
+const WIDTH: usize = 120;
+const INDENT: &str = "    ";
 
 /// Which of the two modules of a split a name lives in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -45,10 +65,20 @@ struct Item {
     binding: String,
 }
 
-/// An import statement: what comes before its items, and the items.
+/// An import statement: what comes before its items, the module a `from` takes them from, and the items.
 struct Statement {
     head: String,
+    module: Option<String>,
     items: Vec<Item>,
+}
+
+/// An `if TYPE_CHECKING:` block of imports and nothing else: how its head is written, how its lines are indented,
+/// the name it reads to be what it is, and its statements with where they sit.
+struct Guard {
+    head: String,
+    indent: String,
+    needs: String,
+    imports: Vec<(Range<usize>, Statement)>,
 }
 
 /// What a top-level statement of the module is, for a split.
@@ -57,6 +87,7 @@ enum Part {
     Docstring,
     Future,
     Import(Statement),
+    Guard(Guard),
     Companion,
     Retained,
 }
@@ -70,6 +101,7 @@ struct Unit {
     rows: Range<usize>,
     binds: Vec<String>,
     reads: BTreeSet<String>,
+    constant: bool,
 }
 
 /// What becomes of a unit in the entity module.
@@ -104,10 +136,10 @@ impl Statement {
             });
         }
         let from = node.kind() == FROM;
-        let head = node.field(MODULE).map_or_else(
-            || "import".to_owned(),
-            |module| format!("from {} import", Moving::origin(&module)),
-        );
+        let module = node.field(MODULE).map(|module| Moving::origin(&module));
+        let head = module
+            .as_ref()
+            .map_or_else(|| "import".to_owned(), |module| format!("from {module} import"));
         let items = node
             .field_children(NAME)
             .map(|item| {
@@ -120,19 +152,30 @@ impl Statement {
                 Item { text, binding }
             })
             .collect();
-        Ok(Self { head, items })
+        Ok(Self { head, module, items })
+    }
+
+    /// Whether the statement imports from the package at `root`.
+    fn within(&self, root: &str) -> bool {
+        let first = |name: &str| name.split(DOT).next().is_some_and(|head| head == root);
+        self.module
+            .as_deref()
+            .map_or_else(|| self.items.iter().any(|item| first(&item.text)), first)
+    }
+
+    /// An import of `items` after `head`, on one line, or one item to a line in parentheses past the house width.
+    fn wrapped(head: &str, items: &[&str]) -> String {
+        let line = format!("{head} {}", items.join(COMMA));
+        if line.chars().count() <= WIDTH {
+            return line;
+        }
+        let lines: String = items.iter().map(|item| [INDENT, item, ",", LF].concat()).collect();
+        format!("{head} ({LF}{lines})")
     }
 
     fn written(&self, items: &[&Item]) -> String {
-        format!(
-            "{} {}",
-            self.head,
-            items
-                .iter()
-                .map(|item| item.text.as_str())
-                .collect::<Vec<_>>()
-                .join(COMMA)
-        )
+        let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
+        Self::wrapped(&self.head, &texts)
     }
 
     /// The items of the statement a companion reads.
@@ -157,6 +200,100 @@ impl Statement {
             0 => Fate::Drop,
             _ => Fate::Replace(self.written(&kept)),
         }
+    }
+}
+
+impl Guard {
+    fn of(path: &Path, text: &str, node: &Syntax<'_>, line: usize) -> Result<Self, Refusal> {
+        let placeless = || Refusal::Placeless {
+            path: path.to_owned(),
+            line,
+        };
+        let condition = node.field(CONDITION).ok_or_else(placeless)?;
+        let needs = match &*condition.kind() {
+            IDENTIFIER if condition.text() == GUARD => condition.text().into_owned(),
+            ATTRIBUTE if condition.field(ATTRIBUTE).is_some_and(|name| name.text() == GUARD) => condition
+                .field(OBJECT)
+                .filter(|object| object.kind() == IDENTIFIER)
+                .map(|object| object.text().into_owned())
+                .ok_or_else(placeless)?,
+            _ => return Err(placeless()),
+        };
+        let block = node.field(CONSEQUENCE).ok_or_else(placeless)?;
+        if node.children().any(|child| BRANCHES.contains(&&*child.kind())) {
+            return Err(placeless());
+        }
+        let imports = block
+            .children()
+            .filter(ast_grep_core::Node::is_named)
+            .map(|child| match &*child.kind() {
+                IMPORT | FROM => Ok((child.range(), Statement::of(path, &child, line)?)),
+                _ => Err(placeless()),
+            })
+            .collect::<Result<Vec<_>, Refusal>>()?;
+        let first = imports.first().ok_or_else(placeless)?.0.start;
+        let indent = text[..first].rsplit(LF).next().unwrap_or_default().to_owned();
+        if !indent.trim().is_empty() {
+            return Err(placeless());
+        }
+        Ok(Self {
+            head: text[node.range().start..block.range().start].trim_end().to_owned(),
+            indent,
+            needs,
+            imports,
+        })
+    }
+
+    fn written(&self, lines: &[String]) -> String {
+        lines
+            .iter()
+            .fold(self.head.clone(), |all, line| format!("{all}{LF}{}{line}", self.indent))
+    }
+
+    /// What stays of the block in the entity module: the statements the entity module keeps.
+    fn after(&self, text: &str, by_companions: &BTreeSet<&str>, by_retained: &BTreeSet<&str>) -> Fate {
+        let fates: Vec<Fate> = self
+            .imports
+            .iter()
+            .map(|(_, statement)| statement.after(by_companions, by_retained))
+            .collect();
+        if fates.iter().all(|fate| matches!(fate, Fate::Keep)) {
+            return Fate::Keep;
+        }
+        let lines: Vec<String> = self
+            .imports
+            .iter()
+            .zip(fates)
+            .filter_map(|((range, _), fate)| match fate {
+                Fate::Keep => Some(text[range.clone()].to_owned()),
+                Fate::Replace(line) => Some(line),
+                Fate::Drop => None,
+            })
+            .collect();
+        if lines.is_empty() {
+            Fate::Drop
+        } else {
+            Fate::Replace(self.written(&lines))
+        }
+    }
+
+    /// What goes to `models.py`: the statements a companion reads, none when no companion reads any.
+    fn moved(&self, text: &str, by_companions: &BTreeSet<&str>) -> Option<String> {
+        let lines: Vec<String> = self
+            .imports
+            .iter()
+            .filter_map(|(range, statement)| {
+                let used = statement.moved(by_companions);
+                (!used.is_empty()).then(|| {
+                    if used.len() == statement.items.len() {
+                        text[range.clone()].to_owned()
+                    } else {
+                        statement.written(&used)
+                    }
+                })
+            })
+            .collect();
+        (!lines.is_empty()).then(|| self.written(&lines))
     }
 }
 
@@ -226,7 +363,44 @@ impl<'t> Anatomy<'t> {
         }
     }
 
-    fn part(path: &Path, node: &Syntax<'_>, suffix: &str, line: usize) -> Result<(Part, Vec<String>), Refusal> {
+    /// Whether a statement is a constant a split may carry: an assignment of names written in capitals, or annotated
+    /// `Final`, whose value holds no call, lambda, await or comprehension.
+    fn constant(node: &Syntax<'_>) -> bool {
+        let Some(inner) = node.children().find(ast_grep_core::Node::is_named) else {
+            return false;
+        };
+        let Some(left) = inner.field(LEFT) else {
+            return false;
+        };
+        let finalised = inner.field(ANNOTATION).is_some_and(|annotation| {
+            annotation
+                .text()
+                .split(|letter: char| !(letter.is_alphanumeric() || letter == UNDERSCORE))
+                .any(|word| word == FINAL)
+        });
+        let named = |name: &str| {
+            !name.starts_with(UNDERSCORE)
+                && (finalised
+                    || (name.chars().any(char::is_uppercase)
+                        && name
+                            .chars()
+                            .all(|letter| letter.is_uppercase() || letter.is_ascii_digit() || letter == UNDERSCORE)))
+        };
+        left.dfs()
+            .filter(|name| name.kind() == IDENTIFIER)
+            .all(|name| named(&name.text()))
+            && inner
+                .field(RIGHT)
+                .is_none_or(|value| value.dfs().all(|part| !EFFECTS.contains(&&*part.kind())))
+    }
+
+    fn part(
+        path: &Path,
+        text: &str,
+        node: &Syntax<'_>,
+        suffix: &str,
+        line: usize,
+    ) -> Result<(Part, Vec<String>), Refusal> {
         let placeless = || Refusal::Placeless {
             path: path.to_owned(),
             line,
@@ -246,7 +420,34 @@ impl<'t> Anatomy<'t> {
                 }
             }
             STATEMENT => Self::assigned(node).ok_or_else(placeless),
+            IF => Ok((Part::Guard(Guard::of(path, text, node, line)?), Vec::new())),
             _ => Err(placeless()),
+        }
+    }
+
+    /// A constant is model data: the ones a companion reads, and those they read in turn, join the companions.
+    fn promote(units: &mut [Unit]) {
+        let mut moved: BTreeSet<usize> = BTreeSet::new();
+        loop {
+            let wanted: BTreeSet<&str> = units
+                .iter()
+                .enumerate()
+                .filter(|(at, unit)| unit.companion() || moved.contains(at))
+                .flat_map(|(_, unit)| unit.reads.iter().map(String::as_str))
+                .collect();
+            let next: BTreeSet<usize> = units
+                .iter()
+                .enumerate()
+                .filter(|(_, unit)| unit.constant && unit.binds.iter().any(|name| wanted.contains(name.as_str())))
+                .map(|(at, _)| at)
+                .collect();
+            if next == moved {
+                break;
+            }
+            moved = next;
+        }
+        for at in moved {
+            units[at].part = Part::Companion;
         }
     }
 
@@ -259,7 +460,8 @@ impl<'t> Anatomy<'t> {
         let mut units: Vec<Unit> = Vec::new();
         for node in tree.root().children() {
             let rows = node.start_pos().line()..node.end_pos().line();
-            let (part, binds) = Self::part(path, &node, suffix, rows.start + 1)?;
+            let (part, binds) = Self::part(path, text, &node, suffix, rows.start + 1)?;
+            let constant = matches!(part, Part::Retained) && Self::constant(&node);
             let mut start = node.range().start;
             let mut above = rows.start;
             if !matches!(part, Part::Comment) {
@@ -277,9 +479,16 @@ impl<'t> Anatomy<'t> {
                 rows,
                 binds,
                 reads: Self::reads(&node),
+                constant,
             });
         }
+        Self::promote(&mut units);
         Ok(Self { path, text, units })
+    }
+
+    /// The blank lines between two points of the text.
+    fn gap(&self, from: usize, to: usize) -> usize {
+        self.text[from..to].matches(LF).count()
     }
 
     fn slice(&self, unit: &Unit) -> &str {
@@ -294,17 +503,58 @@ impl<'t> Anatomy<'t> {
         }
     }
 
-    fn fate(unit: &Unit, by_companions: &BTreeSet<&str>, by_retained: &BTreeSet<&str>) -> Fate {
+    fn fate(&self, unit: &Unit, by_companions: &BTreeSet<&str>, by_retained: &BTreeSet<&str>) -> Fate {
         match &unit.part {
             Part::Companion => Fate::Drop,
             Part::Import(statement) => statement.after(by_companions, by_retained),
+            Part::Guard(guard) => match guard.after(self.text, by_companions, by_retained) {
+                Fate::Replace(text) => Fate::Replace(self.eol(&text)),
+                fate => fate,
+            },
             _ => Fate::Keep,
         }
     }
 
-    /// The import of the companions the entity module reads, put after its last import, or its docstring, or at its
-    /// top, its fate adjusted where it lands.
-    fn imported(&self, statement: &str, fates: &mut [Fate]) -> Option<(Range<usize>, String)> {
+    /// What a fate leaves of a unit.
+    fn written(&self, at: usize, fate: &Fate) -> String {
+        match fate {
+            Fate::Keep => self.slice(&self.units[at]).to_owned(),
+            Fate::Replace(text) => text.clone(),
+            Fate::Drop => String::new(),
+        }
+    }
+
+    /// The import of the companions the entity module reads, put where isort puts a first-party import: among the
+    /// module's own, in order, or in a section of its own after the others; failing any import, after the docstring,
+    /// or at the top. Its fate is adjusted where it lands.
+    fn imported(&self, statement: &str, models: &str, fates: &mut [Fate]) -> Option<(Range<usize>, String)> {
+        let root = models.split(DOT).next().unwrap_or_default();
+        let kept: Vec<usize> = (0..self.units.len())
+            .filter(|&at| {
+                !matches!(fates[at], Fate::Drop) && matches!(self.units[at].part, Part::Import(_) | Part::Future)
+            })
+            .collect();
+        let own: Vec<usize> = kept
+            .iter()
+            .copied()
+            .filter(|&at| matches!(&self.units[at].part, Part::Import(found) if found.within(root)))
+            .collect();
+        let before = own.iter().copied().find(|&at| {
+            matches!(&self.units[at].part, Part::Import(found)
+                if found.module.as_deref().is_some_and(|module| module.to_lowercase() > models.to_lowercase()))
+        });
+        let placed = match (before, own.last(), kept.last()) {
+            (Some(at), ..) => Some((at, format!("{statement}{LF}{}", self.written(at, &fates[at])))),
+            (None, Some(&at), _) | (None, None, Some(&at)) => {
+                let gap = if own.is_empty() { SUCCESSION } else { LF };
+                Some((at, format!("{}{gap}{statement}", self.written(at, &fates[at]))))
+            }
+            _ => None,
+        };
+        if let Some((at, joined)) = placed {
+            fates[at] = Fate::Replace(self.eol(&joined));
+            return None;
+        }
         let docstring = self
             .units
             .iter()
@@ -316,15 +566,10 @@ impl<'t> Anatomy<'t> {
             .rposition(|unit| matches!(unit.part, Part::Import(_) | Part::Future))
             .or(docstring);
         if let Some(at) = anchor {
-            let gap = if matches!(self.units[at].part, Part::Docstring) {
-                SUCCESSION
-            } else {
-                LF
-            };
-            let joined = match &fates[at] {
-                Fate::Keep => format!("{}{gap}{statement}", self.slice(&self.units[at])),
-                Fate::Replace(text) => format!("{text}{gap}{statement}"),
-                Fate::Drop => statement.to_owned(),
+            let joined = match (&self.units[at].part, &fates[at]) {
+                (Part::Docstring, _) => format!("{}{SUCCESSION}{statement}", self.slice(&self.units[at])),
+                (_, Fate::Drop) => statement.to_owned(),
+                _ => format!("{}{LF}{statement}", self.written(at, &fates[at])),
             };
             fates[at] = Fate::Replace(self.eol(&joined));
             return None;
@@ -333,8 +578,8 @@ impl<'t> Anatomy<'t> {
         Some((first.start..first.start, self.eol(&format!("{statement}{BLANKS}"))))
     }
 
-    /// The edits the fates make: a unit replaced where it stands, a run of units dropped with the gap that follows it,
-    /// or, at the end, with the gap before it.
+    /// The edits the fates make: a unit replaced where it stands, a run of units dropped with the smaller of the two
+    /// gaps around it, or, at the end, with the gap before it.
     fn layout(&self, fates: &[Fate]) -> Vec<(Range<usize>, String)> {
         let mut edits = Vec::new();
         let mut at = 0;
@@ -350,6 +595,12 @@ impl<'t> Anatomy<'t> {
                         .find(|&next| !matches!(fates[next], Fate::Drop))
                         .unwrap_or(fates.len());
                     let range = match (self.units.get(end), at.checked_sub(1)) {
+                        (Some(next), Some(before))
+                            if self.gap(self.units[before].node.end, self.units[at].start)
+                                < self.gap(self.units[end - 1].node.end, next.start) =>
+                        {
+                            self.units[before].node.end..self.units[end - 1].node.end
+                        }
                         (Some(next), _) => self.units[at].start..next.start,
                         (None, Some(before)) => self.units[before].node.end..self.units[end - 1].node.end,
                         (None, None) => self.units[at].start..self.units[end - 1].node.end,
@@ -381,6 +632,7 @@ impl<'t> Anatomy<'t> {
                         (unit, text)
                     })
                 }
+                Part::Guard(guard) => guard.moved(self.text, by_companions).map(|text| (unit, text)),
                 _ => None,
             })
             .collect();
@@ -402,18 +654,55 @@ impl<'t> Anatomy<'t> {
                     format!("{all}{gap}{text}")
                 }
             });
-        let body = self
-            .units
-            .iter()
-            .filter(|unit| unit.companion())
-            .map(|unit| &self.text[unit.start..unit.node.end])
-            .collect::<Vec<_>>()
-            .join(BLANKS);
+        let companions: Vec<&Unit> = self.units.iter().filter(|unit| unit.companion()).collect();
+        let body = companions.iter().enumerate().fold(String::new(), |all, (at, unit)| {
+            let piece = &self.text[unit.start..unit.node.end];
+            let between = at
+                .checked_sub(1)
+                .map(|before| &self.text[companions[before].node.end..unit.start]);
+            match between {
+                None => piece.to_owned(),
+                // Constants side by side keep the lines the module left between them.
+                Some(gap) if unit.constant && companions[at - 1].constant && gap.trim().is_empty() => {
+                    format!("{all}{gap}{piece}")
+                }
+                Some(_) => format!("{all}{BLANKS}{piece}"),
+            }
+        });
+        // A constant after the imports is set off by one blank line, a class or a function by two.
+        let after = if companions.first().is_some_and(|unit| unit.constant) {
+            SUCCESSION
+        } else {
+            BLANKS
+        };
         self.eol(&if imports.is_empty() {
             format!("{body}{LF}")
         } else {
-            format!("{imports}{BLANKS}{body}{LF}")
+            format!("{imports}{after}{body}{LF}")
         })
+    }
+
+    /// Where each name of the module goes: the names it defines to the module that holds them, a name it only imports
+    /// to where the import ends up — the entity module wins a patch target, where the entity reads it.
+    fn routes(&self, by_companions: &BTreeSet<&str>, by_retained: &BTreeSet<&str>) -> BTreeMap<String, Home> {
+        let imported = self.units.iter().flat_map(|unit| match &unit.part {
+            Part::Import(statement) => statement.items.iter().collect::<Vec<_>>(),
+            Part::Guard(guard) => guard
+                .imports
+                .iter()
+                .flat_map(|(_, statement)| &statement.items)
+                .collect(),
+            _ => Vec::new(),
+        });
+        let imports = imported.map(|item| {
+            let stays = by_retained.contains(item.binding.as_str()) || !by_companions.contains(item.binding.as_str());
+            (item.binding.clone(), if stays { Home::Entity } else { Home::Models })
+        });
+        let defined = self.units.iter().flat_map(|unit| {
+            let home = if unit.companion() { Home::Models } else { Home::Entity };
+            unit.binds.iter().map(move |name| (name.clone(), home))
+        });
+        imports.chain(defined).collect()
     }
 
     /// The module divided: what stays in the entity module, what `models.py` holds, and where each name goes.
@@ -449,18 +738,35 @@ impl<'t> Anatomy<'t> {
                 name: name.clone(),
             });
         }
-        let by_companions: BTreeSet<&str> = companions
+        let mut by_companions: BTreeSet<&str> = companions
             .iter()
             .flat_map(|unit| unit.reads.iter().map(String::as_str))
             .collect();
-        let by_retained: BTreeSet<&str> = retained
+        let mut by_retained: BTreeSet<&str> = retained
             .iter()
             .flat_map(|unit| unit.reads.iter().map(String::as_str))
             .collect();
+        let guards: Vec<&Guard> = self
+            .units
+            .iter()
+            .filter_map(|unit| match &unit.part {
+                Part::Guard(guard) => Some(guard),
+                _ => None,
+            })
+            .collect();
+        // A block is read by the files that keep a statement of it, which need the name that makes it a guard.
+        for guard in guards {
+            if !matches!(guard.after(self.text, &by_companions, &by_retained), Fate::Drop) {
+                by_retained.insert(&guard.needs);
+            }
+            if guard.moved(self.text, &by_companions).is_some() {
+                by_companions.insert(&guard.needs);
+            }
+        }
         let mut fates: Vec<Fate> = self
             .units
             .iter()
-            .map(|unit| Self::fate(unit, &by_companions, &by_retained))
+            .map(|unit| self.fate(unit, &by_companions, &by_retained))
             .collect();
         let used: Vec<&str> = companions
             .iter()
@@ -470,23 +776,20 @@ impl<'t> Anatomy<'t> {
             .into_iter()
             .collect();
         let inserted = (!used.is_empty())
-            .then(|| self.imported(&format!("from {models} import {}", used.join(COMMA)), &mut fates))
+            .then(|| {
+                self.imported(
+                    &Statement::wrapped(&format!("from {models} import"), &used),
+                    models,
+                    &mut fates,
+                )
+            })
             .flatten();
         let mut edits = self.layout(&fates);
         edits.extend(inserted);
-        let homed = |units: &[&Unit], home: Home| -> Vec<(String, Home)> {
-            units
-                .iter()
-                .flat_map(|unit| unit.binds.iter().map(move |name| (name.clone(), home)))
-                .collect()
-        };
         Ok(Division {
             edits,
             models: self.models(&by_companions),
-            routes: homed(&retained, Home::Entity)
-                .into_iter()
-                .chain(homed(&companions, Home::Models))
-                .collect(),
+            routes: self.routes(&by_companions, &by_retained),
         })
     }
 }

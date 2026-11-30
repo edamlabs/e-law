@@ -230,6 +230,7 @@ class CacheEngine:
         return os.path.join(key.root, \"x\")
 ",
         "import os
+
 from pkg.engines.cache.models import CacheKey
 
 
@@ -309,6 +310,7 @@ class CacheHit: ...
 ",
         "# the engine
 
+
 class CacheEngine: ...
 ",
         "from functools import cache
@@ -346,6 +348,7 @@ class CacheEngine:
         "\"\"\"The cache.\"\"\"
 
 from __future__ import annotations
+
 from pkg.engines.cache.models import CacheKey
 
 LIMIT = 3
@@ -701,11 +704,11 @@ fn split_a_file_that_only_patches_the_module_by_string_is_rewritten() -> Outcome
     )
 }
 
-///// refusals: the finding stays, nothing is written /////
+///// constants a companion reads: model data /////
 
 #[test]
-fn split_a_companion_that_reads_a_constant_is_refused() -> Outcome {
-    refused(
+fn split_a_constant_a_companion_reads_goes_to_models_with_it() -> Outcome {
+    split(
         "LIMIT = 3
 
 
@@ -715,10 +718,631 @@ class CacheKey:
 
 class CacheEngine: ...
 ",
-        &[],
-        "a companion reads `LIMIT`",
+        "class CacheEngine: ...
+",
+        "LIMIT = 3
+
+
+class CacheKey:
+    limit = LIMIT
+",
     )
 }
+
+#[test]
+fn split_a_constant_both_read_goes_to_models_and_the_entity_imports_it() -> Outcome {
+    split(
+        "LIMIT = 3
+
+
+class CacheKey:
+    limit = LIMIT
+
+
+class CacheEngine:
+    limit = LIMIT
+",
+        "from pkg.engines.cache.models import LIMIT
+
+
+class CacheEngine:
+    limit = LIMIT
+",
+        "LIMIT = 3
+
+
+class CacheKey:
+    limit = LIMIT
+",
+    )
+}
+
+#[test]
+fn split_the_constants_a_moved_constant_reads_go_too_and_the_others_stay() -> Outcome {
+    split(
+        "from typing import Final
+
+BASE: Final = 3
+LIMIT: Final[int] = BASE * 2
+NAMES = (\"a\", \"b\")
+
+
+class CacheKey:
+    limit = LIMIT
+
+
+class CacheEngine:
+    names = NAMES
+",
+        "NAMES = (\"a\", \"b\")
+
+
+class CacheEngine:
+    names = NAMES
+",
+        "from typing import Final
+
+BASE: Final = 3
+LIMIT: Final[int] = BASE * 2
+
+
+class CacheKey:
+    limit = LIMIT
+",
+    )
+}
+
+#[test]
+fn split_a_constant_that_reads_a_companion_goes_with_it_and_the_importers_follow() -> Outcome {
+    let source = "class CacheKey: ...
+
+
+DEFAULT = CacheKey
+LIMIT = 3
+
+
+class CacheHit:
+    limit = LIMIT
+    key = DEFAULT
+
+
+class CacheEngine: ...
+";
+    let project = world(
+        source,
+        &[(
+            "tests/test_cache.py",
+            "from pkg.engines.cache import LIMIT, CacheEngine
+
+
+def test_it(mocker) -> None:
+    mocker.patch(\"pkg.engines.cache.LIMIT\")
+    assert LIMIT and CacheEngine
+",
+        )],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "tests/test_cache.py")?,
+        "from pkg.engines.cache.engine import CacheEngine
+from pkg.engines.cache.models import LIMIT
+
+
+def test_it(mocker) -> None:
+    mocker.patch(\"pkg.engines.cache.models.LIMIT\")
+    assert LIMIT and CacheEngine
+"
+    );
+    assert_eq!(
+        text(&project, MODELS)?,
+        "class CacheKey: ...
+
+
+DEFAULT = CacheKey
+LIMIT = 3
+
+
+class CacheHit:
+    limit = LIMIT
+    key = DEFAULT
+"
+    );
+    Ok(())
+}
+
+#[test]
+fn split_a_constant_that_calls_reads_what_stays_or_is_private_is_still_refused() -> Outcome {
+    refused(
+        "SIZE = build()
+
+
+class CacheKey:
+    size = SIZE
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `SIZE`",
+    )?;
+    refused(
+        "def build() -> int: ...
+
+
+LIMIT = build
+
+
+class CacheKey:
+    limit = LIMIT
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `build`",
+    )?;
+    refused(
+        "_LIMIT = 3
+
+
+class CacheKey:
+    limit = _LIMIT
+
+
+class CacheEngine: ...
+",
+        &[],
+        "a companion reads `_LIMIT`",
+    )
+}
+
+///// TYPE_CHECKING blocks: imports, each file with what its code uses /////
+
+#[test]
+fn split_a_type_checking_block_is_shared_by_what_each_file_uses() -> Outcome {
+    split(
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pkg.infra import Opened
+    from pkg.other import Closed
+
+
+class CacheKey:
+    opened: \"Opened\"
+
+
+class CacheEngine:
+    closed: \"Closed\"
+",
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pkg.other import Closed
+
+
+class CacheEngine:
+    closed: \"Closed\"
+",
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pkg.infra import Opened
+
+
+class CacheKey:
+    opened: \"Opened\"
+",
+    )
+}
+
+#[test]
+fn split_a_type_checking_block_only_the_companions_use_goes_with_its_import() -> Outcome {
+    split(
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pkg.infra import Opened
+
+
+class CacheKey:
+    opened: \"Opened\"
+
+
+class CacheEngine: ...
+",
+        "class CacheEngine: ...
+",
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pkg.infra import Opened
+
+
+class CacheKey:
+    opened: \"Opened\"
+",
+    )
+}
+
+#[test]
+fn split_a_type_checking_block_only_the_entity_uses_stays_and_models_has_none() -> Outcome {
+    split(
+        "import typing
+
+if typing.TYPE_CHECKING:
+    from pkg.infra import Opened
+
+
+class CacheKey: ...
+
+
+class CacheEngine:
+    opened: \"Opened\"
+",
+        "import typing
+
+if typing.TYPE_CHECKING:
+    from pkg.infra import Opened
+
+
+class CacheEngine:
+    opened: \"Opened\"
+",
+        "class CacheKey: ...
+",
+    )
+}
+
+#[test]
+fn split_a_type_checking_block_with_more_than_one_import_is_cut_by_item() -> Outcome {
+    split(
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pkg.infra import Opened, Closed
+
+
+class CacheKey:
+    opened: \"Opened\"
+
+
+class CacheEngine:
+    closed: \"Closed\"
+",
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pkg.infra import Closed
+
+
+class CacheEngine:
+    closed: \"Closed\"
+",
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pkg.infra import Opened
+
+
+class CacheKey:
+    opened: \"Opened\"
+",
+    )
+}
+
+///// a name the module only imports: where the import ends up /////
+
+const TIMES: &str = "import time
+
+
+class CacheKey:
+    stamp = time.time
+
+
+class CacheEngine:
+    def now(self) -> float:
+        return time.time()
+";
+
+#[test]
+fn split_a_name_the_module_imports_is_routed_to_the_file_that_keeps_the_import() -> Outcome {
+    let project = world(
+        TIMES,
+        &[
+            (
+                "src/pkg/app.py",
+                "from pkg.engines import cache
+from pkg.engines.cache import time as clock
+
+x = cache.time
+",
+            ),
+            (
+                "tests/test_cache.py",
+                "def test_it(mocker, monkeypatch) -> None:
+    mocker.patch(\"pkg.engines.cache.time\")
+",
+            ),
+        ],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "src/pkg/app.py")?,
+        "from pkg.engines.cache import engine as cache
+from pkg.engines.cache.engine import time as clock
+
+x = cache.time
+"
+    );
+    assert_eq!(
+        text(&project, "tests/test_cache.py")?,
+        "def test_it(mocker, monkeypatch) -> None:
+    mocker.patch(\"pkg.engines.cache.engine.time\")
+"
+    );
+    Ok(())
+}
+
+#[test]
+fn split_a_name_only_the_companions_import_is_routed_to_models() -> Outcome {
+    let source = "import time
+
+
+class CacheKey:
+    stamp = time.time
+
+
+class CacheEngine: ...
+";
+    let project = world(
+        source,
+        &[
+            (
+                "src/pkg/app.py",
+                "import pkg.engines.cache
+
+x = pkg.engines.cache.time
+",
+            ),
+            (
+                "tests/test_cache.py",
+                "def test_it(mocker) -> None:
+    mocker.patch(\"pkg.engines.cache.time\")
+",
+            ),
+        ],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "src/pkg/app.py")?,
+        "import pkg.engines.cache.models
+
+x = pkg.engines.cache.models.time
+"
+    );
+    assert_eq!(
+        text(&project, "tests/test_cache.py")?,
+        "def test_it(mocker) -> None:
+    mocker.patch(\"pkg.engines.cache.models.time\")
+"
+    );
+    Ok(())
+}
+
+#[test]
+fn split_a_module_patched_by_attribute_name_is_routed_by_that_name() -> Outcome {
+    let source = "import time
+
+
+class CacheKey:
+    stamp = time.time
+
+
+class CacheEngine: ...
+";
+    let project = world(
+        source,
+        &[(
+            "tests/test_cache.py",
+            "from pkg.engines import cache
+
+
+def test_it(monkeypatch) -> None:
+    monkeypatch.setattr(cache, \"time\", None)
+    monkeypatch.setattr(cache, \"label\", None)
+",
+        )],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "tests/test_cache.py")?,
+        "from pkg.engines.cache import models as cache
+
+
+def test_it(monkeypatch) -> None:
+    monkeypatch.setattr(cache, \"time\", None)
+    monkeypatch.setattr(cache, \"label\", None)
+"
+    );
+    Ok(())
+}
+
+#[test]
+fn split_a_module_patched_by_attribute_name_of_a_plain_import_is_respelled() -> Outcome {
+    let source = "import time
+
+
+class CacheKey:
+    stamp = time.time
+
+
+class CacheEngine: ...
+";
+    let project = world(
+        source,
+        &[(
+            "tests/test_cache.py",
+            "import pkg.engines.cache
+
+
+def test_it(monkeypatch) -> None:
+    monkeypatch.setattr(pkg.engines.cache, \"time\", None)
+",
+        )],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "tests/test_cache.py")?,
+        "import pkg.engines.cache.models
+
+
+def test_it(monkeypatch) -> None:
+    monkeypatch.setattr(pkg.engines.cache.models, \"time\", None)
+"
+    );
+    Ok(())
+}
+
+#[test]
+fn split_the_imports_written_for_two_homes_are_in_the_order_of_their_modules() -> Outcome {
+    let sorted = |text: &str| {
+        text.replace("engines", "processors")
+            .replace("kinds: [engine]", "kinds: [processor]")
+            .replace("kind: engine", "kind: processor")
+            .replace("Engine", "Processor")
+    };
+    let project = Project::with_rules("[\"src\", \"tests\"]", &sorted(RULE))?;
+    project.file("cat/profiles/p.yml", &sorted(PROFILE))?;
+    project.dir("tests")?;
+    project.file(
+        "src/pkg/processors/cache.py",
+        "class CacheKey: ...\n\n\nclass CacheProcessor: ...\n",
+    )?;
+    project.file(
+        "src/pkg/app.py",
+        "import pkg.processors.cache
+from pkg.processors.cache import CacheKey, CacheProcessor
+
+x = pkg.processors.cache.CacheKey
+y = pkg.processors.cache.CacheProcessor
+",
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "src/pkg/app.py")?,
+        "import pkg.processors.cache.models
+import pkg.processors.cache.processor
+from pkg.processors.cache.models import CacheKey
+from pkg.processors.cache.processor import CacheProcessor
+
+x = pkg.processors.cache.models.CacheKey
+y = pkg.processors.cache.processor.CacheProcessor
+"
+    );
+    Ok(())
+}
+
+#[test]
+fn split_a_models_import_past_the_line_is_wrapped_one_name_to_a_line() -> Outcome {
+    let names: Vec<String> = (0..8).map(|at| format!("CacheKeyNumber{at}")).collect();
+    let classes: String = names
+        .iter()
+        .map(|name| ["class ", name, ": ...\n\n\n"].concat())
+        .collect();
+    let uses: String = names.iter().map(|name| ["    ", name, ",\n"].concat()).collect();
+    let wrapped: String = names.iter().map(|name| ["    ", name, ",\n"].concat()).collect();
+    split(
+        &format!("{classes}class CacheEngine:\n    keys = (\n{uses}    )\n"),
+        &format!(
+            "from pkg.engines.cache.models import (\n{wrapped})\n\n\nclass CacheEngine:\n    keys = (\n{uses}    )\n"
+        ),
+        &format!("{}\n", classes.trim_end()),
+    )
+}
+
+///// the inserted import is sorted: first-party last /////
+
+#[test]
+fn split_the_models_import_goes_among_the_first_party_imports_in_order() -> Outcome {
+    split(
+        "from __future__ import annotations
+
+import os
+
+from pkg.a import A
+from pkg.z import Z
+
+
+class CacheKey: ...
+
+
+class CacheEngine:
+    def get(self, key: CacheKey) -> str:
+        return os.sep + str(A) + str(Z)
+",
+        "from __future__ import annotations
+
+import os
+
+from pkg.a import A
+from pkg.engines.cache.models import CacheKey
+from pkg.z import Z
+
+
+class CacheEngine:
+    def get(self, key: CacheKey) -> str:
+        return os.sep + str(A) + str(Z)
+",
+        "from __future__ import annotations
+
+
+class CacheKey: ...
+",
+    )
+}
+
+#[test]
+fn split_the_models_import_opens_a_section_after_the_others_when_none_is_first_party() -> Outcome {
+    split(
+        "from __future__ import annotations
+
+import os
+
+
+class CacheKey: ...
+
+
+class CacheEngine:
+    def get(self, key: CacheKey) -> str:
+        return os.sep
+",
+        "from __future__ import annotations
+
+import os
+
+from pkg.engines.cache.models import CacheKey
+
+
+class CacheEngine:
+    def get(self, key: CacheKey) -> str:
+        return os.sep
+",
+        "from __future__ import annotations
+
+
+class CacheKey: ...
+",
+    )
+}
+
+///// refusals: the finding stays, nothing is written /////
 
 #[test]
 fn split_a_companion_that_reads_a_function_a_private_or_the_entity_is_refused() -> Outcome {
@@ -779,6 +1403,8 @@ register(CacheEngine)
 
 if TYPE_CHECKING:
     from x import Y
+else:
+    Y = None
 
 
 class CacheKey: ...
@@ -788,6 +1414,36 @@ class CacheEngine: ...
 ",
         &[],
         "3: a top-level statement",
+    )?;
+    refused(
+        "from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from x import Y
+
+    Z = Y
+
+
+class CacheKey: ...
+
+
+class CacheEngine: ...
+",
+        &[],
+        "3: a top-level statement",
+    )?;
+    refused(
+        "if DEBUG:
+    from x import Y
+
+
+class CacheKey: ...
+
+
+class CacheEngine: ...
+",
+        &[],
+        "1: a top-level statement",
     )?;
     refused(
         "__all__ = [\"CacheEngine\"]
@@ -900,15 +1556,7 @@ class CacheEngine: ...
 #[test]
 fn split_a_name_the_module_does_not_define_is_refused_where_an_importer_takes_it() -> Outcome {
     refused(
-        "from os import sep
-
-
-class CacheKey: ...
-
-
-class CacheEngine:
-    root = sep
-",
+        "class CacheKey: ...\n\n\nclass CacheEngine: ...\n",
         &[("src/pkg/app.py", "from pkg.engines.cache import sep\n")],
         "`sep` is no name the split can route",
     )?;
@@ -1035,7 +1683,7 @@ fn split_a_rule_that_splits_needs_a_fix_policy_and_a_fix_policy_needs_the_split(
 fn split_crlf_files_are_written_with_crlf() -> Outcome {
     split(
         "from dataclasses import dataclass\r\nimport os\r\n\r\n\r\n@dataclass\r\nclass CacheKey:\r\n    name: str\r\n\r\n\r\nclass CacheEngine:\r\n    key: CacheKey\r\n    root = os.sep\r\n",
-        "import os\r\nfrom pkg.engines.cache.models import CacheKey\r\n\r\n\r\nclass CacheEngine:\r\n    key: CacheKey\r\n    root = os.sep\r\n",
+        "import os\r\n\r\nfrom pkg.engines.cache.models import CacheKey\r\n\r\n\r\nclass CacheEngine:\r\n    key: CacheKey\r\n    root = os.sep\r\n",
         "from dataclasses import dataclass\r\n\r\n\r\n@dataclass\r\nclass CacheKey:\r\n    name: str\r\n",
     )
 }
