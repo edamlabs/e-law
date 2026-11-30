@@ -249,6 +249,20 @@ impl TreeRule {
                 .for_each(|entry| self.found(root, dir, entry, &self.mismatch(name, entry), sink));
         });
         self.categories(dir, entries, sink);
+        entries
+            .iter()
+            .filter(|_| self.spec.twins)
+            .filter_map(|entry| entry.strip_suffix(".py").map(|stem| (entry, stem)))
+            .filter(|(_, stem)| entries.contains(&format!("{stem}/")))
+            .for_each(|(entry, stem)| {
+                self.found(
+                    root,
+                    dir,
+                    entry,
+                    &format!("{entry} sits beside {stem}/: one name, one place"),
+                    sink,
+                );
+            });
         self.spec.mirror.iter().for_each(|mirror| {
             Mirroring(mirror)
                 .judge(root, dir, entries)

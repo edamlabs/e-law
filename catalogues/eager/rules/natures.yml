@@ -1189,14 +1189,14 @@
           src/pkg/processors/scan/models.py: "\"\"\"Scan models.\"\"\"\n\nfrom dataclasses import dataclass\nfrom enum import StrEnum\n\n\n##### ENUMS #####\n\nclass Mode(StrEnum):\n    A = \"a\"\n\n\n##### MODELS #####\n\n@dataclass\nclass Result:\n    mode: Mode\n"
 
 - id: natures.models-layer
-  message: "a first-level folder of `models/` is a layer's own, `models/<layer>/` (engines, processors, providers, logic, api, cli, ports, infra, ops), or `shared/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure"
+  message: "a first-level folder of `models/` is a layer's own, `models/<layer>/` (engines, processors, providers, logic, api, cli, infra, ops), or `shared/` — a port's values live under the layer it serves (`models/providers/<category>.py`), never `models/ports/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["src/*/models"]
     only: ["*/"]
-    name: '^(api|cli|engines|infra|logic|ops|ports|processors|providers|shared)$'
+    name: '^(api|cli|engines|infra|logic|ops|processors|providers|shared)$'
   fix: {safety: none, reason: "which layers read the model, and the name of the entity they have in common, are the author's to say"}
   cases:
     valid:

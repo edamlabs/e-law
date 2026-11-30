@@ -251,6 +251,29 @@
           src/pkg/doc/loader/cache.py: "x = 1\n"
           src/pkg/app.py: "from pkg.doc.loader import cache as doc_loader_cache\n"
 
+- id: ost.no-twin-module
+  message: "one name, one place: a module `<x>.py` never sits beside a folder `<x>/` — a layer that needs several modules is a folder whose common part is `base.py` (`ports/providers/base.py`), and the module's content moves there"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src", "src/**"]
+    twins: true
+  fix: {safety: none, reason: "which of the module's names go to `base.py` and which to the folder's other modules is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/ports/providers/base.py: "class Provider: ...\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+          src/pkg/ports/processors.py: "class Processor: ...\n"
+    invalid:
+      - files:
+          src/pkg/models/providers.py: "class ProviderSpec: ...\n"
+          src/pkg/models/providers/store.py: "class Query: ...\n"
+      - files:
+          src/pkg/engines/cache.py: "class CacheEngine: ...\n"
+          src/pkg/engines/cache/models.py: "class CacheKey: ...\n"
+
 - id: ost.no-init
   message: "no `__init__.py`: the tree is a namespace package, a folder is a package by its path"
   tags: {law: "1", set: OST, principle: Rooted}

@@ -138,6 +138,9 @@ pub struct TreeSpec {
     /// a directory named for a companion, or inside one, is then judged by no check of the rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companions: Option<Companions>,
+    /// Whether a module `<x>.py` beside a folder `<x>/` is a finding, at the module: the folder is shadowed by it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub twins: bool,
     /// The fix of the rule, at the path of each entry it flags; a rule that names one promises a `safe` or `unsafe`
     /// fix, one that does not promises none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
