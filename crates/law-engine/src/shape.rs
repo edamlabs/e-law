@@ -226,18 +226,16 @@ impl ShapeRule {
     }
 
     fn strays(&self, source: &Source<'_>, container: &Syntax<'_>, level: Level, lines: &Lines<'_>, sink: &mut Sink) {
-        Stray::of(container, level, lines, source.path)
-            .into_iter()
-            .for_each(|stray| {
-                let fix = self.fix(stray.edits, None);
-                sink.report(
-                    &self.rule,
-                    source.path,
-                    Source::span(&stray.node),
-                    Some(&stray.detail),
-                    fix,
-                );
-            });
+        for stray in Stray::of(container, level, lines, source.path) {
+            let fix = self.fix(stray.edits, None);
+            sink.report(
+                &self.rule,
+                source.path,
+                Source::span(&stray.node),
+                Some(&stray.detail),
+                fix,
+            );
+        }
     }
 
     fn body(&self, spec: &Body, source: &Source<'_>, lines: &Lines<'_>, sink: &mut Sink) {
@@ -249,18 +247,16 @@ impl ShapeRule {
                 .iter()
                 .filter(|_| spec.top)
                 .for_each(|block| self.strays(source, block, Level::Body, lines, sink));
-            Unsectioned::of(&class, spec, lines, source.path)
-                .into_iter()
-                .for_each(|unsectioned| {
-                    let detail = format!("class {}: {}", Self::name(&class), unsectioned.detail);
-                    let fix = unsectioned
-                        .fix
-                        .and_then(|(safety, edits)| self.fix(Some(edits), Some(safety)));
-                    let span = class
-                        .field(NAME)
-                        .map_or_else(|| Source::span(&class), |name| Source::span(&name));
-                    sink.report(&self.rule, source.path, span, Some(&detail), fix);
-                });
+            for unsectioned in Unsectioned::of(&class, spec, lines, source.path) {
+                let detail = format!("class {}: {}", Self::name(&class), unsectioned.detail);
+                let fix = unsectioned
+                    .fix
+                    .and_then(|(safety, edits)| self.fix(Some(edits), Some(safety)));
+                let span = class
+                    .field(NAME)
+                    .map_or_else(|| Source::span(&class), |name| Source::span(&name));
+                sink.report(&self.rule, source.path, span, Some(&detail), fix);
+            }
         });
     }
 
@@ -278,7 +274,7 @@ impl ShapeRule {
             .iter()
             .for_each(|spec| self.constants(spec, source, module, sink));
         let ordered = self.spec.orders().then(|| Lines::new(source.text));
-        ordered.iter().for_each(|lines| {
+        if let Some(lines) = &ordered {
             self.spec
                 .constants
                 .iter()
@@ -288,7 +284,7 @@ impl ShapeRule {
                 .body
                 .iter()
                 .for_each(|spec| self.body(spec, source, lines, sink));
-        });
+        }
     }
 
     /// A rule whose shape is checked whole; it fixes what it orders, and only that.

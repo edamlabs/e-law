@@ -212,7 +212,7 @@ impl<'a, 'b> Hoist<'a, 'b> {
     /// The constants below the first definition that read no definition above them, nor a constant that stays.
     fn strays(&self, first: usize) -> Vec<usize> {
         let mut above = BTreeSet::new();
-        let mut strays = Vec::new();
+        let mut moved = Vec::new();
         for (at, node) in self.nodes.iter().enumerate() {
             let stays = Level::definition(node)
                 || at > first
@@ -220,11 +220,11 @@ impl<'a, 'b> Hoist<'a, 'b> {
                     && Names::reads(node, false).iter().any(|name| above.contains(name));
             match (stays, at > first && Level::constant(node)) {
                 (true, _) => above.extend(self.binds[at].iter().cloned()),
-                (false, true) => strays.push(at),
+                (false, true) => moved.push(at),
                 (false, false) => {}
             }
         }
-        strays
+        moved
     }
 
     /// The strays that move safely, in order: none reads a name bound below its new place but by a stray moved
@@ -259,22 +259,19 @@ impl<'a, 'b> Hoist<'a, 'b> {
             .map(|&at| lines.block(after(at) + 1, Lines::last(&self.nodes[at]), |_| true))
             .collect();
         let anchor = first.checked_sub(1).map(|at| &self.nodes[at]);
-        let (bytes, text) = match anchor {
-            Some(node) => {
-                let at = lines.end(Lines::last(node));
-                let separator = if Level::constant(node) { "\n" } else { "\n\n" };
-                (at..at, format!("{separator}{}", blocks.join("\n")))
-            }
-            None => {
-                let start = Lines::first(&self.nodes[first]);
-                let row = (0..start)
-                    .rev()
-                    .take_while(|row| lines.row(*row).trim_start().starts_with(HASH))
-                    .last()
-                    .unwrap_or(start);
-                let at = lines.start(row);
-                (at..at, format!("{}{}", blocks.join("\n"), self.level.closing()))
-            }
+        let (bytes, text) = if let Some(node) = anchor {
+            let at = lines.end(Lines::last(node));
+            let separator = if Level::constant(node) { "\n" } else { "\n\n" };
+            (at..at, format!("{separator}{}", blocks.join("\n")))
+        } else {
+            let start = Lines::first(&self.nodes[first]);
+            let row = (0..start)
+                .rev()
+                .take_while(|row| lines.row(*row).trim_start().starts_with(HASH))
+                .last()
+                .unwrap_or(start);
+            let at = lines.start(row);
+            (at..at, format!("{}{}", blocks.join("\n"), self.level.closing()))
         };
         let cuts = moved.iter().map(|&at| Edit::Replace {
             path: path.to_owned(),

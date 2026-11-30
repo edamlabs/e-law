@@ -57,9 +57,10 @@ struct Sections<'a, 'b> {
 impl Side {
     fn of(name: &str) -> Self {
         let dunder = name.len() > 2 * DUNDER.len() && name.starts_with(DUNDER) && name.ends_with(DUNDER);
-        match name.starts_with(UNDERSCORE) && !dunder {
-            true => Self::Private,
-            false => Self::Public,
+        if name.starts_with(UNDERSCORE) && !dunder {
+            Self::Private
+        } else {
+            Self::Public
         }
     }
 }
