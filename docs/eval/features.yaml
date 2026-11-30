@@ -174,3 +174,14 @@ features:
     kind: feature
     since: unknown
     plan: TODO_coverage#2
+
+  - id: exception.law-pragma
+    title: "`# law: ignore[<id>]` silences one line of any native rule, only when the registry licenses it"
+    description: >-
+      Every native engine honours `# law: ignore[a.b, c.d]` at the finding's line when an exception with
+      `reach = "pragma"` covers the rule on that path; unlicensed, bare or naming an external or reserved rule, it is a
+      `law.pragma` finding and silences nothing; `ast-grep-ignore` is the former form, respelled by `--fix`
+      (`crates/law-cli/tests/{ignore,pragma}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#4b
