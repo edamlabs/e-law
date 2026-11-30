@@ -336,7 +336,7 @@
   tags: {law: "16", set: BANKS, principle: Expressive}
   severity: error
   check: {engine: ruff, code: G004}
-  fix: {safety: none, reason: "ruff fixes it only in preview, and into %-arguments, never an event's fields"}
+  fix: {safety: none, reason: "ruff 0.17.6 preview rewrites f\"hello {name}\" to \"hello %s\", name: a %-argument, never the event and its fields (name=name); which words are the event and which are the fields is the author's naming"}
   cases:
     valid:
       - "import logging\n\nlogger = logging.getLogger(__name__)\n\n\ndef run(name: str) -> None:\n    logger.info('hello', extra={'name': name})\n"

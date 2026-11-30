@@ -18,6 +18,16 @@ use crate::source::Source;
 const ID: &str = "id";
 const LANGUAGE: &str = "language";
 const PYTHON: &str = "python";
+const IMPORTS: &str = "imports";
+const IMPORT: &str = "import_statement";
+const FROM: &str = "import_from_statement";
+const FUTURE: &str = "future_import_statement";
+const COMMENT: &str = "comment";
+const STATEMENT: &str = "expression_statement";
+const STRING: &str = "string";
+const MODULE: &str = "module_name";
+const NAME: &str = "name";
+const DOT: char = '.';
 
 /// A `pattern` rule compiled by ast-grep once, with its scope and the safety of its fix.
 pub struct PatternRule {
@@ -25,6 +35,7 @@ pub struct PatternRule {
     scope: ScopeMatcher,
     config: RuleConfig<SupportLang>,
     safety: Option<Safety>,
+    imports: Vec<(String, String)>,
 }
 
 /// The `pattern` engine: every admitted rule of a file run in one ast-grep scan.
@@ -41,6 +52,7 @@ impl PatternRule {
         };
         let mut value = serde_json::to_value(spec).map_err(|error| bad(error.to_string()))?;
         if let Value::Object(map) = &mut value {
+            map.remove(IMPORTS);
             map.insert(ID.to_owned(), Value::from(rule.id.as_str()));
             map.insert(LANGUAGE.to_owned(), Value::from(PYTHON));
         }
@@ -65,17 +77,93 @@ impl PatternRule {
         }
     }
 
+    fn imports(rule: &Rule, spec: &PatternSpec) -> Result<Vec<(String, String)>, Fault> {
+        spec.imports
+            .iter()
+            .map(|name| {
+                name.rsplit_once(DOT)
+                    .map(|(module, name)| (module.to_owned(), name.to_owned()))
+                    .ok_or_else(|| Fault::BadPattern {
+                        rule: rule.id.clone(),
+                        message: format!("`{name}` is no `module.Name` to import"),
+                    })
+            })
+            .collect()
+    }
+
+    /// Whether a module of the file binds the name already, by `from module import name`.
+    fn bound(source: &Source<'_>, module: &str, name: &str) -> bool {
+        source.root.root().children().any(|node| {
+            node.kind() == FROM
+                && node
+                    .field(MODULE)
+                    .is_some_and(|written| written.text().split_whitespace().collect::<String>() == module)
+                && node.field_children(NAME).any(|item| item.text() == name)
+        })
+    }
+
+    /// Where the import of a name goes and what is written there: at the end of the last import of the leading
+    /// block, else at the end of the docstring, else before the first statement, beside any comments above it. The
+    /// leading block stops at the first statement that is no import, so the import is above every constant.
+    fn import(source: &Source<'_>, module: &str, name: &str) -> Option<(usize, String)> {
+        let line = format!("from {module} import {name}");
+        let mut docstring = None;
+        let mut last = None;
+        let mut first = None;
+        for node in source.root.root().children() {
+            let kind = node.kind();
+            match &*kind {
+                COMMENT => {}
+                IMPORT | FROM | FUTURE => last = Some(node.range().end),
+                STATEMENT
+                    if last.is_none()
+                        && docstring.is_none()
+                        && node.child(0).is_some_and(|string| string.kind() == STRING) =>
+                {
+                    docstring = Some(node.range().end);
+                }
+                _ => {
+                    first = Some(node.range().start);
+                    break;
+                }
+            }
+        }
+        match (last, docstring, first) {
+            (Some(end), _, _) => Some((end, format!("\n{line}"))),
+            (None, Some(end), _) => Some((end, format!("\n\n{line}"))),
+            (None, None, Some(start)) => Some((start, format!("{line}\n\n"))),
+            (None, None, None) => None,
+        }
+    }
+
     fn fix(&self, source: &Source<'_>, found: &NodeMatch<'_, StrDoc<SupportLang>>) -> Option<Fix> {
         let safety = self.safety?;
         let edit = found.make_edit(&self.config.matcher, self.config.fixer.first()?);
-        Some(Fix {
-            safety,
-            edits: vec![Edit::Replace {
-                path: source.path.to_owned(),
-                bytes: edit.position..edit.position + edit.deleted_length,
-                text: String::from_utf8_lossy(&edit.inserted_text).into_owned(),
-            }],
-        })
+        let start = edit.position;
+        let mut text = String::from_utf8_lossy(&edit.inserted_text).into_owned();
+        let mut edits = Vec::new();
+        for (at, line) in self
+            .imports
+            .iter()
+            .filter(|(module, name)| !Self::bound(source, module, name))
+            .filter_map(|(module, name)| Self::import(source, module, name))
+        {
+            if at == start {
+                text.insert_str(0, &line);
+            } else {
+                edits.push(Edit::Replace {
+                    path: source.path.to_owned(),
+                    bytes: at..at,
+                    text: line,
+                });
+            }
+        }
+        edits.push(Edit::Replace {
+            path: source.path.to_owned(),
+            bytes: start..start + edit.deleted_length,
+            text,
+        });
+        Some(Fix { safety, edits })
     }
 
     /// A rule compiled, its fix policy checked against its spec.
@@ -83,14 +171,22 @@ impl PatternRule {
     /// # Errors
     /// Every fault found: a pattern that does not compile or has no determinable kind, a fix and a policy that disagree.
     pub fn new(rule: &Rule, spec: &PatternSpec, scope: ScopeMatcher) -> Result<Self, Vec<Fault>> {
-        match (Self::compile(rule, spec), Self::safety(rule, spec)) {
-            (Ok(config), Ok(safety)) => Ok(Self {
+        match (
+            Self::compile(rule, spec),
+            Self::safety(rule, spec),
+            Self::imports(rule, spec),
+        ) {
+            (Ok(config), Ok(safety), Ok(imports)) => Ok(Self {
                 rule: rule.clone(),
                 scope,
                 config,
                 safety,
+                imports,
             }),
-            (config, safety) => Err([config.err(), safety.err()].into_iter().flatten().collect()),
+            (config, safety, imports) => Err([config.err(), safety.err(), imports.err()]
+                .into_iter()
+                .flatten()
+                .collect()),
         }
     }
 }

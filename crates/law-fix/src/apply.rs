@@ -22,6 +22,8 @@ pub struct Applied {
     pub faults: Vec<Fault>,
 }
 
+const CACHE: &str = "__pycache__";
+
 /// What undoes a step of a commit that did not end.
 enum Undo {
     Restore(PathBuf, String),
@@ -31,7 +33,7 @@ enum Undo {
 /// A pass on disk, staged: each file's new text written beside its destination under a temporary name, the
 /// directories made for it noted.
 struct Staged {
-    temps: Vec<NamedTempFile>,
+    temps: Vec<Option<NamedTempFile>>,
     made: Vec<PathBuf>,
 }
 
@@ -56,12 +58,16 @@ impl Staged {
 
     /// One file's new text beside its destination, with the mode of the file it replaces; a file that leaves a
     /// directory is probed there too, so that removing it later is not what fails.
-    fn temp(root: &Path, item: &Item, made: &mut Vec<PathBuf>) -> Result<NamedTempFile, Fault> {
+    fn temp(root: &Path, item: &Item, made: &mut Vec<PathBuf>) -> Result<Option<NamedTempFile>, Fault> {
         let (from, to) = (root.join(&item.from), root.join(&item.to));
         let at = |full: &Path| {
             let full = full.to_owned();
             move |error: io::Error| Fault::io(&full, &error)
         };
+        if item.gone {
+            NamedTempFile::new_in(from.parent().unwrap_or_else(|| Path::new("."))).map_err(at(&from))?;
+            return Ok(None);
+        }
         let dir = to.parent().unwrap_or_else(|| Path::new("."));
         Self::dirs(dir, made).map_err(at(&to))?;
         let permissions = fs::metadata(&from).map_err(at(&from))?.permissions();
@@ -71,7 +77,7 @@ impl Staged {
         if from != to {
             NamedTempFile::new_in(from.parent().unwrap_or_else(|| Path::new("."))).map_err(at(&from))?;
         }
-        Ok(temp)
+        Ok(Some(temp))
     }
 
     fn new(root: &Path, items: &[Item]) -> Result<Self, Failure> {
@@ -97,8 +103,16 @@ impl Staged {
         }
     }
 
-    fn renamed(root: &Path, items: &[Item], temps: Vec<NamedTempFile>, undo: &mut Vec<Undo>) -> Result<(), Failure> {
+    fn renamed(
+        root: &Path,
+        items: &[Item],
+        temps: Vec<Option<NamedTempFile>>,
+        undo: &mut Vec<Undo>,
+    ) -> Result<(), Failure> {
         for (item, temp) in items.iter().zip(temps) {
+            let Some(temp) = temp else {
+                continue;
+            };
             let to = root.join(&item.to);
             let moved = item.from != item.to;
             let landed = if moved {
@@ -113,7 +127,7 @@ impl Staged {
                 Undo::Restore(to, item.before.clone())
             });
         }
-        for item in items.iter().filter(|item| item.from != item.to) {
+        for item in items.iter().filter(|item| item.from != item.to || item.gone) {
             let from = root.join(&item.from);
             fs::remove_file(&from).map_err(|error| Self::failure(item, Fault::io(&from, &error)))?;
             undo.push(Undo::Restore(from, item.before.clone()));
@@ -121,11 +135,39 @@ impl Staged {
         Ok(())
     }
 
+    /// The folders the pass emptied removed, from the one a file left upwards, never the root: a folder whose only
+    /// entry is bytecode (`__pycache__`) is empty too. Best effort, after the pass has landed.
+    fn pruned(root: &Path, items: &[Item]) {
+        items
+            .iter()
+            .filter(|item| item.from != item.to || item.gone)
+            .filter_map(|item| root.join(&item.from).parent().map(Path::to_owned))
+            .for_each(|start| {
+                let _ = start
+                    .ancestors()
+                    .take_while(|dir| *dir != root && dir.starts_with(root))
+                    .try_for_each(|dir| {
+                        let bare = fs::read_dir(dir)
+                            .is_ok_and(|entries| entries.flatten().all(|entry| entry.file_name() == CACHE));
+                        let emptied = bare
+                            && fs::remove_dir_all(dir.join(CACHE))
+                                .or_else(|error| (error.kind() == io::ErrorKind::NotFound).then_some(()).ok_or(error))
+                                .and_then(|()| fs::remove_dir(dir))
+                                .is_ok();
+                        emptied.then_some(())
+                    });
+            });
+    }
+
     /// The files in place: every temporary renamed onto its destination — a move onto nothing, a rewrite over the
-    /// old file — and then the moved files removed from where they were; a step that fails undoes those before it.
+    /// old file — and then the moved and deleted files removed from where they were; a step that fails undoes those
+    /// before it.
     fn land(self, root: &Path, items: &[Item]) -> Result<(), Failure> {
         let mut undo = Vec::new();
         let landed = Self::renamed(root, items, self.temps, &mut undo);
+        if landed.is_ok() {
+            Self::pruned(root, items);
+        }
         if landed.is_err() {
             undo.into_iter().rev().for_each(|step| {
                 let _ = match step {
@@ -200,7 +242,7 @@ pub fn project(
         for item in items {
             after.remove(&item.from);
         }
-        for item in items {
+        for item in items.iter().filter(|item| !item.gone) {
             after.insert(item.to.clone(), item.after.clone());
         }
         Ok(())
@@ -216,7 +258,7 @@ pub fn patch(path: &Path, text: &str, findings: &[Finding], allow: Safety) -> (S
         finding.fix.iter().flat_map(|fix| &fix.edits).all(|edit| match edit {
             Edit::Replace { path: edited, .. } => edited == path,
             Edit::Create { .. } => true,
-            Edit::Move { .. } => false,
+            Edit::Move { .. } | Edit::Delete { .. } => false,
         })
     };
     let local: Vec<Finding> = findings.iter().filter(|finding| within(finding)).cloned().collect();

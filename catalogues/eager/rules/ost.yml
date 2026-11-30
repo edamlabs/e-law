@@ -198,7 +198,8 @@
     dirs: ["src/*", "src/*/**", "tests/{unit,integration,evaluation,acceptance,benchmark}/*", "tests/{unit,integration,evaluation,acceptance,benchmark}/*/**"]
     only: ["*.py", "*/"]
     name: '__\w+__(\.py)?|test_\w+\.py|[^_]+'
-  fix: {safety: none, reason: "the qualifier becomes a folder or goes when the folder already says it, and every import of the module is rewritten with it"}
+    remedy: split
+  fix: {safety: unsafe}
   cases:
     valid:
       - files:
@@ -206,6 +207,19 @@
     invalid:
       - files:
           src/pkg/my_models.py: "x = 1\n"
+    fixed:
+      - files:
+          src/pkg/my_models.py: "x = 1\n"
+          src/pkg/app.py: "from pkg.my_models import x\nimport pkg.my_models\n"
+        expect:
+          src/pkg/my/models.py: "x = 1\n"
+          src/pkg/app.py: "from pkg.my.models import x\nimport pkg.my.models\n"
+      - files:
+          src/pkg/doc_loader_cache.py: "x = 1\n"
+          src/pkg/app.py: "from pkg import doc_loader_cache\n"
+        expect:
+          src/pkg/doc/loader/cache.py: "x = 1\n"
+          src/pkg/app.py: "from pkg.doc.loader import cache as doc_loader_cache\n"
 
 - id: ost.no-init
   message: "no `__init__.py`: the tree is a namespace package, a folder is a package by its path"
@@ -215,7 +229,8 @@
     engine: tree
     dirs: ["src", "src/**", "tests", "tests/**"]
     deny: ["__init__.py"]
-  fix: {safety: none, reason: "deleting it is safe only when no tool needs it, and the doctrine's three exceptions are a tool's, registered as an exception with that tool named"}
+    remedy: drop
+  fix: {safety: safe}
   cases:
     valid:
       - files:
@@ -224,6 +239,17 @@
       - files:
           src/pkg/models.py: "x = 1\n"
           src/pkg/__init__.py: ""
+    fixed:
+      - files:
+          src/pkg/models.py: "x = 1\n"
+          src/pkg/__init__.py: ""
+        expect:
+          src/pkg/models.py: "x = 1\n"
+      - files:
+          src/pkg/models.py: "x = 1\n"
+          src/pkg/sub/__init__.py: "\"\"\"The sub package.\"\"\"\n"
+        expect:
+          src/pkg/models.py: "x = 1\n"
 
 - id: ost.folder-vocabulary
   message: "folders come from the lexicon: `core/` and `common/` are `infra/`, `backends/`, `clients/` and `gateways/` are `providers/`, and `utils.py` and `helpers.py` do not exist"
@@ -250,7 +276,8 @@
     engine: tree
     dirs: ["src/*"]
     deny: ["adapters/"]
-  fix: {safety: none, reason: "the folder moves under providers/ and every import of it is rewritten with it"}
+    remedy: {nest: providers}
+  fix: {safety: unsafe}
   cases:
     valid:
       - files:
@@ -258,18 +285,41 @@
     invalid:
       - files:
           src/pkg/adapters/agui.py: "x = 1\n"
+    fixed:
+      - files:
+          src/pkg/adapters/agui.py: "x = 1\n"
+          src/pkg/adapters/store/redis.py: "from pkg.adapters.agui import x\n"
+          src/pkg/app.py: "from pkg.adapters.store.redis import x\nimport pkg.adapters.agui\n"
+        expect:
+          src/pkg/providers/adapters/agui.py: "x = 1\n"
+          src/pkg/providers/adapters/store/redis.py: "from pkg.providers.adapters.agui import x\n"
+          src/pkg/app.py: "from pkg.providers.adapters.store.redis import x\nimport pkg.providers.adapters.agui\n"
 
 - id: ost.no-relative-import
   message: "imports are absolute, spelled in full from the root: never `from .`"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
-  check: {engine: ruff, code: TID252}
-  fix: {safety: none, reason: "ruff rewrites a relative import only inside a regular package, which the namespace tree never is, and only unsafely"}
+  check:
+    engine: ruff
+    code: TID252
+    remedy: absolute
+    settings:
+      lint.flake8-tidy-imports.ban-relative-imports: all
+  fix: {safety: safe}
   cases:
     valid:
       - "from pkg.sibling import thing\n"
     invalid:
       - "from ..parent import thing\n"
+      - "from . import thing\n"
+      - "from .sibling import thing\n"
+    fixed:
+      - path: src/pkg/sub/mod.py
+        code: "from . import thing\nfrom .sibling import other\nfrom ..parent import (\n    a,\n    b,\n)\n"
+        expect: "from pkg.sub import thing\nfrom pkg.sub.sibling import other\nfrom pkg.parent import (\n    a,\n    b,\n)\n"
+      - path: src/pkg/sub/__init__.py
+        code: "from .sibling import thing\n"
+        expect: "from pkg.sub.sibling import thing\n"
 
 - id: ost.module-level-import
   message: "imports sit at module level: one inside a function hides a cycle, and the cycle is the bug"

@@ -20,4 +20,8 @@ pub struct PatternSpec {
     /// The ast-grep fix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix: Option<Value>,
+    /// The names the fix writes that the file must import, each as `module.Name`: a fix that writes one the file does
+    /// not bind yet adds `from module import Name` to the file's leading imports.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub imports: Vec<String>,
 }

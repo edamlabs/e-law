@@ -26,7 +26,8 @@ pub enum Fault {
         /// What ast-grep said.
         message: String,
     },
-    /// A `pattern` rule whose spec's `fix` and fix policy disagree.
+    /// A rule whose spec writes a fix (a `pattern` fix, a `relocate`, a `remedy`) and whose fix policy is `none`, or a
+    /// `pattern` rule with a `safe` or `unsafe` policy and no fix.
     #[error("rule `{rule}`: a fix in the spec needs a `safe` or `unsafe` policy, and such a policy needs a fix")]
     FixMismatch {
         /// The rule.

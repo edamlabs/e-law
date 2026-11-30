@@ -188,7 +188,7 @@ impl Outcome {
                     },
                     inserted_content: Text { text: text.clone() },
                 }),
-                Edit::Create { .. } | Edit::Move { .. } => {}
+                Edit::Create { .. } | Edit::Move { .. } | Edit::Delete { .. } => {}
             });
         let changes: Vec<Artifacts> = files
             .into_iter()

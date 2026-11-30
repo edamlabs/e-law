@@ -2,20 +2,29 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use law_model::{Rule, TreeSpec};
+use ast_grep_language::{LanguageExt, SupportLang};
+use law_model::{Edit, Fix, FixPolicy, Rule, Safety, TreeRemedy, TreeSpec};
 
 use crate::engine::Sink;
 use crate::fault::Fault;
+use crate::relocate::{Relocating, Way};
 use crate::scope::ScopeMatcher;
 
 /// The directory name never read as an entry, nor checked as a directory.
 pub(crate) const SKIPPED: &str = "__pycache__";
+const PYTHON: &str = ".py";
+const COMMENT: &str = "comment";
+const STATEMENT: &str = "expression_statement";
+const STRING: &str = "string";
+const INTERPOLATION: &str = "interpolation";
+const PREFIXED: [char; 6] = ['f', 'F', 'b', 'B', 'r', 'R'];
 
 /// A `tree` rule with its scope; `dirs` is where it looks, the scope only fences.
 pub struct TreeRule {
     rule: Rule,
     scope: ScopeMatcher,
     spec: TreeSpec,
+    safety: Option<Safety>,
 }
 
 /// The `tree` engine: what each directory holds.
@@ -28,25 +37,75 @@ impl TreeRule {
         self.spec.dirs.iter().any(|glob| glob.matches(dir)) && !self.scope.fences(dir)
     }
 
-    fn check(&self, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
-        let mut report = |detail: &str| sink.report(&self.rule, dir, Sink::origin(), Some(detail), None);
+    /// Whether a module holds nothing a deletion would lose: no statement but, at most, a docstring.
+    fn bare(text: &str) -> bool {
+        let tree = SupportLang::Python.ast_grep(text);
+        let mut docstrings = 0;
+        let only = tree.root().children().all(|node| match &*node.kind() {
+            COMMENT => true,
+            STATEMENT => node.child(0).is_some_and(|string| {
+                let plain = string.kind() == STRING
+                    && !string.text().starts_with(PREFIXED)
+                    && !string.children().any(|part| part.kind() == INTERPOLATION);
+                docstrings += usize::from(plain);
+                plain && node.children().count() == 1
+            }),
+            _ => false,
+        });
+        only && docstrings <= 1
+    }
+
+    fn drop(&self, root: &Path, path: &Path) -> Option<Fix> {
+        let safety = self.safety?;
+        let file = path.to_str()?.ends_with(PYTHON);
+        let text = fs::read_to_string(root.join(path)).ok().filter(|_| file)?;
+        Self::bare(&text).then(|| Fix {
+            safety,
+            edits: vec![Edit::Delete { path: path.to_owned() }],
+        })
+    }
+
+    fn found(&self, root: &Path, dir: &Path, entry: &str, detail: &str, sink: &mut Sink) {
+        let (path, fix) = match &self.spec.remedy {
+            None => (dir.to_owned(), None),
+            Some(remedy) => {
+                let path = dir.join(entry.trim_end_matches('/'));
+                let fix = match remedy {
+                    TreeRemedy::Drop => self.drop(root, &path),
+                    TreeRemedy::Split | TreeRemedy::Nest(_) => None,
+                };
+                (path, fix)
+            }
+        };
+        sink.report(&self.rule, &path, Sink::origin(), Some(detail), fix);
+    }
+
+    fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
         self.spec.allow.iter().for_each(|allow| {
             entries
                 .iter()
                 .filter(|entry| !allow.iter().any(|glob| glob.matches(entry.as_str())))
-                .for_each(|entry| report(&format!("{entry} is not allowed")));
+                .for_each(|entry| self.found(root, dir, entry, &format!("{entry} is not allowed"), sink));
         });
         self.spec.deny.iter().for_each(|deny| {
             entries
                 .iter()
                 .filter(|entry| deny.matches(entry.as_str()))
-                .for_each(|entry| report(&format!("{entry} is banned")));
+                .for_each(|entry| self.found(root, dir, entry, &format!("{entry} is banned"), sink));
         });
         self.spec
             .require
             .iter()
             .filter(|glob| !entries.iter().any(|entry| glob.matches(entry.as_str())))
-            .for_each(|glob| report(&format!("{glob} is missing")));
+            .for_each(|glob| {
+                sink.report(
+                    &self.rule,
+                    dir,
+                    Sink::origin(),
+                    Some(&format!("{glob} is missing")),
+                    None,
+                );
+            });
         self.spec.name.iter().for_each(|name| {
             entries
                 .iter()
@@ -57,18 +116,52 @@ impl TreeRule {
                         .is_none_or(|only| only.iter().any(|glob| glob.matches(entry.as_str())))
                 })
                 .filter(|entry| !name.matches(entry.trim_end_matches('/')))
-                .for_each(|entry| report(&format!("{entry} does not match {}", name.as_str())));
+                .for_each(|entry| {
+                    self.found(
+                        root,
+                        dir,
+                        entry,
+                        &format!("{entry} does not match {}", name.as_str()),
+                        sink,
+                    );
+                });
         });
     }
 
+    fn safety(rule: &Rule, spec: &TreeSpec) -> Result<Option<Safety>, Fault> {
+        match (&rule.fix, &spec.remedy) {
+            (FixPolicy::Safe, Some(_)) => Ok(Some(Safety::Safe)),
+            (FixPolicy::Unsafe, Some(_)) => Ok(Some(Safety::Unsafe)),
+            (FixPolicy::None { .. }, None) => Ok(None),
+            _ => Err(Fault::FixMismatch { rule: rule.id.clone() }),
+        }
+    }
+
+    /// What moves the entries this rule flags, when its remedy does.
+    pub(crate) fn relocating(&self) -> Option<Relocating> {
+        let way = match self.spec.remedy.as_ref()? {
+            TreeRemedy::Drop => return None,
+            TreeRemedy::Split => Way::Split,
+            TreeRemedy::Nest(under) => Way::Nest(under.clone()),
+        };
+        Some(Relocating {
+            rule: self.rule.id.clone(),
+            safety: self.safety?,
+            way,
+        })
+    }
+
     /// A rule over directories.
-    #[must_use]
-    pub fn new(rule: &Rule, spec: &TreeSpec, scope: ScopeMatcher) -> Self {
-        Self {
+    ///
+    /// # Errors
+    /// A fix policy and a `remedy` in the spec that disagree.
+    pub fn new(rule: &Rule, spec: &TreeSpec, scope: ScopeMatcher) -> Result<Self, Fault> {
+        Ok(Self {
             rule: rule.clone(),
             scope,
             spec: spec.clone(),
-        }
+            safety: Self::safety(rule, spec)?,
+        })
     }
 }
 
@@ -104,7 +197,7 @@ impl TreeEngine {
             return;
         }
         match Self::entries(root, dir) {
-            Ok(entries) => looking.iter().for_each(|rule| rule.check(dir, &entries, sink)),
+            Ok(entries) => looking.iter().for_each(|rule| rule.check(root, dir, &entries, sink)),
             Err(fault) => sink.faults.push(fault),
         }
     }

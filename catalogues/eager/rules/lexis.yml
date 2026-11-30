@@ -210,13 +210,20 @@
   message: "expressions over statements: a list built in a loop is a comprehension"
   tags: {law: "7", set: LEXIS, principle: Expressive}
   severity: error
-  check: {engine: ruff, code: PERF401}
-  fix: {safety: none, reason: "ruff fixes it only in preview"}
+  check:
+    engine: ruff
+    code: PERF401
+    settings:
+      lint.preview: true
+  fix: {safety: unsafe}
   cases:
     valid:
       - "def double(items: list[int]) -> list[int]:\n    return [item * 2 for item in items]\n"
     invalid:
       - "def double(items: list[int]) -> list[int]:\n    out = []\n    for item in items:\n        out.append(item * 2)\n    return out\n"
+    fixed:
+      - code: "def double(items: list[int]) -> list[int]:\n    out = []\n    for item in items:\n        out.append(item * 2)\n    return out\n"
+        expect: "def double(items: list[int]) -> list[int]:\n    out = [item * 2 for item in items]\n    return out\n"
 
 - id: lexis.no-abc-port
   message: "a port is a Protocol, never an ABC: structure meets it, no implementer inherits a base to be one"

@@ -9,6 +9,15 @@ use crate::setting::Setting;
 
 const EQUALS: &str = " = ";
 
+/// A fix e-law writes where ruff's cannot: what it does to the place a diagnostic of the rule stands on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum RuffRemedy {
+    /// A relative import written absolute: the dotted name of the file under its source root, the dots climbed. Ruff
+    /// does it only inside a regular package, which a namespace tree never holds.
+    Absolute,
+}
+
 /// A ruff rule, by its code; `message` splits one code among several rules by what ruff says; `settings` are the
 /// options it runs ruff with.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -25,6 +34,9 @@ pub struct RuffSpec {
     /// separate ruff processes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: BTreeMap<String, Setting>,
+    /// The fix e-law writes in place of ruff's; a rule that names one promises a `safe` or `unsafe` fix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remedy: Option<RuffRemedy>,
 }
 
 impl RuffSpec {

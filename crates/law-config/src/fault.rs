@@ -263,7 +263,19 @@ impl Fault {
                 rule,
                 lacking,
             },
-            other => other,
+            untouched @ (Self::DuplicateRule { .. }
+            | Self::DuplicateFormer { .. }
+            | Self::DuplicateProfile { .. }
+            | Self::Indistinct { .. }
+            | Self::UnknownKind { .. }
+            | Self::UnfedAspect { .. }
+            | Self::UnfedMeasure { .. }
+            | Self::UnknownThreshold { .. }
+            | Self::UnknownCatalogue { .. }
+            | Self::Invalid { .. }
+            | Self::TwoConfigs { .. }
+            | Self::Parse { .. }
+            | Self::Io { .. }) => untouched,
         }
     }
 }

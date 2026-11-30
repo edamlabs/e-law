@@ -16,13 +16,14 @@ pub(crate) struct Splice {
     pub(crate) text: String,
 }
 
-/// One file as a pass leaves it: where it was and where it lands, what it held and what it holds.
+/// One file as a pass leaves it: where it was and where it lands, what it held and what it holds, or that it is gone.
 #[derive(Debug)]
 pub(crate) struct Item {
     pub(crate) from: PathBuf,
     pub(crate) to: PathBuf,
     pub(crate) before: String,
     pub(crate) after: String,
+    pub(crate) gone: bool,
 }
 
 /// Why a pass could not be settled: the paths that failed and the faults.
@@ -32,19 +33,22 @@ pub(crate) struct Failure {
     pub(crate) faults: Vec<Fault>,
 }
 
-/// The edits of a fix: splices of files, by the path they have before the pass, and moves of files; none when it
-/// asks for a file to be created.
+/// The edits of a fix: splices of files, by the path they have before the pass, moves of files and files removed;
+/// none when it asks for a file to be created.
 struct Parts {
     splices: Vec<(PathBuf, Splice)>,
     moves: Vec<(PathBuf, PathBuf)>,
+    deletes: Vec<PathBuf>,
 }
 
 /// The fixes taken from a set of findings: no two edits of a file overlap, the first by position wins; a file moves
-/// once and a path is landed on once. Every edit speaks of the paths as the check saw them, a moved file's too.
+/// or goes once, goes without being edited, and a path is landed on once. Every edit speaks of the paths as the check
+/// saw them, a moved file's too.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
     pub(crate) files: BTreeMap<PathBuf, Vec<Splice>>,
     pub(crate) moves: BTreeMap<PathBuf, PathBuf>,
+    pub(crate) deletes: BTreeSet<PathBuf>,
     pub(crate) fixed: Vec<Finding>,
     pub(crate) skipped: Vec<Finding>,
     pub(crate) faults: Vec<Fault>,
@@ -55,6 +59,7 @@ struct Taken {
     ranges: BTreeMap<PathBuf, BTreeMap<usize, usize>>,
     from: BTreeSet<PathBuf>,
     to: BTreeSet<PathBuf>,
+    deleted: BTreeSet<PathBuf>,
 }
 
 impl Taken {
@@ -71,7 +76,9 @@ impl Taken {
         let mut local = Self::default();
         let spliced = parts.splices.iter().all(|(path, splice)| {
             let free = !Self::conflicts(self.ranges.get(path), &splice.bytes)
-                && !Self::conflicts(local.ranges.get(path), &splice.bytes);
+                && !Self::conflicts(local.ranges.get(path), &splice.bytes)
+                && !self.deleted.contains(path)
+                && !parts.deletes.contains(path);
             local
                 .ranges
                 .entry(path.clone())
@@ -88,7 +95,15 @@ impl Taken {
             local.to.insert(to.clone());
             free
         });
-        spliced && moved
+        let removed = parts.deletes.iter().all(|path| {
+            let free = !self.deleted.contains(path)
+                && !self.from.contains(path)
+                && !self.ranges.contains_key(path)
+                && !local.deleted.contains(path);
+            local.deleted.insert(path.clone());
+            free
+        });
+        spliced && moved && removed
     }
 
     fn take(&mut self, parts: &Parts) {
@@ -102,6 +117,7 @@ impl Taken {
             self.from.insert(from.clone());
             self.to.insert(to.clone());
         });
+        self.deleted.extend(parts.deletes.iter().cloned());
     }
 }
 
@@ -110,6 +126,7 @@ impl Parts {
         let mut parts = Self {
             splices: Vec::new(),
             moves: Vec::new(),
+            deletes: Vec::new(),
         };
         for edit in &fix.edits {
             match edit {
@@ -121,6 +138,7 @@ impl Parts {
                     },
                 )),
                 Edit::Move { from, to } => parts.moves.push((from.clone(), to.clone())),
+                Edit::Delete { path } => parts.deletes.push(path.clone()),
                 Edit::Create { .. } => return None,
             }
         }
@@ -140,6 +158,7 @@ impl Plan {
                     self.files.entry(path).or_default().push(splice);
                 }
                 self.moves.extend(parts.moves);
+                self.deletes.extend(parts.deletes);
                 self.fixed.push(finding.clone());
             }
             Some(_) => self.skipped.push(finding.clone()),
@@ -164,7 +183,7 @@ impl Plan {
     /// Whether a finding's fix touches any of the paths: an edit of one, or a move from or to one.
     pub(crate) fn touches(finding: &Finding, failed: &[PathBuf]) -> bool {
         finding.fix.iter().flat_map(|fix| &fix.edits).any(|edit| match edit {
-            Edit::Replace { path, .. } | Edit::Create { path, .. } => failed.contains(path),
+            Edit::Replace { path, .. } | Edit::Create { path, .. } | Edit::Delete { path } => failed.contains(path),
             Edit::Move { from, to } => failed.contains(from) || failed.contains(to),
         })
     }
@@ -191,8 +210,9 @@ impl Plan {
                 },
             )
         })?;
+        let gone = self.deletes.contains(from);
         let moved = to != from;
-        if after == before && !moved {
+        if after == before && !moved && !gone {
             return Ok(None);
         }
         if !ground.writable(from) {
@@ -212,13 +232,19 @@ impl Plan {
             to: to.to_owned(),
             before,
             after,
+            gone,
         }))
     }
 
     /// Every file the plan changes as the pass leaves it, or what stops it: each file read, its splices applied to
     /// what it held, a moved one checked to land on nothing; every failure of the pass met, not the first.
     pub(crate) fn settle(&self, ground: &impl Ground) -> Result<Vec<Item>, Failure> {
-        let paths: BTreeSet<&PathBuf> = self.files.keys().chain(self.moves.keys()).collect();
+        let paths: BTreeSet<&PathBuf> = self
+            .files
+            .keys()
+            .chain(self.moves.keys())
+            .chain(&self.deletes)
+            .collect();
         let (items, failures): (Vec<_>, Vec<_>) = paths
             .into_iter()
             .map(|path| self.item(ground, path))

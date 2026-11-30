@@ -831,7 +831,7 @@ fn graph_output_verbose_extent_and_phase_times_are_on_stderr() -> Outcome {
         .map(|(name, ms)| ms.parse::<f64>().map(|ms| (name, ms)))
         .collect::<Result<_, _>>()?;
     let names: Vec<&str> = times.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names, ["probe", "walk", "parse", "graph", "tree"], "{}", out.stderr);
+    assert_eq!(names, ["probe", "walk", "parse", "tree", "graph"], "{}", out.stderr);
     assert!(
         out.stderr
             .lines()

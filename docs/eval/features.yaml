@@ -95,6 +95,19 @@ features:
     since: unknown
     plan: TODO_sentinel#9
 
+  - id: fix.remedies
+    title: "a tree, ruff or pattern rule writes its own fix: a file dropped, a module split or nested, an import made absolute, `Final` and its import"
+    description: >-
+      A `tree` rule's `remedy` deletes a bare `__init__.py` (`drop`), splits `a_b.py` into `a/b.py` (`split`) or nests a
+      folder under a sibling (`nest`), the last two through the module move; a ruff rule's `remedy: absolute` writes a
+      relative import from the dotted name of its file, where ruff's own fix needs a regular package; a `pattern` rule's
+      `imports` adds the import its fix needs; an unused `tach-ignore` is removed from its line. A fix that empties a
+      folder removes it. The graph is read only when a finding asks for a move
+      (`crates/law-cli/tests/remedy.rs`, `crates/law-fix/tests/delete.rs`, the fixed cases of `eager`).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#2
+
   ##### TRIAL #####
 
   - id: trial.require-cases

@@ -39,6 +39,7 @@ impl Card {
                 code,
                 message,
                 settings,
+                ..
             }) => {
                 let keys: Vec<&str> = settings.keys().map(String::as_str).collect();
                 [

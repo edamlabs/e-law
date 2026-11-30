@@ -30,7 +30,7 @@ impl CheckArgs {
             .flat_map(|fix| &fix.edits)
             .filter_map(|edit| match edit {
                 Edit::Move { from, to } => Some((from, to)),
-                Edit::Replace { .. } | Edit::Create { .. } => None,
+                Edit::Replace { .. } | Edit::Create { .. } | Edit::Delete { .. } => None,
             })
             .collect();
         for path in paths.iter_mut() {

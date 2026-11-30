@@ -65,3 +65,19 @@ fn directive_parse_reason_stops_at_the_first_closing_parenthesis() {
     assert_eq!(Directive::parse("# tach-ignore(a) b"), Some(read(Some("a"), &["b"])));
     assert_eq!(Directive::parse("# tach-ignore(a)) b"), None);
 }
+
+#[test]
+fn directive_cut_takes_the_comment_and_the_blanks_before_it() {
+    let table: [(&str, Option<std::ops::Range<usize>>); 7] = [
+        ("from pkg import b  # tach-ignore(r) pkg.b", Some(17..41)),
+        ("import os # tach-ignore", Some(9..23)),
+        ("    # tach-ignore(r) pkg.b", Some(0..26)),
+        ("x = 1  # why # tach-ignore a.b", Some(12..30)),
+        ("x = '#' # tach-ignore", Some(7..21)),
+        ("x = 1  # tach-ignore a.b, c", None),
+        ("x = 1", None),
+    ];
+    for (line, expected) in &table {
+        assert_eq!(&Directive::cut(line), expected, "{line:?}");
+    }
+}
