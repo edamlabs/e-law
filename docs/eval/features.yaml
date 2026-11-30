@@ -102,7 +102,7 @@ features:
     description: >-
       A catalogue declaring `require-cases = true` refuses at load every rule without a valid and an invalid case, and
       every fixing rule without a fixed case; tree, tach and ty rules are tried on `files` cases written to a temp
-      project. `eager` requires it: `law test --catalogue eager` proves 109 rules, 0 untested
+      project. `eager` requires it: `law test --catalogue eager` proves 119 rules, 0 untested
       (`crates/law-cli/tests/{trial,builtin,tach,ty}.rs`).
     kind: feature
     since: unknown

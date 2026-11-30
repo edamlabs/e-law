@@ -11,11 +11,11 @@ text = "one word per concept per context: whether two names mean one concept is 
 
 [[prose]]
 tags = {law = "2", set = "METRON", principle = "Economical"}
-text = "no rule yet: pattern (membership tested in a list inside a loop); pop(0) on a list is checked (metron.no-pop-front)"
+text = "the complexity of an algorithm is read off its shape only where a shape names it: pop(0), sorted()[0], list()[0], sum over lists, len(list(x)), a literal += in a loop and membership in a list built or typed as one inside a loop are checked; a list that reaches a membership test through a name the function neither builds nor annotates, and the real size of n, are not in the tree"
 
 [[prose]]
 tags = {law = "3", set = "LEXIS", principle = "Economical"}
-text = "where a stream must materialize is a boundary decision, said in its reason, never read off the tree"
+text = "where a stream must materialize is a boundary decision, said in its reason, never read off the tree; only a list fed straight to the consumer that wanted the stream (sum, min, max, any, all, set, sorted over a list or list()) is checked"
 
 [[prose]]
 tags = {law = "4", set = "SYMBOLON", principle = "Asynchronous"}
@@ -83,7 +83,7 @@ text = "whether a cache belongs in the process or in a plane below is a judgment
 
 [[prose]]
 tags = {law = "20", set = "KAIROS", principle = "Asynchronous"}
-text = "no rule yet: graph (a producer importing its consumer)"
+text = "a producer importing its consumer needs what nobody declares: which modules produce and which consume (the house has no folder for either, and an event bus names only the port a producer holds) and a graph aspect that judges an edge between two named sets, where the graph engine has cycle and orphan only; tach holds that boundary where a project declares its modules"
 
 [[prose]]
 tags = {law = "21", set = "KANON", principle = "Grounded"}
@@ -103,7 +103,7 @@ text = "no rule yet: metric (a fenced benchmark behind every dependency)"
 
 [[prose]]
 tags = {law = "25", set = "ERGON", principle = "Grounded"}
-text = "no rule yet: prek and tree (no hand-written changelog, the branch's fragment present)"
+text = "a hand-written CHANGELOG.md is a fact of the diff, held by the prek gate taxis ships (CHANGELOG_FOLD); the branch's fragment lives in .ergon/changelog of the main working copy, ignored by version control and outside the tree this tool reads: no rule of the tree says either"
 
 [[prose]]
 tags = {law = "26", set = "BANKS", principle = "Expressive"}
