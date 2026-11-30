@@ -337,7 +337,7 @@
   message: "no `global`: module state is a branch of the state tree, never rebound from a function"
   tags: {law: "22", set: OST, principle: Rooted}
   severity: error
-  check: {engine: ruff, code: PLW0603}
+  check: {engine: ruff, code: PLW0603, detail: true}
   fix: {safety: none, reason: "ruff offers no fix: the rebound name has to become a branch of the state tree"}
   cases:
     valid:

@@ -13,6 +13,8 @@ pub enum GraphAspect {
     Cycle,
     /// A module no other module imports, none of the entries.
     Orphan,
+    /// A module of `importers` that imports a module of `targets`, though it is no entry and no target itself.
+    Edge,
 }
 
 /// What a `graph` rule judges: one aspect of the import graph of every module under the roots.
@@ -21,9 +23,15 @@ pub enum GraphAspect {
 pub struct GraphSpec {
     /// What is judged.
     pub aspect: GraphAspect,
-    /// The modules nothing need import, the doors: `orphan` never judges them.
+    /// The doors: `orphan` never judges them, `edge` lets them import a target.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entries: Vec<Glob>,
+    /// The modules `edge` judges: the importers; absent, every module.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub importers: Vec<Glob>,
+    /// The modules `edge` guards: only an entry, or another target, imports one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<Glob>,
     /// Whether an import under `if TYPE_CHECKING:` closes a cycle.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub typing: bool,
@@ -36,6 +44,7 @@ impl GraphAspect {
         match self {
             Self::Cycle => "cycle",
             Self::Orphan => "orphan",
+            Self::Edge => "edge",
         }
     }
 }

@@ -373,7 +373,7 @@
   message: "no `Any` atop a signature: name the type, bind a type parameter or a Protocol"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   severity: error
-  check: {engine: ruff, code: ANN401}
+  check: {engine: ruff, code: ANN401, detail: true}
   fix: {safety: none, reason: "ruff offers no fix: the type `Any` hides is the author's to name"}
   cases:
     valid:
@@ -415,7 +415,7 @@
   message: "everything typed: every argument is annotated"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   severity: error
-  check: {engine: ruff, code: ANN001}
+  check: {engine: ruff, code: ANN001, detail: true}
   fix: {safety: none, reason: "ruff offers no fix: the argument's type is the author's to name"}
   cases:
     valid:
@@ -427,7 +427,7 @@
   message: "everything typed: every public function's return is annotated"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   severity: error
-  check: {engine: ruff, code: ANN201}
+  check: {engine: ruff, code: ANN201, detail: true}
   fix: {safety: none, reason: "ruff infers a return only from what it returns, and unsafely: the type is the author's to name"}
   cases:
     valid:
@@ -527,3 +527,33 @@
       - "def __del__() -> None: ...\n"
     invalid:
       - "class Handle:\n    def __del__(self) -> None:\n        self.close()\n"
+
+- id: symbolon.port-suffix
+  message: "a capability port is named for what the world offers and ends in Port: `DatabasePort`, never `PostgresPort` nor `Database`"
+  tags: {law: "9", set: SYMBOLON, principle: Expressive}
+  scope:
+    include: ["src/*/ports/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: class_definition
+      has: {field: superclasses, regex: '\bProtocol\b'}
+      not:
+        has: {field: name, regex: '(Port|^Provider)$'}
+  fix: {safety: none, reason: "a rename rewrites every importer and every implementer, and the capability's name is the author's to choose"}
+  cases:
+    valid:
+      - path: src/pkg/ports/database.py
+        code: "from typing import Protocol\n\n\nclass DatabasePort(Protocol): ...\n"
+      - path: src/pkg/ports/provider.py
+        code: "from typing import Protocol\n\n\nclass Provider(Protocol): ...\n"
+      - path: src/pkg/ports/database.py
+        code: "from typing import Protocol\n\n\nclass DatabasePort(Protocol): ...\n\n\nclass Row:\n    id: int\n"
+      - path: src/pkg/logic/minutes/ports.py
+        code: "from typing import Protocol\n\n\nclass MinuteView(Protocol): ...\n"
+    invalid:
+      - path: src/pkg/ports/database.py
+        code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
+      - path: src/pkg/ports/database.py
+        code: "import typing\n\n\nclass PostgresDriver(Provider, typing.Protocol): ...\n"

@@ -1,4 +1,4 @@
-src/shop/ports/cache.py:4:7: lexis.no-abc-port a port is a Protocol, never an ABC: structure meets it, no implementer inherits a base to be one: CachePort is a abc.ABC
+src/shop/ports/cache.py:4:7: lexis.no-abc-port a port is a Protocol, never an ABC: structure meets it, no implementer inherits a base to be one: CachePort derives from abc.ABC
 src/shop/ports/cache.py:4:7: symbolon.port-protocol a port is a Protocol: it names Protocol among its own bases: CachePort does not name typing.Protocol or typing_extensions.Protocol among its bases
 src/shop/providers/drivers/cache/redis.py:1:1: natures.provider-present a provider's module, providers/<nature>/<capability>/<name>.py, holds its provider: a class ending in its nature: no class ends in Driver
 src/shop/providers/drivers/cache/redis.py:1:7: natures.provider-surname every class of a provider's module ends in its nature, Driver under drivers/, Adapter under adapters/: a class beside an entity carries its surname, or lives in models.py: RedisClient does not end in Driver

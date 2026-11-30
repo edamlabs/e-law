@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Edit, Fix, FixPolicy, Rule, Safety, TreeRemedy, TreeSpec};
+use law_model::{Edit, Expression, Fix, FixPolicy, Rule, Safety, TreeRemedy, TreeSpec};
 
 use crate::engine::Sink;
 use crate::fault::Fault;
@@ -80,6 +80,17 @@ impl TreeRule {
         sink.report(&self.rule, &path, Sink::origin(), Some(detail), fix);
     }
 
+    /// What a name that fails its expression is told: the name it becomes when the remedy moves it, never the regex.
+    fn mismatch(&self, name: &Expression, entry: &str) -> String {
+        match self.spec.remedy {
+            Some(TreeRemedy::Split) => Relocating::split(Path::new(entry)).map_or_else(
+                || format!("{entry} is not one word"),
+                |to| format!("{entry} → {}", to.display()),
+            ),
+            _ => format!("{entry} does not match {}", name.as_str()),
+        }
+    }
+
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
         self.spec.allow.iter().for_each(|allow| {
             entries
@@ -116,15 +127,7 @@ impl TreeRule {
                         .is_none_or(|only| only.iter().any(|glob| glob.matches(entry.as_str())))
                 })
                 .filter(|entry| !name.matches(entry.trim_end_matches('/')))
-                .for_each(|entry| {
-                    self.found(
-                        root,
-                        dir,
-                        entry,
-                        &format!("{entry} does not match {}", name.as_str()),
-                        sink,
-                    );
-                });
+                .for_each(|entry| self.found(root, dir, entry, &self.mismatch(name, entry), sink));
         });
     }
 

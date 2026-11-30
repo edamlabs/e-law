@@ -394,3 +394,65 @@
         code: "import logging\n\nlog = logging.getLogger(__name__)\n"
       - path: src/pkg/api/routes.py
         code: "from logging import getLogger\n"
+
+- id: banks.no-inline-key
+  message: "a key's format belongs to the type it identifies: a method of it, `Kind.REFUSAL.key(turn)`, never an f-string assembled where the key is used"
+  tags: {law: "26", set: BANKS, principle: Expressive}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: string
+      all:
+        - has: {kind: interpolation}
+        - has: {kind: string_content}
+        - any:
+            - inside: {kind: assignment, has: {field: left, regex: '(^|[._])key$'}}
+            - inside: {kind: keyword_argument, has: {field: name, regex: '(^|_)key$'}}
+  fix: {safety: none, reason: "which type the key identifies, and so which type gains the method, is the author's to name"}
+  cases:
+    valid:
+      - "key = Kind.REFUSAL.key(turn)"
+      - "label = f'{prefix}-{turn}'"
+      - "key = prefix"
+      - "key = f'{prefix}'"
+      - "cache.get(key=Kind.REFUSAL.key(turn))"
+    invalid:
+      - "key = f'{prefix}-{turn}'"
+      - "idempotency_key = f'refusal:{thread}:{turn}'"
+      - "self.cache_key: str = f'{self.name}/{path}'"
+      - "cache.get(key=f'user:{user_id}')"
+
+- id: banks.use-library-constant
+  message: "a library's word is imported, never spelled: a status code is `http.HTTPStatus.NOT_FOUND` or the framework's own status constant, and LangGraph's `__start__` and `__end__` are `START` and `END`"
+  tags: {law: "26", set: BANKS, principle: Expressive}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check:
+    engine: pattern
+    rule:
+      any:
+        - kind: integer
+          regex: '^[1-5][0-9][0-9]$'
+          any:
+            - inside: {kind: keyword_argument, has: {field: name, regex: '^status(_code)?$'}}
+            - inside: {kind: comparison_operator, has: {any: [{kind: attribute}, {kind: identifier}], regex: '(^|\.)status(_code)?$'}}
+        - kind: string
+          regex: '^["'']__(start|end)__["'']$'
+  fix: {safety: none, reason: "which name of the library's enum a code stands for, and the import it needs, are the author's to pick"}
+  cases:
+    valid:
+      - "raise HTTPException(status_code=HTTPStatus.NOT_FOUND)"
+      - "if response.status_code == HTTPStatus.OK:\n    pass\n"
+      - "retries = 404"
+      - "builder.add_edge(START, 'plan')"
+      - "label = '__init__'"
+    invalid:
+      - "raise HTTPException(status_code=404)"
+      - "if response.status_code == 200:\n    pass\n"
+      - "@router.post('/runs', status_code=201)\ndef create() -> None: ...\n"
+      - "builder.add_edge('__start__', 'plan')"
+      - "builder.add_edge('plan', \"__end__\")"

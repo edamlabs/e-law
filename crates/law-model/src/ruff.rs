@@ -34,6 +34,10 @@ pub struct RuffSpec {
     /// separate ruff processes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: BTreeMap<String, Setting>,
+    /// Whether ruff's own message follows the rule's, after a colon; absent, the rule's message stands alone. Kept
+    /// where ruff names a fact the rule's cannot (the argument, the rewrite), left out where it only repeats it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detail: bool,
     /// The fix e-law writes in place of ruff's; a rule that names one promises a `safe` or `unsafe` fix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remedy: Option<RuffRemedy>,

@@ -35,19 +35,19 @@ text = "whether an expression reads better than the statement it replaces is tas
 
 [[prose]]
 tags = {law = "8", set = "LEXIS", principle = "Expressive"}
-text = "which dunder or descriptor a behaviour belongs in is judgment over the object model, not a shape"
+text = "which dunder or descriptor a behaviour belongs in is judgment over the object model, not a shape; only a method that carries the name of a dunder's job (to_str, equals, is_empty, get_item, hash_code, compare_to) is checked"
 
 [[prose]]
 tags = {law = "9", set = "SYMBOLON", principle = "Expressive"}
-text = "which pattern a piece of logic calls for, named before improvising, is design judgment, and which protocol of a ports module is the capability's port is not readable from its name; only ports as Protocols are checked"
+text = "which pattern a piece of logic calls for, named before improvising, is design judgment, and which protocol of a ports module is the capability's port is not readable from its name; only ports as Protocols, and a Protocol of a ports module ending in Port, are checked"
 
 [[prose]]
 tags = {law = "10", set = "PHRONESIS", principle = "Economical"}
-text = "whether a module nothing imports is dead or a door no entry names is read, never inferred; dead privates and a seam with one implementation have no rule yet"
+text = "whether a module nothing imports is dead or a door no entry names is read, never inferred; dead privates have no rule yet, and a seam with one implementation has none that holds: a port is met by shape and no provider inherits it (3 of 60 ports of the corpora have an explicit subclass), so no tree counts its implementers"
 
 [[prose]]
 tags = {law = "11", set = "ELENCHOS", principle = "Grounded"}
-text = "test-first order, modularity and a migration path are a way of working the finished tree does not show"
+text = "test-first order, modularity and a migration path are a way of working the finished tree does not show; that the tests mirror the source tree compares two trees, which no engine does yet (a test file with no module to mirror is not checked)"
 
 [[prose]]
 tags = {law = "12", set = "METRON", principle = "Economical"}
@@ -59,7 +59,7 @@ text = "whether a state is truly unrepresentable, or a Protocol the right contra
 
 [[prose]]
 tags = {law = "14", set = "KAIROS", principle = "Asynchronous"}
-text = "bounded fan-out and the absence of orphan tasks hold at run time; only their syntactic signs are checked (an unbounded queue, a nested wait_for), and a gather over many items is not one: whether a semaphore bounds it is dataflow"
+text = "bounded fan-out and the absence of orphan tasks hold at run time; only their syntactic signs are checked (an unbounded queue, a nested wait_for), and a gather over many items is not one: whether a semaphore bounds it is dataflow; blocking calls in an async function, a swallowed CancelledError that awaits and never raises, and a yield inside a TaskGroup or a timeout are checked, a task cancelled by its owner and awaited being the one idiom let through"
 
 [[prose]]
 tags = {law = "15", set = "ALETHEIA", principle = "Grounded"}
@@ -95,7 +95,7 @@ text = "that each typed branch names only modules that exist beside it is read s
 
 [[prose]]
 tags = {law = "23", set = "NATURES", principle = "Rooted"}
-text = "which nature a module is, and whether it copies to another project untouched, is a judgment of its role; only where an entity sits, its name, its lifecycle, its spec and the cycles of its imports are checked"
+text = "which nature a module is, and whether it copies to another project untouched, is a judgment of its role; only where an entity sits, its name, its lifecycle, its spec, the cycles of its imports, a concretion imported outside the composition root and the third-party packages the house refuses are checked"
 
 [[prose]]
 tags = {law = "24", set = "METRON", principle = "Grounded"}
@@ -107,4 +107,4 @@ text = "a hand-written CHANGELOG.md is a fact of the diff, held by the prek gate
 
 [[prose]]
 tags = {law = "26", set = "BANKS", principle = "Expressive"}
-text = "whether a literal means something is semantic; only literals of known shapes are caught inline"
+text = "whether a literal means something is semantic; only literals of known shapes are caught inline, and a key assembled in an f-string is read by the name it is bound to (key, cache_key)"

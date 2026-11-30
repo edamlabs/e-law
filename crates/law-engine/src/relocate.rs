@@ -145,7 +145,7 @@ impl Relocating {
 
     /// Where a module whose name holds underscores goes, each word a folder but the last; none when a word is empty
     /// (`_private`, `a__b`) or the entry is no module.
-    fn split(path: &Path) -> Option<PathBuf> {
+    pub(crate) fn split(path: &Path) -> Option<PathBuf> {
         let stem = path.file_stem()?.to_str()?;
         let words: Vec<&str> = stem.split(UNDERSCORE).collect();
         let (last, folders) = words.split_last()?;

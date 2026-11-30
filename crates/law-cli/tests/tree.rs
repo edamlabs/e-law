@@ -195,3 +195,17 @@ fn tree_deny_leaves_a_clean_tree_alone() -> Outcome {
     assert!(passed(&project.check(&[])?));
     Ok(())
 }
+
+#[test]
+fn tree_split_remedy_names_the_module_it_becomes() -> Outcome {
+    let rules = "- id: t.word\n  message: one word\n  check: {engine: tree, dirs: [\"src/*\"], name: \"[^_]+(\\\\.py)?\", remedy: split}\n  fix: {safety: unsafe}\n";
+    let project = Project::with_rules("[\"src\"]", rules)?;
+    project.file("src/pkg/order_store.py", "")?;
+    project.file("src/pkg/_hidden.py", "")?;
+    let out = project.check(&[])?;
+    assert_eq!(
+        out.stdout,
+        "src/pkg/_hidden.py:1:1: t.word one word: _hidden.py is not one word\nsrc/pkg/order_store.py:1:1: t.word one word: order_store.py → order/store.py\n\nFound 2 findings (2 errors, 0 warnings).\n"
+    );
+    Ok(())
+}

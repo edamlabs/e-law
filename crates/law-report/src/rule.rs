@@ -88,12 +88,17 @@ impl Card {
             Check::Graph(GraphSpec {
                 aspect,
                 entries,
+                importers,
+                targets,
                 typing,
             }) => {
-                let entries = entries.iter().map(Glob::as_str).collect::<Vec<&str>>().join(LIST);
+                let list = |globs: &[Glob]| globs.iter().map(Glob::as_str).collect::<Vec<&str>>().join(LIST);
+                let (entries, importers, targets) = (list(entries), list(importers), list(targets));
                 [
                     Some(format!("graph {aspect}")),
                     typing.then(|| "typing".to_owned()),
+                    (!importers.is_empty()).then(|| format!("importers {importers}")),
+                    (!targets.is_empty()).then(|| format!("targets {targets}")),
                     (!entries.is_empty()).then(|| format!("entries {entries}")),
                 ]
                 .into_iter()

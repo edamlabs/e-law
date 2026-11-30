@@ -100,3 +100,64 @@
         code: "from unittest.mock import patch\n"
       - path: tests/unit/test_run.py
         code: "from unittest import mock\n"
+
+- id: elenchos.async-test
+  message: "a test is `async def`: every test of the house is a coroutine, so a sync one is written `async def test_...` and keeps its body"
+  tags: {law: "11", set: ELENCHOS, principle: Grounded}
+  scope:
+    include: ["tests/**/test_*.py"]
+    exclude: ["tests/benchmark/**"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: function_definition
+      regex: '^def\s'
+      has: {field: name, regex: '^test_'}
+      not:
+        any:
+          - inside: {kind: class_definition, stopBy: end}
+          - inside: {kind: function_definition, stopBy: end}
+  fix: {safety: none, reason: "turning a test into a coroutine breaks the ones that start their own loop (`asyncio.run`) or wait with blocking calls, which only the author sees"}
+  cases:
+    valid:
+      - path: tests/unit/test_run.py
+        code: "async def test_run() -> None:\n    assert await run() == 1\n"
+      - path: tests/unit/test_run.py
+        code: "import pytest\n\n\n@pytest.mark.parametrize('n', [1, 2])\nasync def test_run(n: int) -> None:\n    assert n\n"
+      - path: tests/unit/test_run.py
+        code: "def helper() -> int:\n    return 1\n\n\nasync def test_run() -> None:\n    assert helper()\n"
+      - path: tests/benchmark/test_run.py
+        code: "def test_run(benchmark) -> None:\n    benchmark(run)\n"
+    invalid:
+      - path: tests/unit/test_run.py
+        code: "def test_run() -> None:\n    assert run() == 1\n"
+      - path: tests/unit/test_run.py
+        code: "import pytest\n\n\n@pytest.mark.parametrize('n', [1, 2])\ndef test_run(n: int) -> None:\n    assert n\n"
+
+- id: elenchos.no-test-class
+  message: "no test classes: a test is a function, one behaviour; what its tests share is a fixture of the narrowest conftest"
+  tags: {law: "11", set: ELENCHOS, principle: Grounded}
+  scope:
+    include: ["tests/**/test_*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: class_definition
+      has:
+        field: body
+        kind: block
+        has: {kind: function_definition, has: {field: name, regex: '^test_'}}
+  fix: {safety: none, reason: "the class's setup becomes fixtures and its methods become functions, each taking the fixtures it used: a rewrite of the file"}
+  cases:
+    valid:
+      - path: tests/unit/test_run.py
+        code: "async def test_run() -> None:\n    assert await run() == 1\n"
+      - path: tests/unit/test_run.py
+        code: "class Fake:\n    def run(self) -> int:\n        return 1\n"
+    invalid:
+      - path: tests/unit/test_run.py
+        code: "class TestRun:\n    async def test_one(self) -> None:\n        assert await run() == 1\n"
+      - path: tests/unit/test_run.py
+        code: "class RunSuite:\n    def test_one(self) -> None:\n        assert run() == 1\n"

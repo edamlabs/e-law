@@ -195,7 +195,7 @@
   message: "a binary assignment is a ternary, never an if/else block"
   tags: {law: "5", set: LEXIS, principle: Expressive}
   severity: error
-  check: {engine: ruff, code: SIM108}
+  check: {engine: ruff, code: SIM108, detail: true}
   fix: {safety: unsafe}
   cases:
     valid:
@@ -367,3 +367,35 @@
       - "total = sum(list(items))\n"
       - "found = any(list(n for n in items))\n"
       - "biggest = max(list(items), key=len)\n"
+
+- id: lexis.no-dunder-getter
+  message: "no method that does what a dunder does: the object answers `str(x)`, `x == y`, `len(x)`, `bool(x)`, `x[k]`, `hash(x)` and `x < y` itself, so `to_str`, `equals`, `is_empty`, `get_item`, `hash_code` or `compare_to` become `__str__`, `__eq__`, `__bool__`, `__getitem__`, `__hash__` or `__lt__`"
+  tags: {law: "8", set: LEXIS, principle: Expressive}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: function_definition
+      inside: {kind: class_definition, stopBy: {kind: function_definition}}
+      any:
+        - all:
+            - has: {field: name, regex: '^(to_str|to_string|to_repr|is_empty|get_length|hash_code)$'}
+            - has: {field: parameters, regex: '^\(\s*self\s*,?\s*\)$'}
+        - all:
+            - has: {field: name, regex: '^(equals|is_equal|compare_to|get_item)$'}
+            - has: {field: parameters, regex: '^\(\s*self\s*,\s*[^,]+\)$'}
+  fix: {safety: none, reason: "renaming the method to its dunder changes how every caller reaches it, and the dunder's contract (arity, return type) is the author's to meet"}
+  cases:
+    valid:
+      - "class Money:\n    def __str__(self) -> str:\n        return f'{self.amount}'\n"
+      - "def to_str(value: int) -> str:\n    return str(value)\n"
+      - "class Money:\n    def to_cents(self) -> int:\n        return self.cents\n"
+      - "class Convertor:\n    def to_string(self, value: int) -> str:\n        return str(value)\n"
+      - "class Queue:\n    async def is_empty(self, task_id: str) -> bool: ...\n"
+    invalid:
+      - "class Money:\n    def to_str(self) -> str:\n        return f'{self.amount}'\n"
+      - "class Money:\n    def equals(self, other: 'Money') -> bool:\n        return self.cents == other.cents\n"
+      - "class Basket:\n    @property\n    def is_empty(self) -> bool:\n        return not self.items\n"
+      - "class Basket:\n    async def get_item(self, key: str) -> Item: ...\n"

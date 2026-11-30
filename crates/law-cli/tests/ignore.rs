@@ -195,7 +195,7 @@ fn ignore_external_rule_keeps_its_tools_syntax() -> Outcome {
     assert_eq!(
         out.stdout,
         format!(
-            "src/a.py:1:1: t.print no print: `print` found\nsrc/a.py:1:11: {PRAGMA}: t.print is not silenced by a law pragma\n\nFound 2 findings (2 errors, 0 warnings).\n"
+            "src/a.py:1:1: t.print no print\nsrc/a.py:1:11: {PRAGMA}: t.print is not silenced by a law pragma\n\nFound 2 findings (2 errors, 0 warnings).\n"
         )
     );
     Ok(())
