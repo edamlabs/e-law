@@ -217,89 +217,70 @@ fn entity_a_rename_remedy_without_an_entity_is_refused_at_load() -> Outcome {
 
 const ADMITS: &str = "- id: t.package
   message: the package admits its own files
-  check: {engine: tree, dirs: [\"src/*/processors/*\"], package: Processor, allow: [\"processor.py\", \"models.py\", \"ports.py\", \"nodes/\", \"models/\"]}
+  check: {engine: tree, dirs: [\"src/*/processors/*\"], companions: {kind: processor, judge: free}}
   fix: {safety: none, reason: x}
 ";
+const PROCESSOR: &str = "- kind: processor
+  home: [\"src/*/processors/**/*.py\"]
+  suffix: Processor
+  companions: [models, ports, nodes]
+";
+
+fn package(files: &[(&str, &str)]) -> Result<Project, Fault> {
+    let project = world(ADMITS, files)?;
+    project.file("cat/profiles/p.yml", PROCESSOR)?;
+    Ok(project)
+}
 
 #[test]
 fn package_an_entity_package_admits_its_entity_models_ports_nodes_and_models_folder() -> Outcome {
-    let project = world(
-        ADMITS,
-        &[
-            ("src/pkg/processors/scan/processor.py", SCAN),
-            ("src/pkg/processors/scan/models.py", "class ScanResult: ...\n"),
-            ("src/pkg/processors/scan/ports.py", "class ScanFile: ...\n"),
-            ("src/pkg/processors/scan/nodes/read.py", "class ReadNode: ...\n"),
-            ("src/pkg/processors/scan/models/a.py", "class A: ...\n"),
-        ],
-    )?;
+    let project = package(&[
+        ("src/pkg/processors/scan/processor.py", SCAN),
+        ("src/pkg/processors/scan/models.py", "class ScanResult: ...\n"),
+        ("src/pkg/processors/scan/ports.py", "class ScanFile: ...\n"),
+        ("src/pkg/processors/scan/nodes/read.py", "class ReadNode: ...\n"),
+        ("src/pkg/processors/scan/__init__.py", ""),
+    ])?;
     assert!(passed(&project.check(&[])?));
     Ok(())
 }
 
 #[test]
-fn package_any_other_entry_of_an_entity_package_is_found_at_the_package() -> Outcome {
-    let project = world(
-        ADMITS,
-        &[
-            ("src/pkg/processors/scan/processor.py", SCAN),
-            ("src/pkg/processors/scan/enums.py", "class Mode: ...\n"),
-            ("src/pkg/processors/scan/graph.py", "x = 1\n"),
-        ],
-    )?;
+fn package_any_other_entry_of_an_entity_package_is_found_at_the_entry() -> Outcome {
+    let project = package(&[
+        ("src/pkg/processors/scan/processor.py", SCAN),
+        ("src/pkg/processors/scan/enums.py", "class Mode: ...\n"),
+        ("src/pkg/processors/scan/graph.py", "x = 1\n"),
+    ])?;
     let out = project.check(&[])?;
     assert_eq!(out.code, 1, "{out:?}");
     assert!(
         out.stdout.contains(
-            "src/pkg/processors/scan:1:1: t.package the package admits its own files: enums.py is not allowed"
+            "src/pkg/processors/scan/enums.py:1:1: t.package the package admits its own files: enums.py is no companion of a processor (models, ports, nodes)"
         ),
         "{out:?}"
     );
-    assert!(
-        out.stdout
-            .contains("t.package the package admits its own files: graph.py is not allowed"),
-        "{out:?}"
-    );
+    assert!(out.stdout.contains("src/pkg/processors/scan/graph.py:1:1"), "{out:?}");
     Ok(())
 }
 
 #[test]
-fn package_a_family_and_a_package_without_an_entity_are_not_judged() -> Outcome {
-    let project = world(
-        ADMITS,
-        &[
-            ("src/pkg/processors/scan/call.py", "class CallProcessor: ...\n"),
-            ("src/pkg/processors/scan/search.py", "class SearchProcessor: ...\n"),
-            ("src/pkg/processors/scan/enums.py", "class Mode: ...\n"),
-            ("src/pkg/processors/plain/enums.py", "class Mode: ...\n"),
-        ],
-    )?;
+fn package_a_family_of_entity_modules_passes_and_a_folder_without_an_entity_is_not_judged() -> Outcome {
+    let project = package(&[
+        ("src/pkg/processors/scan/call.py", "class CallProcessor: ...\n"),
+        ("src/pkg/processors/scan/search.py", "class SearchProcessor: ...\n"),
+        ("src/pkg/processors/plain/enums.py", "class Mode: ...\n"),
+    ])?;
     assert!(passed(&project.check(&[])?));
     Ok(())
 }
 
 #[test]
-fn package_an_entity_below_a_folder_is_no_entity_of_its_own_module() -> Outcome {
-    let project = world(
-        ADMITS,
-        &[
-            ("src/pkg/processors/scan/nodes/read.py", "class ReadProcessor: ...\n"),
-            ("src/pkg/processors/scan/enums.py", "class Mode: ...\n"),
-        ],
-    )?;
-    assert!(passed(&project.check(&[])?));
-    Ok(())
-}
-
-#[test]
-fn package_the_module_holding_the_entity_is_not_read_by_allow_whatever_its_name() -> Outcome {
-    let project = world(
-        ADMITS,
-        &[
-            ("src/pkg/processors/scan/graph.py", SCAN),
-            ("src/pkg/processors/scan/models.py", "class ScanResult: ...\n"),
-        ],
-    )?;
+fn package_the_module_holding_the_entity_is_admitted_whatever_its_name() -> Outcome {
+    let project = package(&[
+        ("src/pkg/processors/scan/graph.py", SCAN),
+        ("src/pkg/processors/scan/models.py", "class ScanResult: ...\n"),
+    ])?;
     assert!(passed(&project.check(&[])?));
     Ok(())
 }

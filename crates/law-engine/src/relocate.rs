@@ -39,6 +39,11 @@ const PYTHON: &str = "py";
 const PACKAGE: &str = "__init__";
 const ENUMS: &str = "enums.py";
 const UNDERSCORE: char = '_';
+const SLASH: char = '/';
+const TESTS: &str = "tests";
+const TEST: &str = "test_";
+const CONFTEST: &str = "conftest.py";
+const FILE: &str = "__file__";
 
 /// Why a module cannot be moved with every import of it rewritten exactly: the house writes no relative import, and
 /// the engine does not guess what one meant.
@@ -105,6 +110,7 @@ pub(crate) struct Relocation<'a> {
     files: &'a [PathBuf],
     root: Option<&'a Path>,
     literals: OnceLock<Vec<Literal>>,
+    paths: OnceLock<Vec<Literal>>,
     others: OnceLock<Others>,
 }
 
@@ -173,9 +179,7 @@ impl Relocating {
     /// Where the entity of a module in a home goes: `<dir>/<name>/<kind>.py`, and the suffix of its kind's classes;
     /// none when it is already a `<kind>.py` or a package's `__init__`.
     fn package<'p>(profiles: &'p [Profile], path: &Path) -> Option<(PathBuf, &'p str)> {
-        let profile = profiles
-            .iter()
-            .find(|profile| profile.home.iter().any(|glob| glob.matches(path)))?;
+        let profile = profiles.iter().find(|profile| profile.houses(path))?;
         let kind = profile.kind.as_str();
         let stem = path.file_stem()?.to_str()?;
         (stem != kind && stem != PACKAGE).then(|| {
@@ -281,10 +285,16 @@ impl Relocator {
                 let (froms, planned) = rule.planned(relocation, &finding.path)?;
                 match planned {
                     Ok(edits) => {
+                        let to = |from: &PathBuf| {
+                            edits.iter().find_map(|edit| match edit {
+                                Edit::Move { from: moved, to } if moved == from => Some(to.clone()),
+                                _ => None,
+                            })
+                        };
                         finding.message.extend(
                             froms
                                 .iter()
-                                .flat_map(|from| relocation.mentions(from))
+                                .flat_map(|from| relocation.mentions(from, to(from).as_deref()))
                                 .flat_map(|mention| [LF, ALSO].into_iter().map(str::to_owned).chain([mention])),
                         );
                         finding.fix = Some(Fix {
@@ -324,6 +334,7 @@ impl<'a> Relocation<'a> {
             files,
             root,
             literals: OnceLock::new(),
+            paths: OnceLock::new(),
             others: OnceLock::new(),
         }
     }
@@ -406,12 +417,87 @@ impl<'a> Relocation<'a> {
         })
     }
 
+    /// The literals of the project's Python files that are a module's slashed path.
+    pub(crate) fn paths(&self) -> &[Literal] {
+        self.paths.get_or_init(|| {
+            self.files
+                .par_iter()
+                .filter_map(|path| (self.read)(path).map(|text| Literal::paths(path, &text)))
+                .flatten()
+                .collect()
+        })
+    }
+
+    fn at(&self, literal: &Literal) -> String {
+        let text = (self.read)(&literal.path).unwrap_or_default();
+        let line = Moving::line(&text, literal.bytes.start.min(text.len()));
+        format!("{}:{line}", literal.path.display())
+    }
+
+    /// Whether a file is a test's: under a `tests` folder, or named `test_*.py` or `conftest.py`.
+    fn testing(path: &Path) -> bool {
+        path.iter().any(|part| part == TESTS)
+            || path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(TEST) || name == CONFTEST)
+    }
+
+    /// What Python names the module by a part only, never rewritten: a slashed path that ends the module's but is no
+    /// spelling of it from a root, and, in a test file, a dotted name that a shorter tail of the module's begins (two
+    /// segments or more) — a patch target joined at run time.
+    fn partials(&self, from: &Path) -> Vec<String> {
+        let spellings = self.ancestry.spellings(from);
+        let written = from.to_string_lossy();
+        let slashed = self.paths().iter().filter(|literal| {
+            self.ancestry.repathed(&literal.value, from, from).is_none()
+                && written
+                    .strip_suffix(literal.value.as_str())
+                    .is_some_and(|head| head.ends_with(SLASH))
+        });
+        let tails: Vec<String> = spellings
+            .iter()
+            .flat_map(|name| {
+                let parts: Vec<&str> = name.split(DOT).collect();
+                (1..parts.len().saturating_sub(1))
+                    .map(move |start| parts[start..].join(&DOT.to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|tail| !spellings.contains(tail))
+            .collect();
+        let dotted = self.literals().iter().filter(|literal| {
+            Self::testing(&literal.path)
+                && tails.iter().any(|tail| {
+                    literal
+                        .value
+                        .strip_prefix(tail.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with(DOT))
+                })
+                && !spellings.iter().any(|name| literal.value.starts_with(name.as_str()))
+        });
+        slashed.chain(dotted).map(|literal| self.at(literal)).collect()
+    }
+
+    /// The line of the module that reads its own path (`Path(__file__)`, `__file__`), when the move changes its depth:
+    /// every `parents[n]` it climbs by then lands elsewhere.
+    fn climbing(&self, from: &Path, to: Option<&Path>) -> Option<String> {
+        let deeper = to.is_none_or(|to| to.components().count() != from.components().count());
+        let text = (self.read)(from)?;
+        let at = text.find(FILE).filter(|_| deeper)?;
+        Some(format!("{}:{}", from.display(), Moving::line(&text, at)))
+    }
+
     /// The first line of each non-Python file of the project that names the module at `from`, by a dotted name or by
-    /// its path: `path:line`.
-    pub(crate) fn mentions(&self, from: &Path) -> Vec<String> {
+    /// its path; each Python string that names it by a part only; and the module's own line that reads its path when
+    /// the move to `to` changes its depth: `path:line`.
+    pub(crate) fn mentions(&self, from: &Path, to: Option<&Path>) -> Vec<String> {
         self.root
             .map(|root| self.others.get_or_init(|| Others::new(root)))
             .map_or_else(Vec::new, |others| others.mentions(&self.ancestry.spellings(from), from))
+            .into_iter()
+            .chain(self.partials(from))
+            .chain(self.climbing(from, to))
+            .collect()
     }
 
     /// The folders a move makes that a module of the same name beside them would hide.
@@ -487,6 +573,14 @@ impl<'a> Relocation<'a> {
         for literal in self.literals() {
             if let Some(edit) = moving.literal(literal)? {
                 found.entry(literal.path.clone()).or_default().push(edit);
+            }
+        }
+        for literal in self.paths() {
+            if let Some(path) = self.ancestry.repathed(&literal.value, from, to) {
+                found
+                    .entry(literal.path.clone())
+                    .or_default()
+                    .push((literal.bytes.clone(), path));
             }
         }
         let mut edits: Vec<Edit> = found

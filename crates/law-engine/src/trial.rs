@@ -174,7 +174,11 @@ impl Proven {
     fn walked(engine: &TreeEngine, root: &Path, sink: &mut Sink) {
         let walk = Walk::new(root, &[PathBuf::from(HERE)]);
         sink.faults.extend(walk.faults);
-        walk.dirs.iter().for_each(|dir| engine.check(root, dir, sink));
+        let roots: Vec<PathBuf> = ROOTS.iter().map(PathBuf::from).collect();
+        let ancestry = Ancestry::new(root, &roots, &Environment::discover(root));
+        walk.dirs
+            .iter()
+            .for_each(|dir| engine.check(root, dir, &ancestry, sink));
     }
 
     fn batched(&self, engine: &dyn BatchEngine, scope: &ScopeMatcher, root: &Path, sink: &mut Sink) {

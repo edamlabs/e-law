@@ -1,0 +1,7 @@
+[tool.law]
+roots = ["src"]
+catalogues = ["eager"]
+select = ["natures.*-package", "natures.*-companion", "natures.*-single", "natures.*-sibling", "natures.*-depth", "natures.wire-home"]
+
+[tool.law.profiles.driver]
+companions = ["queries"]

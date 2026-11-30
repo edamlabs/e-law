@@ -451,7 +451,9 @@ impl Run {
         let read = |path: &Path| fs::read_to_string(root.join(path)).ok();
         self.absolute.attach(&self.ancestry, &read, &mut sink.findings);
         let started = Instant::now();
-        walk.dirs.iter().for_each(|dir| self.tree.check(&root, dir, &mut sink));
+        walk.dirs
+            .iter()
+            .for_each(|dir| self.tree.check(&root, dir, &self.ancestry, &mut sink));
         timings.push(Timing::new(TREE, started.elapsed()));
         let started = Instant::now();
         let mut declined = Vec::new();

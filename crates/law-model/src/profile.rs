@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fmt;
+use std::path::Path;
 use std::str::FromStr;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
@@ -51,6 +53,10 @@ pub struct Profile {
     /// (`[profiles.<kind>] categories = [...]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
+    /// The stems of the companions an entity package of the kind admits beside `<kind>.py`, each meaning `<stem>.py` or
+    /// `<stem>/`: a closed list, a project extends it (`[profiles.<kind>] companions = [...]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub companions: Vec<String>,
 }
 
 /// The values a project overrides in a profile: its thresholds, and the names its entity classes descend from.
@@ -68,6 +74,10 @@ pub struct Overrides {
     /// profile's own stand.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
+    /// The companions the project declares beside the profile's own: the list is closed, and a new member is a
+    /// decision of the project's owner, written here. Distinct from the `companions` threshold, a count.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub companions: Vec<String>,
 }
 
 /// What a `profile` rule judges of the entity classes of its kinds.
@@ -152,6 +162,19 @@ impl fmt::Display for Aspect {
 }
 
 impl Profile {
+    /// Whether a module, by its path from the project root, is one of the kind's: its home holds it, and it is no
+    /// declared companion — neither `<stem>.py` nor a module of a `<stem>/` folder.
+    #[must_use]
+    pub fn houses(&self, path: &Path) -> bool {
+        let companion = |part: Option<&OsStr>| {
+            part.and_then(OsStr::to_str)
+                .is_some_and(|name| self.companions.iter().any(|stem| stem == name))
+        };
+        self.home.iter().any(|glob| glob.matches(path))
+            && !companion(path.file_stem())
+            && !companion(path.parent().and_then(Path::file_name))
+    }
+
     /// Whether it gives the data an aspect judges: a suffix for `present` and `surname`, a non-empty list otherwise.
     #[must_use]
     pub fn feeds(&self, aspect: Aspect) -> bool {
@@ -169,7 +192,8 @@ impl Profile {
 
 impl Profile {
     /// The profile with the thresholds a project overrides in place of its own, a name it does not declare left, and
-    /// its `line` and `categories` in place of the profile's when it names them.
+    /// its `line` and `categories` in place of the profile's when it names them, and its `companions` added to the
+    /// profile's.
     #[must_use]
     pub fn tuned(mut self, overrides: &Overrides) -> Self {
         self.thresholds
@@ -182,6 +206,13 @@ impl Profile {
         if !overrides.categories.is_empty() {
             self.categories.clone_from(&overrides.categories);
         }
+        let declared: Vec<String> = overrides
+            .companions
+            .iter()
+            .filter(|stem| !self.companions.contains(stem))
+            .cloned()
+            .collect();
+        self.companions.extend(declared);
         self
     }
 }

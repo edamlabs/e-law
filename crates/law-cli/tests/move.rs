@@ -478,6 +478,109 @@ fn move_in_a_repository_the_mentions_are_the_tracked_files_only() -> Outcome {
     Ok(())
 }
 
+#[test]
+fn move_a_name_escaped_twice_for_a_regular_expression_in_a_basic_string_is_a_mention() -> Outcome {
+    let project = world(&[])?;
+    project.file(
+        "pyproject.toml",
+        "[tool]\nfilterwarnings = [\"ignore:Method pkg\\\\.engines\\\\.cache_store\\\\.CacheEngine\\\\.run:W\"]\n",
+    )?;
+    let out = project.check(&[])?;
+    assert!(
+        out.stdout.contains(": also named in pyproject.toml:2"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}
+
+#[test]
+fn move_a_path_relative_to_a_deeper_folder_in_a_non_python_file_is_a_mention() -> Outcome {
+    let project = world(&[])?;
+    project.file("docs/a.md", "intro\nsee engines/cache_store.py for the store\n")?;
+    project.file("docs/b.md", "see other_cache_store.py and engines/cache_storex.py\n")?;
+    let out = project.check(&[])?;
+    assert!(out.stdout.contains(": also named in docs/a.md:2"), "{}", out.stdout);
+    assert!(!out.stdout.contains("docs/b.md"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn move_a_test_node_id_listed_as_data_is_a_mention() -> Outcome {
+    let project = world(&[])?;
+    project.file(
+        "tests/nodes.yml",
+        "slow:\n  - src/pkg/engines/cache_store.py::CacheEngine\n",
+    )?;
+    let out = project.check(&[])?;
+    assert!(
+        out.stdout.contains(": also named in tests/nodes.yml:2"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}
+
+///// what a Python file names by a path or a short name /////
+
+#[test]
+fn move_a_python_string_that_is_exactly_the_modules_path_is_rewritten() -> Outcome {
+    strings(
+        "A = \"src/pkg/engines/cache_store.py\"\nB = \"pkg/engines/cache_store.py\"\n",
+        "A = \"src/pkg/engines/cache/store.py\"\nB = \"pkg/engines/cache/store.py\"\n",
+    )
+}
+
+#[test]
+fn move_a_python_string_that_is_part_of_the_modules_path_is_reported_and_left() -> Outcome {
+    let same = "A = \"engines/cache_store.py\"\nB = \"src/pkg/engines/cache_storex.py\"\n";
+    let project = world(&[("tests/test_paths.py", same)])?;
+    let plain = project.check(&[])?;
+    assert!(
+        plain.stdout.contains(": also named in tests/test_paths.py:1"),
+        "{}",
+        plain.stdout
+    );
+    assert!(!plain.stdout.contains("test_paths.py:2"), "{}", plain.stdout);
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(text(&project, "tests/test_paths.py")?, same);
+    Ok(())
+}
+
+#[test]
+fn move_a_short_dotted_name_in_a_test_file_is_reported_and_left() -> Outcome {
+    let same = "import x\n\nTARGET = \"engines.cache_store.Row\"\nOTHER = \"engines.cache_storex\"\n";
+    let project = world(&[("tests/conftest.py", same)])?;
+    let plain = project.check(&[])?;
+    assert!(
+        plain.stdout.contains(": also named in tests/conftest.py:3"),
+        "{}",
+        plain.stdout
+    );
+    assert!(!plain.stdout.contains("conftest.py:4"), "{}", plain.stdout);
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(text(&project, "tests/conftest.py")?, same);
+    Ok(())
+}
+
+#[test]
+fn move_a_module_that_reads_its_own_path_is_reported_when_its_depth_changes() -> Outcome {
+    let project = world(&[])?;
+    project.file(
+        MODULE,
+        "from pathlib import Path\n\nROOT = Path(__file__).parents[2]\n\n\nclass CacheEngine: ...\n",
+    )?;
+    let out = project.check(&[])?;
+    assert!(
+        out.stdout.contains(": also named in src/pkg/engines/cache_store.py:3"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}
+
 ///// refusals and faults: nothing is written /////
 
 fn blocked(out: &Out, why: &str) {

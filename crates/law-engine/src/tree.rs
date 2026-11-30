@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use ast_grep_language::{LanguageExt, SupportLang};
 use law_model::{Edit, Expression, Fix, FixPolicy, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
 
+use crate::ancestry::Ancestry;
 use crate::brand::Brand;
+use crate::company::Company;
 use crate::engine::Sink;
 use crate::fault::Fault;
 use crate::mirror::Mirroring;
@@ -29,6 +31,7 @@ pub struct TreeRule {
     spec: TreeSpec,
     safety: Option<Safety>,
     declared: BTreeSet<String>,
+    company: Option<Company>,
 }
 
 /// The `tree` engine: what each directory holds.
@@ -127,17 +130,6 @@ impl TreeRule {
             .collect()
     }
 
-    /// The module that holds the entity of a package of one: the only class of `suffix` under the directory sits in a
-    /// module of its own, whose entry is returned; none for a family, a package with no entity, or an entity below a folder.
-    fn packaged(root: &Path, dir: &Path, suffix: &str) -> Option<String> {
-        match Self::entities(root, dir, suffix).as_slice() {
-            [(path, _)] if path.parent() == Some(dir) => {
-                path.file_name().map(|name| name.to_string_lossy().into_owned())
-            }
-            _ => None,
-        }
-    }
-
     /// Whether a module of `dir` named `stem`, writing `classes`, is a brand's file under the rule's `brand` suffix.
     fn brand_file(&self, dir: &Path, stem: &str, classes: &[String]) -> bool {
         self.spec.brand.as_deref().is_some_and(|suffix| {
@@ -200,7 +192,10 @@ impl TreeRule {
             });
     }
 
-    fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+    fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
+        if self.company.as_ref().is_some_and(|company| company.skips(dir)) {
+            return;
+        }
         self.spec
             .entity
             .iter()
@@ -210,20 +205,15 @@ impl TreeRule {
         {
             return;
         }
-        let holder = match self
-            .spec
-            .package
-            .as_deref()
-            .map(|suffix| Self::packaged(root, dir, suffix))
-        {
-            Some(None) => return,
-            Some(Some(module)) => Some(module),
-            None => None,
-        };
+        self.company.iter().for_each(|company| {
+            company
+                .judge(root, dir, entries, ancestry)
+                .into_iter()
+                .for_each(|(path, span, detail)| sink.report(&self.rule, &path, span, Some(&detail), None));
+        });
         self.spec.allow.iter().for_each(|allow| {
             entries
                 .iter()
-                .filter(|entry| holder.as_ref() != Some(*entry))
                 .filter(|entry| !allow.iter().any(|glob| glob.matches(entry.as_str())))
                 .for_each(|entry| self.found(root, dir, entry, &format!("{entry} is not allowed"), sink));
         });
@@ -318,6 +308,15 @@ impl TreeRule {
                 .filter_map(|kind| profiles.get(kind))
                 .flat_map(|profile| profile.categories.iter().cloned())
                 .collect(),
+            company: spec.companions.as_ref().map(|companions| {
+                let profile = profiles.get(&companions.kind);
+                Company {
+                    judge: companions.judge.clone(),
+                    kind: companions.kind.as_str().to_owned(),
+                    suffix: profile.and_then(|profile| profile.suffix.clone()).unwrap_or_default(),
+                    stems: profile.map(|profile| profile.companions.clone()).unwrap_or_default(),
+                }
+            }),
         })
     }
 }
@@ -347,14 +346,17 @@ impl TreeEngine {
         Self { rules }
     }
 
-    /// The findings of every rule that looks at a directory, its path from `root`.
-    pub fn check(&self, root: &Path, dir: &Path, sink: &mut Sink) {
+    /// The findings of every rule that looks at a directory, its path from `root`, the bases of its classes resolved
+    /// by `ancestry`.
+    pub(crate) fn check(&self, root: &Path, dir: &Path, ancestry: &Ancestry, sink: &mut Sink) {
         let looking: Vec<&TreeRule> = self.rules.iter().filter(|rule| rule.looks(dir)).collect();
         if looking.is_empty() {
             return;
         }
         match Self::entries(root, dir) {
-            Ok(entries) => looking.iter().for_each(|rule| rule.check(root, dir, &entries, sink)),
+            Ok(entries) => looking
+                .iter()
+                .for_each(|rule| rule.check(root, dir, &entries, ancestry, sink)),
             Err(fault) => sink.faults.push(fault),
         }
     }

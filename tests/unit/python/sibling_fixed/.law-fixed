@@ -1,3 +1,1 @@
-src/shop/providers/drivers/service/web/models.py:1:1: natures.driver-sibling a provider is cut by category of service and the brand is its entity: a `models.py`, `enums.py` or `ports.py` beside brand files in a category or capability folder is no brand's, nobody knows whose; a brand's own models make it a package (`<brand>/driver.py` and `<brand>/models.py`), and what several brands share goes to `models/providers`; the unsafe fix makes the one brand that reads the module a package and rewrites every importer, and there is none where several brands read it: models.py is banned
-
-Found 1 finding (1 error, 0 warnings).
+All checks passed.

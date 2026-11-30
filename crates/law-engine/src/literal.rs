@@ -16,6 +16,8 @@ const VALUE: &str = "value";
 const QUOTES: [char; 2] = ['"', '\''];
 const PREFIXES: &str = "rRuU";
 const DOT: char = '.';
+const SLASH: char = '/';
+const PYTHON: &str = ".py";
 
 /// A string literal that is nothing but a dotted name of identifiers, the way `mocker.patch("pkg.mod.X")` writes a
 /// module: where its text sits, and what it says. Byte strings, f-strings, strings with an escape, docstrings and
@@ -71,13 +73,23 @@ impl Literal {
         Self::contents(&key).map(|content| content.text().into_owned())
     }
 
-    fn of(path: &Path, node: &Syntax<'_>) -> Option<Self> {
+    /// A module's path, slashed: segments of identifiers, the last a `.py` file, at least one folder before it.
+    fn slashed(value: &str) -> bool {
+        value.strip_suffix(PYTHON).is_some_and(|stem| {
+            stem.contains(SLASH)
+                && stem
+                    .split(SLASH)
+                    .all(|segment| segment.split(DOT).all(Self::identifier))
+        })
+    }
+
+    fn of(path: &Path, node: &Syntax<'_>, shaped: fn(&str) -> bool) -> Option<Self> {
         if node.parent().is_some_and(|above| above.kind() == STATEMENT) {
             return None;
         }
         let content = Self::contents(node)?;
         let value = content.text().into_owned();
-        Self::dotted(&value).then(|| Self {
+        shaped(&value).then(|| Self {
             path: path.to_owned(),
             bytes: content.range(),
             value,
@@ -85,13 +97,22 @@ impl Literal {
         })
     }
 
-    /// The dotted-name literals of one Python file.
-    pub(crate) fn all(path: &Path, text: &str) -> Vec<Self> {
+    fn shaped(path: &Path, text: &str, shaped: fn(&str) -> bool) -> Vec<Self> {
         let tree = SupportLang::Python.ast_grep(text);
         tree.root()
             .dfs()
             .filter(|node| node.kind() == STRING)
-            .filter_map(|node| Self::of(path, &node))
+            .filter_map(|node| Self::of(path, &node, shaped))
             .collect()
+    }
+
+    /// The dotted-name literals of one Python file.
+    pub(crate) fn all(path: &Path, text: &str) -> Vec<Self> {
+        Self::shaped(path, text, Self::dotted)
+    }
+
+    /// The literals of one Python file that are a module's slashed path, `"pkg/a/b.py"`.
+    pub(crate) fn paths(path: &Path, text: &str) -> Vec<Self> {
+        Self::shaped(path, text, Self::slashed)
     }
 }

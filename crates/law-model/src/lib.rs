@@ -70,6 +70,6 @@ pub use shape::{Classes, Constants, Functions, ShapeSpec, Template};
 pub use span::{Position, Span};
 pub use tach::TachSpec;
 pub use tags::Tags;
-pub use tree::{Mirror, TreeRemedy, TreeSpec};
+pub use tree::{Companions, Judge, Mirror, TreeRemedy, TreeSpec};
 pub use trial::{CaseKind, Trial, Trials, Untested};
 pub use ty::TySpec;

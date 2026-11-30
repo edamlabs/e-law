@@ -34,6 +34,53 @@ pub enum TreeRemedy {
     Adopt,
 }
 
+/// What a `companions` check judges in a directory that holds an entity of the kind. A directory named for a declared
+/// companion, or whose parent is, is a companion's folder: no check of the rule judges it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Judge {
+    /// Every entry is the entity's module (`<kind>.py`), a declared companion (`<stem>.py` or `<stem>/`), or a module
+    /// or a folder that holds an entity: a brand, a brand's package, a category.
+    Free,
+    /// No entry but the entity's module and the declared companions holds an entity: the directory is one entity's
+    /// package, never a level of brands.
+    Lone,
+    /// A module that holds an entity and is no companion holds that one class: each other top-level class is a
+    /// finding, routed to the companion it reads as.
+    Single,
+    /// A declared companion beside brand files that fewer than two brands read, directly or through another companion
+    /// of the folder: the one brand that reads it owns it, and none does when no brand reads it.
+    Shared,
+    /// A class ending in the kind's suffix in a declared companion, but the stems named in `allowed` (a family's
+    /// `base`).
+    Entity {
+        /// The companions that may hold an entity class.
+        #[serde(default)]
+        allowed: Vec<String>,
+    },
+    /// A class whose direct base resolves to a third-party class (a module under a `site-packages`), outside the
+    /// companion named `home` and the companions named in `data`, whose classes are declarations bound to a library's
+    /// data base by their nature (a `msgspec.Struct`, a `BaseModel`). A class ending in the kind's suffix is the
+    /// entity and may inherit a library base; a base that does not resolve proves nothing.
+    Vendor {
+        /// The companion that holds the corrected classes.
+        home: String,
+        /// The companions whose classes are declarations.
+        #[serde(default)]
+        data: Vec<String>,
+    },
+}
+
+/// The companions a kind declares, judged one way.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Companions {
+    /// The kind whose profile declares the companions and the suffix of the entity class.
+    pub kind: Kind,
+    /// What is judged.
+    pub judge: Judge,
+}
+
 /// A tree that mirrors another: every `test_<name>.py` a directory of a tier holds is owed a module of the same path
 /// under a source root; the tier's own root, `conftest.py` and every other entry are not judged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -77,11 +124,6 @@ pub struct TreeSpec {
     /// holding several such classes is a family and is not judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entity: Option<String>,
-    /// The suffix of an entity class, narrowing every other check but `entity`'s to the packages that hold one entity: a
-    /// directory whose only class ending in it sits in a module of its own, the others (a family, a package with
-    /// no entity) are not judged; the module that holds the entity is not read by `allow`, its name being `entity`'s.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package: Option<String>,
     /// The suffix of a provider class: a module of a directory holding a class ending in it that opens with the module's
     /// own name (`ground.py` holding `GroundCommandDriver`) is a brand's file, and a subdirectory holding the kind's
     /// module (`ground/driver.py`) a brand's package. A brand file is never asked to be named by its kind unless its
@@ -92,6 +134,10 @@ pub struct TreeSpec {
     /// among, a name outside every one a finding; a project that declares none for any of them is not judged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<Kind>,
+    /// The companions a kind's profile declares, and how a directory holding one of its entities is judged by them;
+    /// a directory named for a companion, or inside one, is then judged by no check of the rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companions: Option<Companions>,
     /// The fix of the rule, at the path of each entry it flags; a rule that names one promises a `safe` or `unsafe`
     /// fix, one that does not promises none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -126,9 +126,7 @@ impl<'a> Known<'a> {
 
 impl ProfileRule {
     fn homed<'a>(&'a self, path: &'a Path) -> impl Iterator<Item = &'a Profile> {
-        self.profiles
-            .iter()
-            .filter(move |profile| profile.home.iter().any(|glob| glob.matches(path)))
+        self.profiles.iter().filter(move |profile| profile.houses(path))
     }
 
     fn entity(profile: &Profile, class: &Class) -> bool {

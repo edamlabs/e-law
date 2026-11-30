@@ -6,6 +6,7 @@ mod ancestry;
 mod bank;
 mod brand;
 mod census;
+mod company;
 mod digraph;
 mod directive;
 mod engine;

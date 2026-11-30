@@ -9,7 +9,7 @@ type Fault = Box<dyn std::error::Error>;
 const BOTH: [&str; 2] = ["--fix", "--unsafe-fixes"];
 const SIBLING: &str = "- id: t.sibling
   message: whose is it
-  check: {engine: tree, dirs: [\"src/*/providers/drivers/*\", \"src/*/providers/drivers/*/*\"], brand: Driver, deny: [\"models.py\", \"enums.py\", \"ports.py\"], remedy: adopt}
+  check: {engine: tree, dirs: [\"src/*/providers/drivers/*\", \"src/*/providers/drivers/*/*\"], brand: Driver, companions: {kind: driver, judge: shared}, remedy: adopt}
   fix: {safety: unsafe}
 ";
 const MODULE: &str = "- id: t.module
@@ -25,6 +25,7 @@ const CATEGORY: &str = "- id: t.category
 const PROFILES: &str = "- kind: driver
   home: [\"src/*/providers/drivers/*/*.py\"]
   suffix: Driver
+  companions: [models, ports, wires, auth, bank, vendor, base, handle, nodes]
 ";
 const GROUND: &str = "class GroundCommandDriver: ...\n";
 const DIR: &str = "src/pkg/providers/drivers/service/command";
@@ -54,8 +55,9 @@ fn sibling_a_models_module_beside_a_brand_file_is_found_at_the_models() -> Outco
     let out = project.check(&[])?;
     assert_eq!(out.code, 1, "{out:?}");
     assert!(
-        out.stdout
-            .contains("providers/drivers/service/command/models.py:1:1: t.sibling whose is it: models.py is banned"),
+        out.stdout.contains(
+            "providers/drivers/service/command/models.py:1:1: t.sibling whose is it: models.py is read by no brand"
+        ),
         "{out:?}"
     );
     Ok(())
@@ -139,26 +141,106 @@ fn sibling_the_unsafe_fix_makes_the_brand_a_package_and_rewrites_every_importer(
 }
 
 #[test]
-fn sibling_models_read_by_several_brands_have_no_fix() -> Outcome {
+fn sibling_the_fix_rewrites_member_imports_of_the_companion_and_of_the_brand_become_a_package() -> Outcome {
+    let project = world(
+        SIBLING,
+        &[
+            (
+                &format!("{DIR}/ground.py"),
+                "from pkg.providers.drivers.service.command import wires\n\n\nclass GroundCommandDriver:\n    wire = wires.FeedbackWire\n",
+            ),
+            (&format!("{DIR}/wires.py"), "class FeedbackWire: ...\n"),
+            (
+                "src/pkg/app.py",
+                "from pkg.providers.drivers.service.command import ground\nfrom pkg.providers.drivers.service.command import wires\n\nDRIVER = ground.GroundCommandDriver\n",
+            ),
+        ],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, &format!("{DIR}/ground/driver.py"))?,
+        "from pkg.providers.drivers.service.command.ground import wires\n\n\nclass GroundCommandDriver:\n    wire = wires.FeedbackWire\n"
+    );
+    assert_eq!(
+        text(&project, "src/pkg/app.py")?,
+        "from pkg.providers.drivers.service.command.ground import driver as ground\nfrom pkg.providers.drivers.service.command.ground import wires\n\nDRIVER = ground.GroundCommandDriver\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn sibling_a_companion_read_by_several_brands_is_the_familys() -> Outcome {
     let reads = |name: &str| {
-        format!("from pkg.providers.drivers.service.web.models import Query\n\n\nclass {name}WebDriver: ...\n")
+        format!("from pkg.providers.drivers.service.web.wires import Query\n\n\nclass {name}WebDriver: ...\n")
     };
     let project = world(
         SIBLING,
         &[
             ("src/pkg/providers/drivers/service/web/searxng.py", &reads("Searxng")),
             ("src/pkg/providers/drivers/service/web/serper.py", &reads("Serper")),
-            ("src/pkg/providers/drivers/service/web/models.py", "class Query: ...\n"),
+            ("src/pkg/providers/drivers/service/web/wires.py", "class Query: ...\n"),
         ],
     )?;
-    let out = project.check(&BOTH)?;
+    assert!(passed(&project.check(&[])?));
+    Ok(())
+}
+
+#[test]
+fn sibling_a_companion_read_through_the_familys_base_is_the_familys() -> Outcome {
+    let chat = "src/pkg/providers/drivers/model/chat";
+    let based = |name: &str| {
+        format!("from pkg.providers.drivers.model.chat.base import Tiered\n\n\nclass {name}ChatDriver(Tiered): ...\n")
+    };
+    let project = world(
+        SIBLING,
+        &[
+            (&format!("{chat}/gemini.py"), &based("Gemini")),
+            (&format!("{chat}/openai.py"), &based("OpenAI")),
+            (
+                &format!("{chat}/base.py"),
+                "from pkg.providers.drivers.model.chat.ports import Served\n\n\nclass Tiered: ...\n",
+            ),
+            (&format!("{chat}/ports.py"), "class Served: ...\n"),
+        ],
+    )?;
+    assert!(passed(&project.check(&[])?));
+    Ok(())
+}
+
+#[test]
+fn sibling_a_companion_read_by_one_brand_is_that_brands() -> Outcome {
+    let project = world(
+        SIBLING,
+        &[
+            (
+                &format!("{DIR}/ground.py"),
+                "from pkg.providers.drivers.service.command import wires\n\n\nclass GroundCommandDriver: ...\n",
+            ),
+            (&format!("{DIR}/search.py"), "class SearchCommandDriver: ...\n"),
+            (&format!("{DIR}/wires.py"), "class FeedbackWire: ...\n"),
+        ],
+    )?;
+    let out = project.check(&[])?;
     assert_eq!(out.code, 1, "{out:?}");
     assert!(
-        project
-            .path()
-            .join("src/pkg/providers/drivers/service/web/models.py")
-            .exists()
+        out.stdout
+            .contains("command/wires.py:1:1: t.sibling whose is it: wires.py is read by ground alone"),
+        "{out:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn sibling_an_undeclared_module_beside_brands_is_not_the_siblings() -> Outcome {
+    let project = world(
+        SIBLING,
+        &[
+            (&format!("{DIR}/ground.py"), GROUND),
+            (&format!("{DIR}/enums.py"), "class Mode: ...\n"),
+        ],
+    )?;
+    assert!(passed(&project.check(&[])?));
     Ok(())
 }
 
@@ -262,5 +344,27 @@ fn category_the_declaration_reads_from_pyproject_too() -> Outcome {
     project.file("src/pkg/providers/drivers/queue/kafka.py", "class KafkaDriver: ...\n")?;
     let out = project.check(&[])?;
     assert_eq!(out.code, 1, "{out:?}");
+    Ok(())
+}
+
+#[test]
+fn sibling_a_brand_and_its_companion_taken_by_one_member_import_are_refused_and_nothing_is_written() -> Outcome {
+    let before = "from pkg.providers.drivers.service.command import ground, wires\n";
+    let project = world(
+        SIBLING,
+        &[
+            (
+                &format!("{DIR}/ground.py"),
+                "from pkg.providers.drivers.service.command import wires\n\n\nclass GroundCommandDriver: ...\n",
+            ),
+            (&format!("{DIR}/wires.py"), "class FeedbackWire: ...\n"),
+            ("src/pkg/app.py", before),
+        ],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 2, "{out:?}");
+    assert!(out.stderr.contains("the moves rewrite one import twice"), "{out:?}");
+    assert_eq!(text(&project, "src/pkg/app.py")?, before);
+    assert!(project.path().join(format!("{DIR}/ground.py")).exists());
     Ok(())
 }
