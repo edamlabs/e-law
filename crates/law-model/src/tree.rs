@@ -19,6 +19,9 @@ pub enum TreeRemedy {
     /// A folder moved under a sibling folder of that name: `<dir>/<name>/` becomes `<dir>/<under>/<name>/`, every
     /// import of its modules rewritten.
     Nest(String),
+    /// The module holding the only entity of a directory renamed to the entity's kind, `entity` in lowercase, every
+    /// import of it rewritten; needs `entity`.
+    Rename,
 }
 
 /// A tree that mirrors another: every `test_<name>.py` a directory of a tier holds is owed a module of the same path
@@ -56,6 +59,11 @@ pub struct TreeSpec {
     /// The test files of the tiers named, each owed a module under the sources; a finding is at the test file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirror: Option<Mirror>,
+    /// The suffix of an entity class: a directory whose modules hold exactly one class ending in it holds one entity,
+    /// and the module that holds it is named by the suffix in lowercase (`Processor` in `processor.py`); a directory
+    /// holding several such classes is a family and is not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<String>,
     /// The fix of the rule, at the path of each entry it flags; a rule that names one promises a `safe` or `unsafe`
     /// fix, one that does not promises none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

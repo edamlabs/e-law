@@ -15,11 +15,13 @@
 - kind: engine
   home: ["src/*/engines/**/*.py"]
   suffix: Engine
+  coroutines: [run]
   thresholds: {lines: 500, companions: 3}
 
 - kind: processor
   home: ["src/*/processors/**/*.py"]
   suffix: Processor
+  coroutines: [run]
   thresholds: {lines: 500, companions: 3}
 
 - kind: port

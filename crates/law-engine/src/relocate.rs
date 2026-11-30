@@ -128,6 +128,8 @@ pub(crate) enum Way {
     /// Every module under a folder goes under a sibling folder of that name: `<dir>/<name>/` to
     /// `<dir>/<under>/<name>/`.
     Nest(String),
+    /// The module goes to a module of that name beside it: `<dir>/<name>.py` to `<dir>/<stem>.py`.
+    Rename(String),
 }
 
 /// The modules a finding's fix moves or splits, and the edits of the fix, or why it cannot be made.
@@ -209,6 +211,7 @@ impl Relocating {
             Way::Package(_) => Vec::new(),
             Way::Split => one(Self::split(path)),
             Way::Nest(under) => Self::nest(path, under, files),
+            Way::Rename(stem) => one(Some(path.with_file_name(stem).with_extension(PYTHON))),
         }
     }
 

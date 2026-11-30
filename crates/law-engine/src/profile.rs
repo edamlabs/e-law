@@ -30,12 +30,13 @@ pub struct ProfileEngine {
 }
 
 /// What a class is known to hold and descend from, its own and through every base that resolved — the part of a
-/// broken line that did resolve included: its methods, the names its line binds with a value (or by annotation alone
+/// broken line that did resolve included: its methods, each one's nearest definition `async` or not, the names its line binds with a value (or by annotation alone
 /// too, when the class declares a base: a protocol class, one naming `abc.ABC`, or one its line leaves a method abstract), the dotted
 /// names written among the bases of every class of that line and of its ancestors; and whether its whole line
 /// resolved, without which an absence proves nothing.
 struct Known<'a> {
     methods: BTreeSet<&'a str>,
+    coroutines: BTreeMap<&'a str, bool>,
     attributes: BTreeSet<&'a str>,
     names: BTreeSet<String>,
     whole: bool,
@@ -90,7 +91,15 @@ impl<'a> Known<'a> {
         });
         let missing = line.as_ref().err().map(|missing| missing.name.clone());
         let declared = Self::abstracted(outline, class, &members);
+        let mut coroutines = BTreeMap::new();
+        members
+            .iter()
+            .flat_map(|(_, class)| class.methods.iter())
+            .for_each(|method| {
+                coroutines.entry(method.name.as_str()).or_insert(method.asynchronous);
+            });
         Self {
+            coroutines,
             methods: members
                 .iter()
                 .flat_map(|(_, class)| class.methods.iter().map(|method| method.name.as_str()))
@@ -124,7 +133,7 @@ impl ProfileRule {
     fn lineal(&self) -> bool {
         matches!(
             self.aspect,
-            Aspect::Methods | Aspect::Attributes | Aspect::Line | Aspect::Never
+            Aspect::Methods | Aspect::Coroutines | Aspect::Attributes | Aspect::Line | Aspect::Never
         )
     }
 
@@ -178,7 +187,7 @@ impl ProfileRule {
                     let detail = format!("{} does not name {names} among its bases", class.name);
                     sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
                 }),
-            Aspect::Methods | Aspect::Attributes | Aspect::Line | Aspect::Never => entities
+            Aspect::Methods | Aspect::Coroutines | Aspect::Attributes | Aspect::Line | Aspect::Never => entities
                 .filter_map(|(class, known)| known.as_ref().map(|known| (class, known)))
                 .for_each(|(class, known)| self.judge(path, profile, class, known, sink)),
         }
@@ -188,6 +197,14 @@ impl ProfileRule {
         let span = class.span.clone();
         match self.aspect {
             Aspect::Methods if known.whole => self.lacks(path, class, &profile.methods, &known.methods, sink),
+            Aspect::Coroutines => profile
+                .coroutines
+                .iter()
+                .filter(|name| known.coroutines.get(name.as_str()) == Some(&false))
+                .for_each(|name| {
+                    let detail = format!("{}.{name} is not async", class.name);
+                    sink.report(&self.rule, path, span.clone(), Some(&detail), None);
+                }),
             Aspect::Attributes if known.whole => {
                 self.lacks(path, class, &profile.attributes, &known.attributes, sink);
             }

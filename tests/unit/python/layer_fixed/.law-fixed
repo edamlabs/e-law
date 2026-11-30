@@ -1,0 +1,5 @@
+src/shop/engines:1:1: natures.layer-root models, enums and nodes sit inside an entity's package, `<layer>/<name>/models.py`, never loose at the root of engines/, processors/ or providers/<nature>/: what one entity names is its own, what several share is a module of `models/`; the layer's state.py is the layer's branch of the state tree and stays: enums.py is banned
+src/shop/processors:1:1: natures.layer-root models, enums and nodes sit inside an entity's package, `<layer>/<name>/models.py`, never loose at the root of engines/, processors/ or providers/<nature>/: what one entity names is its own, what several share is a module of `models/`; the layer's state.py is the layer's branch of the state tree and stays: models.py is banned
+src/shop/providers/adapters:1:1: natures.layer-root models, enums and nodes sit inside an entity's package, `<layer>/<name>/models.py`, never loose at the root of engines/, processors/ or providers/<nature>/: what one entity names is its own, what several share is a module of `models/`; the layer's state.py is the layer's branch of the state tree and stays: nodes.py is banned
+
+Found 3 findings (3 errors, 0 warnings).

@@ -574,7 +574,7 @@ fn schema_rule_id_pattern_agrees_with_the_parser() {
 }
 
 const FULL_PROFILE: &str = r#"[{"kind": "driver", "home": ["app/*/providers/drivers/*/*.py"], "suffix": "Driver",
-    "methods": ["__aenter__", "health"], "attributes": ["spec"], "line": ["typing.Protocol"], "bases": ["typing.Protocol", "typing_extensions.Protocol"],
+    "methods": ["__aenter__", "health"], "coroutines": ["run"], "attributes": ["spec"], "line": ["typing.Protocol"], "bases": ["typing.Protocol", "typing_extensions.Protocol"],
     "never": ["abc.ABC"], "thresholds": {"lines": 400}}]"#;
 
 #[test]
@@ -590,6 +590,10 @@ fn schema_profiles_accept_every_field_and_reject_each_malformed_one() -> Outcome
             (
                 "methods not a list",
                 json!([{"kind": "e", "home": [], "methods": "go"}]),
+            ),
+            (
+                "coroutines not a list",
+                json!([{"kind": "e", "home": [], "coroutines": "run"}]),
             ),
             (
                 "attributes not a list",
@@ -638,7 +642,16 @@ fn schema_profiles_accept_every_field_and_reject_each_malformed_one() -> Outcome
 #[test]
 fn schema_rules_accept_a_profile_check_of_every_aspect_and_reject_each_malformed_one() -> Outcome {
     let all = schema();
-    for aspect in ["present", "surname", "methods", "attributes", "line", "bases", "never"] {
+    for aspect in [
+        "present",
+        "surname",
+        "methods",
+        "coroutines",
+        "attributes",
+        "line",
+        "bases",
+        "never",
+    ] {
         let rule = rule_with(
             "check",
             json!({"engine": "profile", "kinds": ["driver", "adapter"], "aspect": aspect}),

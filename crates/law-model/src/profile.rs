@@ -29,6 +29,9 @@ pub struct Profile {
     /// The methods each entity class has, its own or inherited.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<String>,
+    /// The methods an entity class writes `async def` when it has them, its own or inherited: one it lacks is not asked for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coroutines: Vec<String>,
     /// The names each entity class binds in its body, its own or inherited.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attributes: Vec<String>,
@@ -56,6 +59,8 @@ pub enum Aspect {
     Surname,
     /// Each entity class has every method of the profile.
     Methods,
+    /// Each method of the profile's `coroutines` an entity class has is `async def`.
+    Coroutines,
     /// Each entity class binds every attribute of the profile.
     Attributes,
     /// Each entity class descends from one name of the profile's `line`.
@@ -96,6 +101,7 @@ impl Aspect {
             Self::Present => "present",
             Self::Surname => "surname",
             Self::Methods => "methods",
+            Self::Coroutines => "coroutines",
             Self::Attributes => "attributes",
             Self::Line => "line",
             Self::Bases => "bases",
@@ -117,6 +123,7 @@ impl Profile {
         match aspect {
             Aspect::Present | Aspect::Surname => self.suffix.is_some(),
             Aspect::Methods => !self.methods.is_empty(),
+            Aspect::Coroutines => !self.coroutines.is_empty(),
             Aspect::Attributes => !self.attributes.is_empty(),
             Aspect::Line => !self.line.is_empty(),
             Aspect::Bases => !self.bases.is_empty(),

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ast_grep_language::{LanguageExt, SupportLang};
 use law_model::{Edit, Expression, Fix, FixPolicy, Rule, Safety, TreeRemedy, TreeSpec};
@@ -8,6 +8,7 @@ use law_model::{Edit, Expression, Fix, FixPolicy, Rule, Safety, TreeRemedy, Tree
 use crate::engine::Sink;
 use crate::fault::Fault;
 use crate::mirror::Mirroring;
+use crate::outline::Outline;
 use crate::relocate::{Relocating, Way};
 use crate::scope::ScopeMatcher;
 
@@ -73,7 +74,7 @@ impl TreeRule {
                 let path = dir.join(entry.trim_end_matches('/'));
                 let fix = match remedy {
                     TreeRemedy::Drop => self.drop(root, &path),
-                    TreeRemedy::Split | TreeRemedy::Nest(_) => None,
+                    TreeRemedy::Split | TreeRemedy::Nest(_) | TreeRemedy::Rename => None,
                 };
                 (path, fix)
             }
@@ -92,7 +93,55 @@ impl TreeRule {
         }
     }
 
+    /// The classes ending in `suffix` that the modules of a directory and of every folder below it write at their top
+    /// level, each with the module's path from `root`.
+    fn entities(root: &Path, dir: &Path, suffix: &str) -> Vec<(PathBuf, String)> {
+        fs::read_dir(root.join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let path = dir.join(&name);
+                match entry.file_type() {
+                    Ok(kind) if kind.is_dir() && name != SKIPPED => Self::entities(root, &path, suffix),
+                    Ok(_) if name.ends_with(PYTHON) => {
+                        let tree =
+                            SupportLang::Python.ast_grep(fs::read_to_string(root.join(&path)).unwrap_or_default());
+                        Outline::new(&path, &tree.root())
+                            .classes
+                            .into_keys()
+                            .filter(|class| class.ends_with(suffix))
+                            .map(|class| (path.clone(), class))
+                            .collect()
+                    }
+                    _ => Vec::new(),
+                }
+            })
+            .collect()
+    }
+
+    /// An entity package: the only class of its suffix under the directory sits in one of its own modules, and the
+    /// package is stratified, holding something beside that module, or the module bears the package's own name.
+    fn entity(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, suffix: &str, sink: &mut Sink) {
+        let kind = suffix.to_lowercase();
+        if let [(path, class)] = Self::entities(root, dir, suffix).as_slice()
+            && path.parent() == Some(dir)
+            && let Some(entry) = path.file_name().and_then(|name| name.to_str())
+            && let Some(stem) = entry.strip_suffix(PYTHON)
+            && stem != kind
+            && (entries.len() > 1 || dir.file_name().is_some_and(|name| name == stem))
+        {
+            let detail = format!("{entry} holds {class}, name the module {kind}{PYTHON}");
+            self.found(root, dir, entry, &detail, sink);
+        }
+    }
+
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        self.spec
+            .entity
+            .iter()
+            .for_each(|suffix| self.entity(root, dir, entries, suffix, sink));
         self.spec.allow.iter().for_each(|allow| {
             entries
                 .iter()
@@ -142,6 +191,7 @@ impl TreeRule {
 
     fn safety(rule: &Rule, spec: &TreeSpec) -> Result<Option<Safety>, Fault> {
         match (&rule.fix, &spec.remedy) {
+            (_, Some(TreeRemedy::Rename)) if spec.entity.is_none() => Err(Fault::FixMismatch { rule: rule.id.clone() }),
             (FixPolicy::Safe, Some(_)) => Ok(Some(Safety::Safe)),
             (FixPolicy::Unsafe, Some(_)) => Ok(Some(Safety::Unsafe)),
             (FixPolicy::None { .. }, None) => Ok(None),
@@ -155,6 +205,7 @@ impl TreeRule {
             TreeRemedy::Drop => return None,
             TreeRemedy::Split => Way::Split,
             TreeRemedy::Nest(under) => Way::Nest(under.clone()),
+            TreeRemedy::Rename => Way::Rename(self.spec.entity.as_deref()?.to_lowercase()),
         };
         Some(Relocating {
             rule: self.rule.id.clone(),

@@ -427,6 +427,7 @@ impl Ancestry {
                 .map(|method| Method {
                     name: method.clone(),
                     span: Sink::origin(),
+                    asynchronous: false,
                     decorators: entry
                         .pending
                         .contains(method)

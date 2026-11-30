@@ -880,3 +880,278 @@
       - files:
           src/pkg/cli/commands/keys.py: "import pkg.providers.adapters.crypto.argon\n"
           src/pkg/providers/adapters/crypto/argon.py: "class ArgonAdapter: ...\n"
+
+- id: natures.engine-async
+  message: "an engine's `run` is `async def`: an engine makes something happen through drivers whose ports are awaited, so the method that drives them is a coroutine the caller awaits, and a sync one blocks the loop"
+  tags: {law: "14", set: NATURES, principle: Rooted}
+  severity: warning
+  check: {engine: profile, kinds: [engine], aspect: coroutines}
+  fix: {safety: none, reason: "turning a method into a coroutine changes every caller, and which awaited call it makes is the author's to say"}
+  cases:
+    valid:
+      - path: src/pkg/engines/command.py
+        code: "class CommandEngine:\n    async def run(self, terms: str) -> str: ...\n"
+      - path: src/pkg/engines/cache.py
+        code: "class CacheEngine:\n    async def get(self, key: str) -> str: ...\n"
+      - path: src/pkg/engines/lock.py
+        code: "class LockBase:\n    async def run(self) -> None: ...\n\n\nclass LockEngine(LockBase): ...\n"
+    invalid:
+      - path: src/pkg/engines/command.py
+        code: "class CommandEngine:\n    def run(self, terms: str) -> str: ...\n"
+      - path: src/pkg/engines/lock.py
+        code: "class LockBase:\n    def run(self) -> None: ...\n\n\nclass LockEngine(LockBase): ...\n"
+
+- id: natures.processor-async
+  message: "a processor's `run` is `async def`: the caller awaits every piece of the house, and a sync `run` on the loop blocks it for as long as it works"
+  tags: {law: "14", set: NATURES, principle: Rooted}
+  severity: warning
+  check: {engine: profile, kinds: [processor], aspect: coroutines}
+  fix: {safety: none, reason: "turning a method into a coroutine changes every caller, and whether it offloads its work to a thread is the author's to say"}
+  cases:
+    valid:
+      - path: src/pkg/processors/doc.py
+        code: "class DocProcessor:\n    async def run(self, raw: bytes) -> str: ...\n"
+      - path: src/pkg/processors/doc.py
+        code: "class DocProcessor:\n    async def process(self, raw: bytes) -> str: ...\n"
+    invalid:
+      - path: src/pkg/processors/mask.py
+        code: "class MaskProcessor:\n    def run(self, data: str) -> str: ...\n"
+
+- id: natures.layer-root
+  message: "models, enums and nodes sit inside an entity's package, `<layer>/<name>/models.py`, never loose at the root of engines/, processors/ or providers/<nature>/: what one entity names is its own, what several share is a module of `models/`; the layer's state.py is the layer's branch of the state tree and stays"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/engines", "src/*/processors", "src/*/providers/drivers", "src/*/providers/adapters"]
+    deny: ["models.py", "enums.py", "nodes.py", "models/", "enums/", "nodes/"]
+  fix: {safety: none, reason: "which entity the file belongs to, or whether it is shared and goes to `models/`, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/processors/scan/models.py: "class ScanResult: ...\n"
+          src/pkg/processors/state.py: "class ProcessorsState: ...\n"
+          src/pkg/engines/state.py: "class EnginesState: ...\n"
+          src/pkg/providers/drivers/database/models.py: "class Row: ...\n"
+    invalid:
+      - files:
+          src/pkg/processors/models.py: "class PIIKind: ...\n"
+      - files:
+          src/pkg/engines/enums.py: "class Mode: ...\n"
+          src/pkg/providers/adapters/nodes.py: "class Node: ...\n"
+
+- id: natures.processor-module
+  message: "name the module that holds an entity `processor.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Processor classes is a family and is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/processors/*"]
+    entity: Processor
+    remedy: rename
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/models.py: "class ScanResult: ...\n"
+      - files:
+          src/pkg/processors/scan/call.py: "class CallProcessor: ...\n"
+          src/pkg/processors/scan/search.py: "class SearchProcessor: ...\n"
+      - files:
+          src/pkg/processors/scan/graph.py: "class ScanProcessor: ...\n"
+    invalid:
+      - files:
+          src/pkg/processors/scan/graph.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/models.py: "class ScanResult: ...\n"
+      - files:
+          src/pkg/processors/scan/scan.py: "class ScanProcessor: ...\n"
+    fixed:
+      - files:
+          src/pkg/processors/scan/graph.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/models.py: "class ScanResult: ...\n"
+          src/pkg/app.py: "from pkg.processors.scan.graph import ScanProcessor\nimport pkg.processors.scan.graph\n"
+        expect:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/models.py: "class ScanResult: ...\n"
+          src/pkg/app.py: "from pkg.processors.scan.processor import ScanProcessor\nimport pkg.processors.scan.processor\n"
+
+- id: natures.engine-module
+  message: "name the module that holds an entity `engine.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Engine classes is a family and is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/engines/*"]
+    entity: Engine
+    remedy: rename
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/engines/cache/engine.py: "class CacheEngine: ...\n"
+          src/pkg/engines/cache/models.py: "class CacheResult: ...\n"
+      - files:
+          src/pkg/engines/cache/call.py: "class CallEngine: ...\n"
+          src/pkg/engines/cache/search.py: "class SearchEngine: ...\n"
+      - files:
+          src/pkg/engines/cache/graph.py: "class CacheEngine: ...\n"
+    invalid:
+      - files:
+          src/pkg/engines/cache/graph.py: "class CacheEngine: ...\n"
+          src/pkg/engines/cache/models.py: "class CacheResult: ...\n"
+      - files:
+          src/pkg/engines/cache/cache.py: "class CacheEngine: ...\n"
+    fixed:
+      - files:
+          src/pkg/engines/cache/graph.py: "class CacheEngine: ...\n"
+          src/pkg/engines/cache/models.py: "class CacheResult: ...\n"
+          src/pkg/app.py: "from pkg.engines.cache.graph import CacheEngine\nimport pkg.engines.cache.graph\n"
+        expect:
+          src/pkg/engines/cache/engine.py: "class CacheEngine: ...\n"
+          src/pkg/engines/cache/models.py: "class CacheResult: ...\n"
+          src/pkg/app.py: "from pkg.engines.cache.engine import CacheEngine\nimport pkg.engines.cache.engine\n"
+
+- id: natures.driver-module
+  message: "name the module that holds an entity `driver.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Driver classes is a family and is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/drivers/*/*"]
+    entity: Driver
+    remedy: rename
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/driver.py: "class PsqlpyDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/models.py: "class PsqlpyResult: ...\n"
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/call.py: "class CallDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/search.py: "class SearchDriver: ...\n"
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/graph.py: "class PsqlpyDriver: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/graph.py: "class PsqlpyDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/models.py: "class PsqlpyResult: ...\n"
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/psqlpy.py: "class PsqlpyDriver: ...\n"
+    fixed:
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/graph.py: "class PsqlpyDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/models.py: "class PsqlpyResult: ...\n"
+          src/pkg/app.py: "from pkg.providers.drivers.database.psqlpy.graph import PsqlpyDriver\nimport pkg.providers.drivers.database.psqlpy.graph\n"
+        expect:
+          src/pkg/providers/drivers/database/psqlpy/driver.py: "class PsqlpyDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/models.py: "class PsqlpyResult: ...\n"
+          src/pkg/app.py: "from pkg.providers.drivers.database.psqlpy.driver import PsqlpyDriver\nimport pkg.providers.drivers.database.psqlpy.driver\n"
+
+- id: natures.adapter-module
+  message: "name the module that holds an entity `adapter.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Adapter classes is a family and is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/adapters/*/*"]
+    entity: Adapter
+    remedy: rename
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/adapter.py: "class AnytomdAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/models.py: "class AnytomdResult: ...\n"
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/call.py: "class CallAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/search.py: "class SearchAdapter: ...\n"
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/graph.py: "class AnytomdAdapter: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/graph.py: "class AnytomdAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/models.py: "class AnytomdResult: ...\n"
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/anytomd.py: "class AnytomdAdapter: ...\n"
+    fixed:
+      - files:
+          src/pkg/providers/adapters/markdown/anytomd/graph.py: "class AnytomdAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/models.py: "class AnytomdResult: ...\n"
+          src/pkg/app.py: "from pkg.providers.adapters.markdown.anytomd.graph import AnytomdAdapter\nimport pkg.providers.adapters.markdown.anytomd.graph\n"
+        expect:
+          src/pkg/providers/adapters/markdown/anytomd/adapter.py: "class AnytomdAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/anytomd/models.py: "class AnytomdResult: ...\n"
+          src/pkg/app.py: "from pkg.providers.adapters.markdown.anytomd.adapter import AnytomdAdapter\nimport pkg.providers.adapters.markdown.anytomd.adapter\n"
+
+- id: natures.tool-module
+  message: "name the module that holds an entity `tool.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Tool classes is a family and is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/tools/**"]
+    entity: Tool
+    remedy: rename
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/tools/show/cover/tool.py: "class CoverTool: ...\n"
+          src/pkg/logic/tools/show/cover/models.py: "class CoverResult: ...\n"
+      - files:
+          src/pkg/logic/tools/show/cover/call.py: "class CallTool: ...\n"
+          src/pkg/logic/tools/show/cover/search.py: "class SearchTool: ...\n"
+      - files:
+          src/pkg/logic/tools/show/cover/graph.py: "class CoverTool: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/tools/show/cover/graph.py: "class CoverTool: ...\n"
+          src/pkg/logic/tools/show/cover/models.py: "class CoverResult: ...\n"
+      - files:
+          src/pkg/logic/tools/show/cover/cover.py: "class CoverTool: ...\n"
+    fixed:
+      - files:
+          src/pkg/logic/tools/show/cover/graph.py: "class CoverTool: ...\n"
+          src/pkg/logic/tools/show/cover/models.py: "class CoverResult: ...\n"
+          src/pkg/app.py: "from pkg.logic.tools.show.cover.graph import CoverTool\nimport pkg.logic.tools.show.cover.graph\n"
+        expect:
+          src/pkg/logic/tools/show/cover/tool.py: "class CoverTool: ...\n"
+          src/pkg/logic/tools/show/cover/models.py: "class CoverResult: ...\n"
+          src/pkg/app.py: "from pkg.logic.tools.show.cover.tool import CoverTool\nimport pkg.logic.tools.show.cover.tool\n"
+
+- id: natures.middleware-module
+  message: "name the module that holds an entity `middleware.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Middleware classes is a family and is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/middlewares/**"]
+    entity: Middleware
+    remedy: rename
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/middlewares/ingest/middleware.py: "class IngestMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/models.py: "class IngestResult: ...\n"
+      - files:
+          src/pkg/logic/middlewares/ingest/call.py: "class CallMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/search.py: "class SearchMiddleware: ...\n"
+      - files:
+          src/pkg/logic/middlewares/ingest/graph.py: "class IngestMiddleware: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/middlewares/ingest/graph.py: "class IngestMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/models.py: "class IngestResult: ...\n"
+      - files:
+          src/pkg/logic/middlewares/ingest/ingest.py: "class IngestMiddleware: ...\n"
+    fixed:
+      - files:
+          src/pkg/logic/middlewares/ingest/graph.py: "class IngestMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/models.py: "class IngestResult: ...\n"
+          src/pkg/app.py: "from pkg.logic.middlewares.ingest.graph import IngestMiddleware\nimport pkg.logic.middlewares.ingest.graph\n"
+        expect:
+          src/pkg/logic/middlewares/ingest/middleware.py: "class IngestMiddleware: ...\n"
+          src/pkg/logic/middlewares/ingest/models.py: "class IngestResult: ...\n"
+          src/pkg/app.py: "from pkg.logic.middlewares.ingest.middleware import IngestMiddleware\nimport pkg.logic.middlewares.ingest.middleware\n"

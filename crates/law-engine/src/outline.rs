@@ -8,6 +8,7 @@ use crate::source::{Source, Syntax};
 
 const CLASS: &str = "class_definition";
 const FUNCTION: &str = "function_definition";
+const ASYNC: &str = "async";
 const DECORATED: &str = "decorated_definition";
 const DECORATOR: &str = "decorator";
 const IMPORT: &str = "import_statement";
@@ -63,11 +64,13 @@ const ABSTRACT: [&str; 4] = [
     "abstractstaticmethod",
 ];
 
-/// A method as its class body writes it: its name, where the name sits, the names of its decorators.
+/// A method as its class body writes it: its name, where the name sits, the names of its decorators, whether it is
+/// `async def`.
 pub(crate) struct Method {
     pub(crate) name: String,
     pub(crate) span: Span,
     pub(crate) decorators: Vec<String>,
+    pub(crate) asynchronous: bool,
 }
 
 /// A name a class body binds: by an assignment — to a name, or to a name among a tuple's targets — or by an
@@ -211,6 +214,7 @@ impl Method {
             name: name.text().into_owned(),
             span: Source::span(&name),
             decorators,
+            asynchronous: definition.children().any(|child| child.kind() == ASYNC),
         })
     }
 

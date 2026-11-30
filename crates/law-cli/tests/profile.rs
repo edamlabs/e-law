@@ -15,6 +15,7 @@ const HOME: &str = "- kind: unit\n  home: [\"app/pkg/u/*.py\"]\n  suffix: Unit\n
 const METHODS: &str = "  methods: [go]\n";
 const TWO_METHODS: &str = "  methods: [go, stop]\n";
 const ATTRIBUTES: &str = "  attributes: [spec]\n";
+const COROUTINES: &str = "  coroutines: [go]\n";
 const LINE: &str = "  line: [typing.Protocol]\n";
 const BASES: &str = "  bases: [typing.Protocol]\n";
 const BASES_BOTH: &str = "  bases: [typing.Protocol, typing_extensions.Protocol]\n";
@@ -218,6 +219,52 @@ fn profile_surname_each_stray_class_of_a_module_with_several_is_found_at_its_nam
 fn profile_surname_a_nested_class_is_not_judged() -> Outcome {
     let code = "class AUnit:\n    class Row: ...\n";
     assert_eq!(solo(&profile(""), "surname", code)?, Vec::<String>::new());
+    Ok(())
+}
+
+///// coroutines /////
+
+#[test]
+fn profile_coroutines_a_sync_method_of_the_name_is_found_at_its_name() -> Outcome {
+    let code = "class AUnit:\n    async def go(self): ...\n\n\nclass BUnit:\n    def go(self): ...\n";
+    let seen = scene(&profile(COROUTINES), "coroutines", &[(MODULE, code)])?;
+    assert_eq!(seen.found, [here(5, "BUnit.go is not async")]);
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_a_class_without_the_method_is_not_asked_for_it() -> Outcome {
+    let code = "class AUnit:\n    def stop(self): ...\n";
+    assert_eq!(solo(&profile(COROUTINES), "coroutines", code)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_a_decorated_sync_method_is_found_too() -> Outcome {
+    let code = "class AUnit:\n    @staticmethod\n    def go(): ...\n";
+    assert_eq!(solo(&profile(COROUTINES), "coroutines", code)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_the_nearest_definition_decides_through_a_same_file_base() -> Outcome {
+    let code = "class ABase:\n    def go(self): ...\n\n\nclass AUnit(ABase):\n    async def go(self): ...\n\n\nclass BUnit(ABase): ...\n";
+    let seen = scene(&profile(COROUTINES), "coroutines", &[(MODULE, code)])?;
+    assert_eq!(seen.found, [here(9, "BUnit.go is not async")]);
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_a_method_inherited_from_a_base_that_does_not_resolve_is_not_judged() -> Outcome {
+    let code = "from nowhere import Base\n\n\nclass AUnit(Base): ...\n";
+    assert_eq!(solo(&profile(COROUTINES), "coroutines", code)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_an_own_sync_method_is_found_though_the_line_is_broken() -> Outcome {
+    let code = "from nowhere import Base\n\n\nclass AUnit(Base):\n    def go(self): ...\n";
+    assert_eq!(solo(&profile(COROUTINES), "coroutines", code)?.len(), 1);
     Ok(())
 }
 
