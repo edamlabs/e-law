@@ -1219,8 +1219,10 @@
   check:
     engine: graph
     aspect: spread
-    targets: ["src/*/models/shared/*.py"]
-    importers: ["src/*/api/**", "src/*/cli/**", "src/*/engines/**", "src/*/infra/**", "src/*/logic/**", "src/*/ops/**", "src/*/processors/**", "src/*/providers/**"]
+    targets: ["src/*/models/shared/**/*.py"]
+    units: ["src/*/models/shared/*"]
+    deeper: [providers]
+    importers: ["src/*/api/**", "src/*/cli/**", "src/*/engines/**", "src/*/infra/**", "src/*/logic/**", "src/*/ops/**", "src/*/processors/**", "src/*/providers/**", "src/*/*.py"]
   fix: {safety: none, reason: "which layer or entity the model belongs to, and whether a second layer should read it, are the author's design"}
   cases:
     valid:
@@ -1228,6 +1230,11 @@
           src/pkg/models/shared/catalog.py: "class Edition: ...\n"
           src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
           src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+      - files:
+          src/pkg/models/shared/catalog/edition.py: "class Edition: ...\n"
+          src/pkg/models/shared/catalog/scan.py: "class Scan: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog.scan import Scan\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog.edition import Edition\n"
     invalid:
       - files:
           src/pkg/models/shared/catalog.py: "class Edition: ...\n"
@@ -1235,6 +1242,83 @@
           src/pkg/processors/scan/processor.py: "from pkg.models.shared.catalog import Edition\n"
       - files:
           src/pkg/models/shared/catalog.py: "class Edition: ...\n"
+
+- id: natures.shared-serves
+  message: "a shared model says at the top how many entities of the project it serves: its docstring ends `Serves <n> entities: a, b.`, the entities that read it (the folder right under the source package; `models/` and `ports/` serve, they are never served; a package of `shared/` counted whole)"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: graph
+    aspect: serves
+    targets: ["src/*/models/shared/**/*.py"]
+    units: ["src/*/models/shared/*"]
+    deeper: [providers]
+    importers: ["src/*/api/**", "src/*/cli/**", "src/*/engines/**", "src/*/infra/**", "src/*/logic/**", "src/*/ops/**", "src/*/processors/**", "src/*/providers/**", "src/*/*.py"]
+  fix: {safety: safe}
+  cases:
+    valid:
+      - files:
+          src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\n\nServes 2 entities: engines, processors.\n\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+    invalid:
+      - files:
+          src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+      - files:
+          src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\n\nServes 3 entities: engines, models, processors.\n\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+      - files:
+          src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\n\nServes 3 entities: engines,\nmodels, processors.\n\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+    fixed:
+      - files:
+          src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+        expect:
+          src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\n\nServes 2 entities: engines, processors.\n\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+      - files:
+          src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\n\nServes 3 entities: engines,\nmodels, processors.\n\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+        expect:
+          src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\n\nServes 2 entities: engines, processors.\n\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+
+- id: natures.model-own
+  message: "what one entity alone reads never sits in `models/`: a layer's model that only its own layer reads goes beside the entity that reads it, as its companion (`models.py`, `bank.py`); a layer's own module (`models/<layer>.py`), its common base and its state branch stay"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    exclude: ["src/*/models/shared/**", "src/*/models/*.py", "**/base.py", "**/state.py"]
+  severity: error
+  check:
+    engine: graph
+    aspect: spread
+    spread: 1
+    foreign: true
+    deeper: [providers]
+    targets: ["src/*/models/*.py", "src/*/models/*/**/*.py"]
+    importers: ["src/*/api/**", "src/*/cli/**", "src/*/engines/**", "src/*/infra/**", "src/*/logic/**", "src/*/ops/**", "src/*/processors/**", "src/*/providers/**", "src/*/*.py"]
+  fix: {safety: none, reason: "which entity of the layer the model goes beside is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/models/engines.py: "class EnginesState: ...\n"
+          src/pkg/api/lifespan.py: "from pkg.models.engines import EnginesState\n"
+      - files:
+          src/pkg/models/providers/base.py: "class ProviderSpec: ...\n"
+          src/pkg/providers/drivers/http/driver.py: "from pkg.models.providers.base import ProviderSpec\n"
+    invalid:
+      - files:
+          src/pkg/models/api/limits.py: "LIMIT = 3\n"
+          src/pkg/api/lifespan.py: "from pkg.models.api.limits import LIMIT\n"
 
 - id: natures.processor-module
   message: "name the module that holds an entity `processor.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Processor classes is a family and is not judged"

@@ -72,7 +72,7 @@ pub struct Overrides {
     pub line: Vec<String>,
     /// The categories the project allows under the kind's layer: a folder outside them is a finding. Empty, the
     /// profile's own stand.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, alias = "layers", skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
     /// The companions the project declares beside the profile's own: the list is closed, and a new member is a
     /// decision of the project's owner, written here. Distinct from the `companions` threshold, a count.

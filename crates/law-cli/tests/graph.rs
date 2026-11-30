@@ -1205,7 +1205,9 @@ fn spread_a_model_read_by_one_layer_is_found_at_the_model_however_many_modules_r
     ])?;
     assert_eq!(
         out.stdout,
-        report(&["src/pkg/models/shared/catalog.py:1:1: t.spread spread: read by 1 layer (processors), two are asked"])
+        report(&[
+            "src/pkg/models/shared/catalog.py:1:1: t.spread spread: read by 1 entity (processors), two are asked"
+        ])
     );
     Ok(())
 }
@@ -1227,8 +1229,8 @@ fn spread_a_model_nobody_reads_is_found_and_a_reader_outside_the_layers_does_not
     assert_eq!(
         out.stdout,
         report(&[
-            "src/pkg/models/shared/catalog.py:1:1: t.spread spread: read by 0 layers (), two are asked",
-            "src/pkg/models/shared/other.py:1:1: t.spread spread: read by 1 layer (engines), two are asked",
+            "src/pkg/models/shared/catalog.py:1:1: t.spread spread: read by 0 entities (), two are asked",
+            "src/pkg/models/shared/other.py:1:1: t.spread spread: read by 1 entity (engines), two are asked",
         ])
     );
     Ok(())

@@ -44,6 +44,9 @@
   bases: [typing.Protocol, typing_extensions.Protocol]
   never: [abc.ABC]
 
+- kind: model
+  home: ["src/*/models/**/*.py"]
+
 - kind: need
   home: ["src/**/ports.py"]
   bases: [typing.Protocol, typing_extensions.Protocol]

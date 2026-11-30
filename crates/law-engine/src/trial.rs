@@ -214,8 +214,12 @@ impl Proven {
             Prover::Tree(..) | Prover::Batch(..) => self.projected(files, faults),
             Prover::Graph(engine, ancestry) => {
                 let mut sink = Sink::default();
-                let files = files.iter().map(|(path, text)| (path.as_path(), text.as_str()));
-                Self::graphed(engine, ancestry, files, &mut sink);
+                let outlines: Vec<Arc<Outline>> = files
+                    .iter()
+                    .map(|(path, text)| Arc::new(Outline::new(path, &SupportLang::Python.ast_grep(text).root())))
+                    .collect();
+                let read = |path: &Path| files.get(path).cloned();
+                engine.judge(&Graph::new(ancestry, &outlines), None, &read, &mut sink);
                 faults.extend(sink.faults);
                 sink.findings
             }

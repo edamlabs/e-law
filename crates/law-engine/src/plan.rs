@@ -135,6 +135,10 @@ impl Plan {
             Box::new(MembersEngine::new(self.members, ancestry)),
             Box::new(ParityEngine::new(self.parity, root.to_owned())),
         ];
-        (files, TreeEngine::new(self.tree), GraphEngine::new(self.graph))
+        (
+            files,
+            TreeEngine::new(self.tree),
+            GraphEngine::new(self.graph, root.to_owned()),
+        )
     }
 }

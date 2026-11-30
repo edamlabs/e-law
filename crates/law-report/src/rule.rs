@@ -94,6 +94,7 @@ impl Card {
                 targets,
                 typing,
                 spread,
+                ..
             }) => {
                 let list = |globs: &[Glob]| globs.iter().map(Glob::as_str).collect::<Vec<&str>>().join(LIST);
                 let (entries, importers, targets) = (list(entries), list(importers), list(targets));
