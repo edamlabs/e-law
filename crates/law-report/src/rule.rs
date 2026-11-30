@@ -76,11 +76,13 @@ impl Card {
                 classes,
                 functions,
                 constants,
+                body,
             }) => {
                 let parts = [
                     classes.as_ref().map(|_| "classes"),
                     functions.as_ref().map(|_| "functions"),
                     constants.as_ref().map(|_| "constants"),
+                    body.as_ref().map(|_| "body"),
                 ];
                 Self::parts(check, parts)
             }

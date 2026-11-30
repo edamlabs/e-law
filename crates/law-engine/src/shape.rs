@@ -1,10 +1,13 @@
 use std::path::Path;
 
-use law_model::{Classes, Constants, Functions, Rule, ShapeSpec};
+use law_model::{Body, Classes, Constants, Fix, FixPolicy, Functions, Rule, Safety, ShapeSpec};
 
 use crate::engine::{FileEngine, Sink};
 use crate::fault::Fault;
+use crate::hoist::{Level, Stray};
+use crate::lines::Lines;
 use crate::scope::ScopeMatcher;
+use crate::sections::Unsectioned;
 use crate::source::{Source, Syntax};
 
 const CLASS: &str = "class_definition";
@@ -23,15 +26,17 @@ const DEFINITION: &str = "definition";
 const ANNOTATION: &str = "type";
 const VALUE: &str = "right";
 const QUOTES: [char; 2] = ['"', '\''];
+const BODY: &str = "body";
 
 /// A `shape` rule with its scope.
 pub struct ShapeRule {
     rule: Rule,
     scope: ScopeMatcher,
     spec: ShapeSpec,
+    safety: Option<Safety>,
 }
 
-/// The `shape` engine: what the top level of each module holds.
+/// The `shape` engine: what the top level of each module holds, and in what order its classes' bodies hold it.
 pub struct ShapeEngine {
     rules: Vec<ShapeRule>,
 }
@@ -210,6 +215,55 @@ impl ShapeRule {
             });
     }
 
+    /// A fix of the rule's edits: as safe as the rule promises, but a layout that reorders nothing, which is safe
+    /// whatever the rule promises for those that do.
+    fn fix(&self, edits: Option<Vec<law_model::Edit>>, safety: Option<Safety>) -> Option<Fix> {
+        let promised = self.safety?;
+        edits.map(|edits| Fix {
+            safety: safety.unwrap_or(promised),
+            edits,
+        })
+    }
+
+    fn strays(&self, source: &Source<'_>, container: &Syntax<'_>, level: Level, lines: &Lines<'_>, sink: &mut Sink) {
+        Stray::of(container, level, lines, source.path)
+            .into_iter()
+            .for_each(|stray| {
+                let fix = self.fix(stray.edits, None);
+                sink.report(
+                    &self.rule,
+                    source.path,
+                    Source::span(&stray.node),
+                    Some(&stray.detail),
+                    fix,
+                );
+            });
+    }
+
+    fn body(&self, spec: &Body, source: &Source<'_>, lines: &Lines<'_>, sink: &mut Sink) {
+        let root = source.root.root();
+        let classes = root.dfs().filter(|node| node.kind() == CLASS);
+        classes.for_each(|class| {
+            let block = class.field(BODY);
+            block
+                .iter()
+                .filter(|_| spec.top)
+                .for_each(|block| self.strays(source, block, Level::Body, lines, sink));
+            Unsectioned::of(&class, spec, lines, source.path)
+                .into_iter()
+                .for_each(|unsectioned| {
+                    let detail = format!("class {}: {}", Self::name(&class), unsectioned.detail);
+                    let fix = unsectioned
+                        .fix
+                        .and_then(|(safety, edits)| self.fix(Some(edits), Some(safety)));
+                    let span = class
+                        .field(NAME)
+                        .map_or_else(|| Source::span(&class), |name| Source::span(&name));
+                    sink.report(&self.rule, source.path, span, Some(&detail), fix);
+                });
+        });
+    }
+
     fn check(&self, source: &Source<'_>, module: &Module<'_>, sink: &mut Sink) {
         self.spec
             .classes
@@ -223,16 +277,37 @@ impl ShapeRule {
             .constants
             .iter()
             .for_each(|spec| self.constants(spec, source, module, sink));
+        let ordered = self.spec.orders().then(|| Lines::new(source.text));
+        ordered.iter().for_each(|lines| {
+            self.spec
+                .constants
+                .iter()
+                .filter(|spec| spec.top)
+                .for_each(|_| self.strays(source, &source.root.root(), Level::Module, lines, sink));
+            self.spec
+                .body
+                .iter()
+                .for_each(|spec| self.body(spec, source, lines, sink));
+        });
     }
 
-    /// A rule whose shape is checked whole.
-    #[must_use]
-    pub fn new(rule: &Rule, spec: &ShapeSpec, scope: ScopeMatcher) -> Self {
-        Self {
+    /// A rule whose shape is checked whole; it fixes what it orders, and only that.
+    ///
+    /// # Errors
+    /// A rule that promises a fix its shape does not write, or writes one it does not promise.
+    pub fn new(rule: &Rule, spec: &ShapeSpec, scope: ScopeMatcher) -> Result<Self, Fault> {
+        let safety = match (&rule.fix, spec.orders()) {
+            (FixPolicy::Safe, true) => Some(Safety::Safe),
+            (FixPolicy::Unsafe, true) => Some(Safety::Unsafe),
+            (FixPolicy::None { .. }, false) => None,
+            _ => return Err(Fault::FixMismatch { rule: rule.id.clone() }),
+        };
+        Ok(Self {
             rule: rule.clone(),
             scope,
             spec: spec.clone(),
-        }
+            safety,
+        })
     }
 }
 

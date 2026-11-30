@@ -522,6 +522,275 @@
             @property
             def _size_raw(self): ...
 
+- id: ost.constants-on-top
+  message: "constants sit on top: no module-level assignment or `type` alias below the first class or function, but one whose value reads a definition above it"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check:
+    engine: shape
+    constants: {top: true}
+  fix: {safety: safe}
+  cases:
+    valid:
+      - "LIMIT: Final = 1\n\n\nclass A: ...\n"
+      - "\"\"\"Doc.\"\"\"\n\nimport a\n\nX = 1\ntype Alias = int\n\n\ndef run(): ...\n"
+      - |
+        class RiskWire:
+            @staticmethod
+            def key(value): ...
+
+
+        RISKS: Final = MappingProxyType({1: (("use", RiskWire.key),)})
+        FIELDS: Final = MappingProxyType({name: fact for codes in RISKS.values() for fact, name in codes})
+      - "async def lifespan(app): ...\n\n\napp = FastAPI(lifespan=lifespan)\n"
+      - "class ELogger: ...\n\n\nELogger = beartype(ELogger)\n"
+      - "class A: ...\n\n\ntype Alias = list[A]\n"
+      - "class A: ...\n\n\nif TYPE_CHECKING:\n    X = 1\n"
+    invalid:
+      - "class A: ...\nX: Final = 1\n"
+      - "def run(): ...\n\n\ntype Alias = int\n"
+      - "class A: ...\n\n\nlogger = structlog.get_logger()\n"
+    fixed:
+      - code: "\"\"\"Doc.\"\"\"\n\nfrom typing import Final\n\nLIMIT: Final = 1\n\n\nclass A: ...\n\n\n### the second.\nX: Final = 2  # noqa: E501\n"
+        expect: "\"\"\"Doc.\"\"\"\n\nfrom typing import Final\n\nLIMIT: Final = 1\n### the second.\nX: Final = 2  # noqa: E501\n\n\nclass A: ...\n"
+      - code: "from typing import Final\n\n##### WIRES #####\n\n\nclass A: ...\n\n\nX: Final = 1\n\n\nclass B: ...\n\n\ntype Y = int\n"
+        expect: "from typing import Final\n\nX: Final = 1\ntype Y = int\n\n##### WIRES #####\n\n\nclass A: ...\n\n\nclass B: ...\n"
+      - code: "class A: ...\n\n\nX = 1\n"
+        expect: "X = 1\n\n\nclass A: ...\n"
+
+- id: ost.attributes-on-top
+  message: "a class's attributes sit above its first method, but one whose value reads a method above it"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check:
+    engine: shape
+    body: {top: true}
+  fix: {safety: safe}
+  cases:
+    valid:
+      - "class A:\n    \"\"\"Doc.\"\"\"\n\n    size: int = 1\n\n    def run(self): ...\n"
+      - "class A:\n    def run(self): ...\n\n    __call__ = run\n"
+      - "class A:\n    def _size_get(self): ...\n\n    size = property(_size_get)\n"
+      - "class A:\n    def run(self): ...\n\n    class Inner:\n        x = 1\n"
+    invalid:
+      - "class A:\n    def run(self): ...\n\n    size: int = 1\n"
+      - "class A:\n    def run(self): ...\n\n    class Inner:\n        def run(self): ...\n\n        size = 1\n"
+    fixed:
+      - code: "class A:\n    \"\"\"Doc.\"\"\"\n\n    def run(self): ...\n\n    ### the size.\n    size: int = 1\n"
+        expect: "class A:\n    \"\"\"Doc.\"\"\"\n\n    ### the size.\n    size: int = 1\n\n    def run(self): ...\n"
+      - code: "class A:\n    def run(self): ...\n\n    size = 1\n"
+        expect: "class A:\n    size = 1\n\n    def run(self): ...\n"
+      - code: "class A:\n    limit = 2\n\n    def run(self): ...\n\n    def close(self): ...\n\n    size = 1\n"
+        expect: "class A:\n    limit = 2\n    size = 1\n\n    def run(self): ...\n\n    def close(self): ...\n"
+
+- id: ost.class-sections
+  message: "a class with private and public methods heads them `##### PRIVATE #####` and `##### PUBLIC #####`, split by a 60-`#` rule"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check:
+    engine: shape
+    body:
+      preamble: [__new__, __init__, __post_init__, __init_subclass__]
+      split: {private: "##### PRIVATE #####", public: "##### PUBLIC #####", rule: "############################################################"}
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - |
+        X: Final = 1
+
+
+        class A:
+            """Doc."""
+
+            def __init__(self): ...
+
+            ##### PRIVATE #####
+
+            def _run_x(self): ...
+
+            ############################################################
+
+            ##### PUBLIC #####
+
+            def run(self):
+                """Run."""
+      - "class A:\n    def _run_x(self): ...\n\n    def __init__(self): ...\n"
+      - "class A:\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+    invalid:
+      - |
+        class A:
+            ##### PRIVATE #####
+
+            def _run_x(self): ...
+
+            ############################################################
+
+            ##### PUBLIC #####
+
+            def run(self): ...
+
+            def _run_y(self): ...
+      - "class A:\n    def _run_x(self): ...\n\n    def run(self): ...\n"
+      - |
+        class A:
+            ##### PRIVATE #####
+
+            def _run_x(self): ...
+
+            ##### PUBLIC #####
+
+            def run(self): ...
+      - |
+        class A:
+            ##### PRIVATE METHODS #####
+
+            def _run_x(self): ...
+
+            ############################################################
+
+            ##### PUBLIC METHODS #####
+
+            def run(self): ...
+    fixed:
+      - code: |
+          class A:
+              """Doc."""
+
+              def __init__(self): ...
+
+              def run(self):
+                  """Run."""
+
+              ### the size, raw.
+              @property
+              def _run_x(self): ...
+        expect: |
+          class A:
+              """Doc."""
+
+              def __init__(self): ...
+
+              ##### PRIVATE #####
+
+              ### the size, raw.
+              @property
+              def _run_x(self): ...
+
+              ############################################################
+
+              ##### PUBLIC #####
+
+              def run(self):
+                  """Run."""
+      - code: |
+          class A:
+              ##### PRIVATE METHODS #####
+
+              def _run_x(self): ...
+
+              ##### PUBLIC METHODS #####
+
+              def run(self): ...
+
+              def __aenter__(self): ...
+        expect: |
+          class A:
+              ##### PRIVATE #####
+
+              def _run_x(self): ...
+
+              ############################################################
+
+              ##### PUBLIC #####
+
+              def run(self): ...
+
+              def __aenter__(self): ...
+
+- id: ost.public-section
+  message: "a class of more than two public methods and no private one heads them `##### PUBLIC #####`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check:
+    engine: shape
+    body:
+      preamble: [__new__, __init__, __post_init__, __init_subclass__]
+      alone: {public: "##### PUBLIC #####", least: 3}
+  fix: {safety: safe}
+  cases:
+    valid:
+      - "class A:\n    def __init__(self): ...\n\n    ##### PUBLIC #####\n\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+      - "class A:\n    def __init__(self): ...\n\n    def run(self): ...\n\n    def close(self): ...\n"
+      - "class A:\n    def _run_x(self): ...\n\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+      - "class A:\n    @property\n    def size(self): ...\n\n    @size.setter\n    def size(self, value): ...\n\n    def run(self): ...\n"
+    invalid:
+      - "class A:\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+      - "class A:\n    ##### PUBLIC METHODS #####\n\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+    fixed:
+      - code: "class A:\n    \"\"\"Doc.\"\"\"\n\n    def __init__(self): ...\n\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+        expect: "class A:\n    \"\"\"Doc.\"\"\"\n\n    def __init__(self): ...\n\n    ##### PUBLIC #####\n\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+      - code: "class A:\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+        expect: "class A:\n    ##### PUBLIC #####\n\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
+
+- id: ost.class-docstring
+  message: "every class says what it is: a public class has a docstring"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check: {engine: ruff, code: D101}
+  fix: {safety: none, reason: "a docstring is its author's: only they know what the class is"}
+  cases:
+    valid:
+      - "class A:\n    \"\"\"An A.\"\"\"\n"
+      - "class _Hidden: ...\n"
+    invalid:
+      - "class A: ...\n"
+
+- id: ost.method-docstring
+  message: "every public method says what it does: it has a docstring (an `@overload` and a setter are exempt)"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check: {engine: ruff, code: D102}
+  fix: {safety: none, reason: "a docstring is its author's: only they know what the method does"}
+  cases:
+    valid:
+      - "class A:\n    \"\"\"An A.\"\"\"\n\n    def run(self) -> None:\n        \"\"\"Run.\"\"\"\n\n    def _run_x(self) -> None: ...\n"
+      - |
+        from typing import overload
+
+
+        class A:
+            """An A."""
+
+            @overload
+            def get(self, key: int) -> int: ...
+            @overload
+            def get(self, key: str) -> str: ...
+            def get(self, key: int | str) -> int | str:
+                """The value of a key."""
+                return key
+
+            @property
+            def size(self) -> int:
+                """The size."""
+                return 1
+
+            @size.setter
+            def size(self, value: int) -> None: ...
+    invalid:
+      - "class A:\n    \"\"\"An A.\"\"\"\n\n    def run(self) -> None: ...\n"
+
 - id: ost.state-mirrors-tree
   message: "a typed branch names only what exists: each attribute of `<Layer>State` is a module or a folder beside it, never a ghost branch"
   tags: {law: "22", set: OST, principle: Rooted}

@@ -66,7 +66,7 @@ pub use scope::Scope;
 pub use selector::Selector;
 pub use setting::Setting;
 pub use severity::Severity;
-pub use shape::{Classes, Constants, Functions, ShapeSpec, Template};
+pub use shape::{Alone, Body, Classes, Constants, Functions, ShapeSpec, Split, Template};
 pub use span::{Position, Span};
 pub use tach::TachSpec;
 pub use tags::Tags;

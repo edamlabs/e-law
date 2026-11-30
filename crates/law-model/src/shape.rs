@@ -58,6 +58,50 @@ pub struct Constants {
     /// Whether a string literal may appear in their values.
     #[serde(default = "Constants::allowed")]
     pub literals: bool,
+    /// Whether each one sits above the first class or function, but one whose value reads a definition above it, or a
+    /// constant that stays so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub top: bool,
+}
+
+/// Private and public methods under their headers, split by a rule: judged in a class that has both.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Split {
+    /// The comment line over the private methods.
+    pub private: String,
+    /// The comment line over the public methods.
+    pub public: String,
+    /// The comment line between the two sections.
+    pub rule: String,
+}
+
+/// Public methods under their header: judged in a class with no private method and so many publics at least.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Alone {
+    /// The comment line over the public methods.
+    pub public: String,
+    /// The fewest public methods, by distinct name, that call for the header.
+    pub least: u32,
+}
+
+/// What the body of every class in scope holds, in order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Body {
+    /// Whether each attribute sits above the first method, but one whose value reads a method above it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub top: bool,
+    /// The methods that open a body before its sections, and belong to none: the constructors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preamble: Vec<String>,
+    /// The sections of a class with private and public methods.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Split>,
+    /// The section of a class with public methods only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alone: Option<Alone>,
 }
 
 /// What the top level of every module in scope holds.
@@ -73,6 +117,21 @@ pub struct ShapeSpec {
     /// Its constants.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constants: Option<Constants>,
+    /// The bodies of its classes, nested ones included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<Body>,
+}
+
+impl ShapeSpec {
+    /// Whether the shape writes a fix: it orders what it finds out of place.
+    #[must_use]
+    pub fn orders(&self) -> bool {
+        self.constants.as_ref().is_some_and(|constants| constants.top)
+            || self
+                .body
+                .as_ref()
+                .is_some_and(|body| body.top || body.split.is_some() || body.alone.is_some())
+    }
 }
 
 impl Template {
