@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::expression::Expression;
 use crate::glob::Glob;
+use crate::profile::Kind;
 
 /// What a `tree` rule's fix does to the entry it flags; the finding is then at the entry's own path.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -26,6 +27,11 @@ pub enum TreeRemedy {
     /// of it rewritten; refused where it would make an import cycle or bind one name twice. Any other entry is left as
     /// it is, with no fix.
     Fold,
+    /// A module beside the brands of a folder moved into the one brand that reads it, every import of it rewritten: a
+    /// brand file `<dir>/<brand>.py` becomes `<dir>/<brand>/<kind>.py` and the module goes beside it, `<kind>` the
+    /// `brand` suffix in lowercase; needs `brand`. A module read by no brand or by several, and one that would
+    /// overwrite a file of the package, are left with no fix.
+    Adopt,
 }
 
 /// A tree that mirrors another: every `test_<name>.py` a directory of a tier holds is owed a module of the same path
@@ -76,6 +82,16 @@ pub struct TreeSpec {
     /// no entity) are not judged; the module that holds the entity is not read by `allow`, its name being `entity`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub package: Option<String>,
+    /// The suffix of a provider class: a module of a directory holding a class ending in it that opens with the module's
+    /// own name (`ground.py` holding `GroundCommandDriver`) is a brand's file, and a subdirectory holding the kind's
+    /// module (`ground/driver.py`) a brand's package. A brand file is never asked to be named by its kind unless its
+    /// name is its directory's, and every check but `entity`'s is narrowed to the directories that hold a brand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand: Option<String>,
+    /// The kinds whose declared categories (`[profiles.<kind>] categories = [...]`) the names `only` looks at must be
+    /// among, a name outside every one a finding; a project that declares none for any of them is not judged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<Kind>,
     /// The fix of the rule, at the path of each entry it flags; a rule that names one promises a `safe` or `unsafe`
     /// fix, one that does not promises none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

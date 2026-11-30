@@ -41,7 +41,7 @@ impl Plan {
         let planned = ScopeMatcher::new(rule, profiles)
             .map_err(|fault| vec![fault])
             .and_then(|scope| match &rule.check {
-                Check::Tree(spec) => TreeRule::new(rule, spec, scope)
+                Check::Tree(spec) => TreeRule::new(rule, spec, scope, profiles)
                     .map(|planned| self.tree.push(planned))
                     .map_err(|fault| vec![fault]),
                 Check::Shape(spec) => {

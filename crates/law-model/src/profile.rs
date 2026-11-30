@@ -47,6 +47,10 @@ pub struct Profile {
     /// The numbers a metric reads, by name; a project overrides only these.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub thresholds: BTreeMap<String, u32>,
+    /// The folders its entities are cut into, directly under the kind's layer; empty, a project declares them
+    /// (`[profiles.<kind>] categories = [...]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
 }
 
 /// The values a project overrides in a profile: its thresholds, and the names its entity classes descend from.
@@ -60,6 +64,10 @@ pub struct Overrides {
     /// project names for a kind. Empty, the profile's own stands.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub line: Vec<String>,
+    /// The categories the project allows under the kind's layer: a folder outside them is a finding. Empty, the
+    /// profile's own stand.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
 }
 
 /// What a `profile` rule judges of the entity classes of its kinds.
@@ -161,7 +169,7 @@ impl Profile {
 
 impl Profile {
     /// The profile with the thresholds a project overrides in place of its own, a name it does not declare left, and
-    /// its `line` in place of the profile's when it names one.
+    /// its `line` and `categories` in place of the profile's when it names them.
     #[must_use]
     pub fn tuned(mut self, overrides: &Overrides) -> Self {
         self.thresholds
@@ -170,6 +178,9 @@ impl Profile {
             .for_each(|(number, over)| *number = *over);
         if !overrides.line.is_empty() {
             self.line.clone_from(&overrides.line);
+        }
+        if !overrides.categories.is_empty() {
+            self.categories.clone_from(&overrides.categories);
         }
         self
     }

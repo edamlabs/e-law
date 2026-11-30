@@ -1008,6 +1008,9 @@
           src/pkg/providers/drivers/database/psqlpy/call.py: "class CallDriver: ...\n"
           src/pkg/providers/drivers/database/psqlpy/search.py: "class SearchDriver: ...\n"
           src/pkg/providers/drivers/database/psqlpy/enums.py: "class Mode: ...\n"
+      - files:
+          src/pkg/providers/drivers/service/command/ground.py: "class GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/models.py: "class FeedbackWire: ...\n"
     invalid:
       - files:
           src/pkg/providers/drivers/database/psqlpy/driver.py: "class PsqlpyDriver: ...\n"
@@ -1035,6 +1038,9 @@
           src/pkg/providers/adapters/markdown/anytomd/call.py: "class CallAdapter: ...\n"
           src/pkg/providers/adapters/markdown/anytomd/search.py: "class SearchAdapter: ...\n"
           src/pkg/providers/adapters/markdown/anytomd/enums.py: "class Mode: ...\n"
+      - files:
+          src/pkg/providers/adapters/service/command/ground.py: "class GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/models.py: "class FeedbackWire: ...\n"
     invalid:
       - files:
           src/pkg/providers/adapters/markdown/anytomd/adapter.py: "class AnytomdAdapter: ...\n"
@@ -1100,7 +1106,7 @@
   severity: error
   check:
     engine: tree
-    dirs: ["src/*/processors/*", "src/*/engines/*", "src/*/providers/drivers/*/*", "src/*/providers/adapters/*/*", "src/*/logic/tools/**", "src/*/logic/middlewares/**"]
+    dirs: ["src/*/processors/*", "src/*/engines/*", "src/*/providers/drivers/*/*", "src/*/providers/drivers/*/*/*", "src/*/providers/adapters/*/*", "src/*/providers/adapters/*/*/*", "src/*/logic/tools/**", "src/*/logic/middlewares/**"]
     deny: ["enums.py", "enums/"]
     remedy: fold
   fix: {safety: unsafe}
@@ -1253,13 +1259,14 @@
           src/pkg/app.py: "from pkg.engines.cache.engine import CacheEngine\nimport pkg.engines.cache.engine\n"
 
 - id: natures.driver-module
-  message: "name the module that holds an entity `driver.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Driver classes is a family and is not judged"
+  message: "name the module that holds an entity `driver.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Driver classes is a family and is not judged, and neither is a brand's file in a category or capability folder (`ground.py` holding `GroundCommandDriver`), which asks no `driver.py` unless the brand is a package already"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
-    dirs: ["src/*/providers/drivers/*/*"]
+    dirs: ["src/*/providers/drivers/*/*", "src/*/providers/drivers/*/*/*"]
     entity: Driver
+    brand: Driver
     remedy: rename
   fix: {safety: unsafe}
   cases:
@@ -1272,12 +1279,21 @@
           src/pkg/providers/drivers/database/psqlpy/search.py: "class SearchDriver: ...\n"
       - files:
           src/pkg/providers/drivers/database/psqlpy/graph.py: "class PsqlpyDriver: ...\n"
+      - files:
+          src/pkg/providers/drivers/service/command/ground.py: "class GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/models.py: "class FeedbackWire: ...\n"
+      - files:
+          src/pkg/providers/drivers/service/command/ground/driver.py: "class GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/ground/models.py: "class FeedbackWire: ...\n"
     invalid:
       - files:
           src/pkg/providers/drivers/database/psqlpy/graph.py: "class PsqlpyDriver: ...\n"
           src/pkg/providers/drivers/database/psqlpy/models.py: "class PsqlpyResult: ...\n"
       - files:
           src/pkg/providers/drivers/database/psqlpy/psqlpy.py: "class PsqlpyDriver: ...\n"
+      - files:
+          src/pkg/providers/drivers/service/command/ground/graph.py: "class GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/ground/models.py: "class FeedbackWire: ...\n"
     fixed:
       - files:
           src/pkg/providers/drivers/database/psqlpy/graph.py: "class PsqlpyDriver: ...\n"
@@ -1289,13 +1305,14 @@
           src/pkg/app.py: "from pkg.providers.drivers.database.psqlpy.driver import PsqlpyDriver\nimport pkg.providers.drivers.database.psqlpy.driver\n"
 
 - id: natures.adapter-module
-  message: "name the module that holds an entity `adapter.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Adapter classes is a family and is not judged"
+  message: "name the module that holds an entity `adapter.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Adapter classes is a family and is not judged, and neither is a brand's file in a category or capability folder (`ground.py` holding `GroundCommandAdapter`), which asks no `adapter.py` unless the brand is a package already"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
-    dirs: ["src/*/providers/adapters/*/*"]
+    dirs: ["src/*/providers/adapters/*/*", "src/*/providers/adapters/*/*/*"]
     entity: Adapter
+    brand: Adapter
     remedy: rename
   fix: {safety: unsafe}
   cases:
@@ -1308,12 +1325,21 @@
           src/pkg/providers/adapters/markdown/anytomd/search.py: "class SearchAdapter: ...\n"
       - files:
           src/pkg/providers/adapters/markdown/anytomd/graph.py: "class AnytomdAdapter: ...\n"
+      - files:
+          src/pkg/providers/adapters/service/command/ground.py: "class GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/models.py: "class FeedbackWire: ...\n"
+      - files:
+          src/pkg/providers/adapters/service/command/ground/adapter.py: "class GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/ground/models.py: "class FeedbackWire: ...\n"
     invalid:
       - files:
           src/pkg/providers/adapters/markdown/anytomd/graph.py: "class AnytomdAdapter: ...\n"
           src/pkg/providers/adapters/markdown/anytomd/models.py: "class AnytomdResult: ...\n"
       - files:
           src/pkg/providers/adapters/markdown/anytomd/anytomd.py: "class AnytomdAdapter: ...\n"
+      - files:
+          src/pkg/providers/adapters/service/command/ground/graph.py: "class GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/ground/models.py: "class FeedbackWire: ...\n"
     fixed:
       - files:
           src/pkg/providers/adapters/markdown/anytomd/graph.py: "class AnytomdAdapter: ...\n"
@@ -1323,6 +1349,224 @@
           src/pkg/providers/adapters/markdown/anytomd/adapter.py: "class AnytomdAdapter: ...\n"
           src/pkg/providers/adapters/markdown/anytomd/models.py: "class AnytomdResult: ...\n"
           src/pkg/app.py: "from pkg.providers.adapters.markdown.anytomd.adapter import AnytomdAdapter\nimport pkg.providers.adapters.markdown.anytomd.adapter\n"
+
+- id: natures.driver-sibling
+  message: "a provider is cut by category of service and the brand is its entity: a `models.py`, `enums.py` or `ports.py` beside brand files in a category or capability folder is no brand's, nobody knows whose; a brand's own models make it a package (`<brand>/driver.py` and `<brand>/models.py`), and what several brands share goes to `models/providers`; the unsafe fix makes the one brand that reads the module a package and rewrites every importer, and there is none where several brands read it"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/drivers/*", "src/*/providers/drivers/*/*"]
+    brand: Driver
+    deny: ["models.py", "enums.py", "ports.py", "models/", "enums/"]
+    remedy: adopt
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/drivers/service/command/ground.py: "class GroundCommandDriver: ...\n"
+      - files:
+          src/pkg/providers/drivers/service/command/ground/driver.py: "class GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/ground/models.py: "class FeedbackWire: ...\n"
+      - files:
+          src/pkg/providers/drivers/database/psqlpy/driver.py: "class PsqlpyDriver: ...\n"
+          src/pkg/providers/drivers/database/psqlpy/models.py: "class Row: ...\n"
+      - files:
+          src/pkg/providers/drivers/service/command/client.py: "class HTTPDriver: ...\n"
+          src/pkg/providers/drivers/service/command/models.py: "class FeedbackWire: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/drivers/service/command/ground.py: "class GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/models.py: "class FeedbackWire: ...\n"
+      - files:
+          src/pkg/providers/drivers/store/redis.py: "class RedisDriver: ...\n"
+          src/pkg/providers/drivers/store/ports.py: "class RedisFile: ...\n"
+      - files:
+          src/pkg/providers/drivers/service/web/searxng.py: "from pkg.providers.drivers.service.web.models import Query\n\n\nclass SearxngWebDriver: ...\n"
+          src/pkg/providers/drivers/service/web/serper.py: "from pkg.providers.drivers.service.web.models import Query\n\n\nclass SerperWebDriver: ...\n"
+          src/pkg/providers/drivers/service/web/models.py: "class Query: ...\n"
+    fixed:
+      - files:
+          src/pkg/providers/drivers/service/command/ground.py: "from pkg.providers.drivers.service.command.models import FeedbackWire\n\n\nclass GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/models.py: "class FeedbackWire: ...\n"
+          src/pkg/app.py: "from pkg.providers.drivers.service.command.ground import GroundCommandDriver\nfrom pkg.providers.drivers.service.command.models import FeedbackWire\n"
+        expect:
+          src/pkg/providers/drivers/service/command/ground/driver.py: "from pkg.providers.drivers.service.command.ground.models import FeedbackWire\n\n\nclass GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/ground/models.py: "class FeedbackWire: ...\n"
+          src/pkg/app.py: "from pkg.providers.drivers.service.command.ground.driver import GroundCommandDriver\nfrom pkg.providers.drivers.service.command.ground.models import FeedbackWire\n"
+
+- id: natures.adapter-sibling
+  message: "a provider is cut by category of service and the brand is its entity: a `models.py`, `enums.py` or `ports.py` beside brand files in a category or capability folder is no brand's, nobody knows whose; a brand's own models make it a package (`<brand>/adapter.py` and `<brand>/models.py`), and what several brands share goes to `models/providers`; the unsafe fix makes the one brand that reads the module a package and rewrites every importer, and there is none where several brands read it"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/adapters/*", "src/*/providers/adapters/*/*"]
+    brand: Adapter
+    deny: ["models.py", "enums.py", "ports.py", "models/", "enums/"]
+    remedy: adopt
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/adapters/service/command/ground.py: "class GroundCommandAdapter: ...\n"
+      - files:
+          src/pkg/providers/adapters/service/command/ground/adapter.py: "class GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/ground/models.py: "class FeedbackWire: ...\n"
+      - files:
+          src/pkg/providers/adapters/markdown/psqlpy/adapter.py: "class PsqlpyAdapter: ...\n"
+          src/pkg/providers/adapters/markdown/psqlpy/models.py: "class Row: ...\n"
+      - files:
+          src/pkg/providers/adapters/service/command/client.py: "class HTTPAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/models.py: "class FeedbackWire: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/adapters/service/command/ground.py: "class GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/models.py: "class FeedbackWire: ...\n"
+      - files:
+          src/pkg/providers/adapters/store/redis.py: "class RedisAdapter: ...\n"
+          src/pkg/providers/adapters/store/ports.py: "class RedisFile: ...\n"
+      - files:
+          src/pkg/providers/adapters/service/web/searxng.py: "from pkg.providers.adapters.service.web.models import Query\n\n\nclass SearxngWebAdapter: ...\n"
+          src/pkg/providers/adapters/service/web/serper.py: "from pkg.providers.adapters.service.web.models import Query\n\n\nclass SerperWebAdapter: ...\n"
+          src/pkg/providers/adapters/service/web/models.py: "class Query: ...\n"
+    fixed:
+      - files:
+          src/pkg/providers/adapters/service/command/ground.py: "from pkg.providers.adapters.service.command.models import FeedbackWire\n\n\nclass GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/models.py: "class FeedbackWire: ...\n"
+          src/pkg/app.py: "from pkg.providers.adapters.service.command.ground import GroundCommandAdapter\nfrom pkg.providers.adapters.service.command.models import FeedbackWire\n"
+        expect:
+          src/pkg/providers/adapters/service/command/ground/adapter.py: "from pkg.providers.adapters.service.command.ground.models import FeedbackWire\n\n\nclass GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/ground/models.py: "class FeedbackWire: ...\n"
+          src/pkg/app.py: "from pkg.providers.adapters.service.command.ground.adapter import GroundCommandAdapter\nfrom pkg.providers.adapters.service.command.ground.models import FeedbackWire\n"
+
+- id: natures.driver-depth
+  message: "drivers are cut at most two category folders deep, `drivers/<category>/<capability>/`, and then comes the entity: a brand's file, or its package, which is the last level; a folder three levels down is the entity's package and holds `driver.py`, `models.py`, `ports.py`, `nodes/` and `models/` and nothing else, never a third category level of free modules"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    exclude: ["src/*/providers/drivers/*/*/models", "src/*/providers/drivers/*/*/nodes"]
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/drivers/*/*/*"]
+    allow: ["driver.py", "models.py", "ports.py", "nodes/", "models/", "enums.py", "enums/", "__init__.py"]
+    require: ["driver.py"]
+  fix: {safety: none, reason: "which of the folders is the category, which the capability and which the brand, and where the modules beside the entity go, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/drivers/service/command/ground/driver.py: "class GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/service/command/ground/models.py: "class FeedbackWire: ...\n"
+          src/pkg/providers/drivers/service/command/ground/nodes/read.py: "class ReadNode: ...\n"
+      - files:
+          src/pkg/providers/drivers/service/command/ground.py: "class GroundCommandDriver: ...\n"
+          src/pkg/providers/drivers/store/psqlpy/driver.py: "class PsqlpyDriver: ...\n"
+          src/pkg/providers/drivers/store/psqlpy/models/row.py: "class Row: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/drivers/insurer/azs/issue/driver.py: "class AZSIssueDriver: ...\n"
+          src/pkg/providers/drivers/insurer/azs/issue/car.py: "class AZSCarIssueDriver: ...\n"
+      - files:
+          src/pkg/providers/drivers/insurer/azs/issue/car.py: "class AZSCarIssueDriver: ...\n"
+      - files:
+          src/pkg/providers/drivers/insurer/azs/issue/driver.py: "class AZSIssueDriver: ...\n"
+          src/pkg/providers/drivers/insurer/azs/issue/car/driver.py: "class AZSCarIssueDriver: ...\n"
+
+- id: natures.adapter-depth
+  message: "adapters are cut at most two category folders deep, `adapters/<category>/<capability>/`, and then comes the entity: a brand's file, or its package, which is the last level; a folder three levels down is the entity's package and holds `adapter.py`, `models.py`, `ports.py`, `nodes/` and `models/` and nothing else, never a third category level of free modules"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    exclude: ["src/*/providers/adapters/*/*/models", "src/*/providers/adapters/*/*/nodes"]
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/adapters/*/*/*"]
+    allow: ["adapter.py", "models.py", "ports.py", "nodes/", "models/", "enums.py", "enums/", "__init__.py"]
+    require: ["adapter.py"]
+  fix: {safety: none, reason: "which of the folders is the category, which the capability and which the brand, and where the modules beside the entity go, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/adapters/service/command/ground/adapter.py: "class GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/service/command/ground/models.py: "class FeedbackWire: ...\n"
+          src/pkg/providers/adapters/service/command/ground/nodes/read.py: "class ReadNode: ...\n"
+      - files:
+          src/pkg/providers/adapters/service/command/ground.py: "class GroundCommandAdapter: ...\n"
+          src/pkg/providers/adapters/store/psqlpy/adapter.py: "class PsqlpyAdapter: ...\n"
+          src/pkg/providers/adapters/store/psqlpy/models/row.py: "class Row: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/adapters/insurer/azs/issue/adapter.py: "class AZSIssueAdapter: ...\n"
+          src/pkg/providers/adapters/insurer/azs/issue/car.py: "class AZSCarIssueAdapter: ...\n"
+      - files:
+          src/pkg/providers/adapters/insurer/azs/issue/car.py: "class AZSCarIssueAdapter: ...\n"
+      - files:
+          src/pkg/providers/adapters/insurer/azs/issue/adapter.py: "class AZSIssueAdapter: ...\n"
+          src/pkg/providers/adapters/insurer/azs/issue/car/adapter.py: "class AZSCarIssueAdapter: ...\n"
+
+- id: natures.driver-category
+  message: "the main categories of drivers are declared, not discovered: `[tool.law.profiles.driver] categories = [...]` in pyproject.toml (`[profiles.driver]` in law.toml) lists the folders directly under `providers/drivers/`, and a new one is declared there first; a project that declares none is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/drivers"]
+    only: ["*/"]
+    categories: [driver]
+  fix: {safety: none, reason: "whether the category is real and joins the declaration, or the driver belongs under one already declared, is the author's to say"}
+  cases:
+    profiles:
+      driver: {categories: [store, model]}
+    valid:
+      - files:
+          src/pkg/providers/drivers/store/redis.py: "class RedisDriver: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/drivers/queue/kafka.py: "class KafkaDriver: ...\n"
+
+- id: natures.adapter-category
+  message: "the main categories of adapters are declared, not discovered: `[tool.law.profiles.adapter] categories = [...]` in pyproject.toml (`[profiles.adapter]` in law.toml) lists the folders directly under `providers/adapters/`, and a new one is declared there first; a project that declares none is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/adapters"]
+    only: ["*/"]
+    categories: [adapter]
+  fix: {safety: none, reason: "whether the category is real and joins the declaration, or the adapter belongs under one already declared, is the author's to say"}
+  cases:
+    profiles:
+      adapter: {categories: [document, door]}
+    valid:
+      - files:
+          src/pkg/providers/adapters/document/redis.py: "class RedisAdapter: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/adapters/watch/kafka.py: "class KafkaAdapter: ...\n"
+
+- id: natures.ports-category
+  message: "the folders of `ports/` mirror the categories of the providers: a port folder that no declared driver or adapter category bears is a capability nothing provides, or a category left undeclared; the other direction is not asked, a category may offer no port of its own (an `http` base); a project that declares no categories is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: warning
+  check:
+    engine: tree
+    dirs: ["src/*/ports"]
+    only: ["*/"]
+    categories: [driver, adapter]
+  fix: {safety: none, reason: "whether the port folder is a real capability whose providers' category is missing from the declaration, or a stray folder, is the author's to say"}
+  cases:
+    profiles:
+      driver: {categories: [store, model]}
+      adapter: {categories: [document]}
+    valid:
+      - files:
+          src/pkg/ports/store/database.py: "class DatabasePort: ...\n"
+          src/pkg/ports/document/markdown.py: "class MarkdownPort: ...\n"
+          src/pkg/ports/cache.py: "class CachePort: ...\n"
+    invalid:
+      - files:
+          src/pkg/ports/store/database.py: "class DatabasePort: ...\n"
+          src/pkg/ports/queue/job.py: "class JobPort: ...\n"
 
 - id: natures.tool-module
   message: "name the module that holds an entity `tool.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Tool classes is a family and is not judged"

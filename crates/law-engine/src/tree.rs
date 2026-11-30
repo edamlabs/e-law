@@ -1,10 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Edit, Expression, Fix, FixPolicy, Rule, Safety, TreeRemedy, TreeSpec};
+use law_model::{Edit, Expression, Fix, FixPolicy, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
 
+use crate::brand::Brand;
 use crate::engine::Sink;
 use crate::fault::Fault;
 use crate::mirror::Mirroring;
@@ -27,6 +28,7 @@ pub struct TreeRule {
     scope: ScopeMatcher,
     spec: TreeSpec,
     safety: Option<Safety>,
+    declared: BTreeSet<String>,
 }
 
 /// The `tree` engine: what each directory holds.
@@ -74,7 +76,11 @@ impl TreeRule {
                 let path = dir.join(entry.trim_end_matches('/'));
                 let fix = match remedy {
                     TreeRemedy::Drop => self.drop(root, &path),
-                    TreeRemedy::Split | TreeRemedy::Nest(_) | TreeRemedy::Rename | TreeRemedy::Fold => None,
+                    TreeRemedy::Split
+                    | TreeRemedy::Nest(_)
+                    | TreeRemedy::Rename
+                    | TreeRemedy::Fold
+                    | TreeRemedy::Adopt => None,
                 };
                 (path, fix)
             }
@@ -132,6 +138,26 @@ impl TreeRule {
         }
     }
 
+    /// Whether a module of `dir` named `stem`, writing `classes`, is a brand's file under the rule's `brand` suffix.
+    fn brand_file(&self, dir: &Path, stem: &str, classes: &[String]) -> bool {
+        self.spec.brand.as_deref().is_some_and(|suffix| {
+            let name = dir.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+            Brand::file(name, stem, classes, suffix)
+        })
+    }
+
+    /// Whether the directory holds a brand: a module that is a brand's file, or a folder holding the kind's own module.
+    fn branded(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, suffix: &str) -> bool {
+        let kind = Brand::module(suffix);
+        entries.iter().any(|entry| match entry.strip_suffix('/') {
+            Some(folder) => root.join(dir).join(folder).join(&kind).is_file(),
+            None => entry.strip_suffix(PYTHON).is_some_and(|stem| {
+                fs::read_to_string(root.join(dir).join(entry))
+                    .is_ok_and(|text| self.brand_file(dir, stem, &Brand::classes(&dir.join(entry), &text)))
+            }),
+        })
+    }
+
     /// An entity package: the only class of its suffix under the directory sits in one of its own modules, and the
     /// package is stratified, holding something beside that module, or the module bears the package's own name.
     fn entity(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, suffix: &str, sink: &mut Sink) {
@@ -142,10 +168,36 @@ impl TreeRule {
             && let Some(stem) = entry.strip_suffix(PYTHON)
             && stem != kind
             && (entries.len() > 1 || dir.file_name().is_some_and(|name| name == stem))
+            && !self.brand_file(dir, stem, std::slice::from_ref(class))
         {
             let detail = format!("{entry} holds {class}, name the module {kind}{PYTHON}");
             self.found(root, dir, entry, &detail, sink);
         }
+    }
+
+    /// The names `only` looks at that no declared category bears, each a finding at the folder itself; none when the
+    /// project declares no category.
+    fn categories(&self, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        entries
+            .iter()
+            .filter(|_| !self.declared.is_empty())
+            .filter(|entry| {
+                self.spec
+                    .only
+                    .as_ref()
+                    .is_none_or(|only| only.iter().any(|glob| glob.matches(entry.as_str())))
+            })
+            .map(|entry| entry.trim_end_matches('/'))
+            .filter(|name| !self.declared.contains(*name))
+            .for_each(|name| {
+                sink.report(
+                    &self.rule,
+                    &dir.join(name),
+                    Sink::origin(),
+                    Some(&format!("{name}/ is not a declared category")),
+                    None,
+                );
+            });
     }
 
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
@@ -153,6 +205,11 @@ impl TreeRule {
             .entity
             .iter()
             .for_each(|suffix| self.entity(root, dir, entries, suffix, sink));
+        if let Some(suffix) = &self.spec.brand
+            && !self.branded(root, dir, entries, suffix)
+        {
+            return;
+        }
         let holder = match self
             .spec
             .package
@@ -201,6 +258,7 @@ impl TreeRule {
                 .filter(|entry| !name.matches(entry.trim_end_matches('/')))
                 .for_each(|entry| self.found(root, dir, entry, &self.mismatch(name, entry), sink));
         });
+        self.categories(dir, entries, sink);
         self.spec.mirror.iter().for_each(|mirror| {
             Mirroring(mirror)
                 .judge(root, dir, entries)
@@ -214,6 +272,7 @@ impl TreeRule {
     fn safety(rule: &Rule, spec: &TreeSpec) -> Result<Option<Safety>, Fault> {
         match (&rule.fix, &spec.remedy) {
             (_, Some(TreeRemedy::Rename)) if spec.entity.is_none() => Err(Fault::FixMismatch { rule: rule.id.clone() }),
+            (_, Some(TreeRemedy::Adopt)) if spec.brand.is_none() => Err(Fault::FixMismatch { rule: rule.id.clone() }),
             (FixPolicy::Safe, Some(_)) => Ok(Some(Safety::Safe)),
             (FixPolicy::Unsafe, Some(_)) => Ok(Some(Safety::Unsafe)),
             (FixPolicy::None { .. }, None) => Ok(None),
@@ -229,6 +288,7 @@ impl TreeRule {
             TreeRemedy::Nest(under) => Way::Nest(under.clone()),
             TreeRemedy::Rename => Way::Rename(self.spec.entity.as_deref()?.to_lowercase()),
             TreeRemedy::Fold => Way::Fold,
+            TreeRemedy::Adopt => Way::Adopt(self.spec.brand.clone()?),
         };
         Some(Relocating {
             rule: self.rule.id.clone(),
@@ -241,12 +301,23 @@ impl TreeRule {
     ///
     /// # Errors
     /// A fix policy and a `remedy` in the spec that disagree.
-    pub fn new(rule: &Rule, spec: &TreeSpec, scope: ScopeMatcher) -> Result<Self, Fault> {
+    pub fn new(
+        rule: &Rule,
+        spec: &TreeSpec,
+        scope: ScopeMatcher,
+        profiles: &BTreeMap<Kind, Profile>,
+    ) -> Result<Self, Fault> {
         Ok(Self {
             rule: rule.clone(),
             scope,
             spec: spec.clone(),
             safety: Self::safety(rule, spec)?,
+            declared: spec
+                .categories
+                .iter()
+                .filter_map(|kind| profiles.get(kind))
+                .flat_map(|profile| profile.categories.iter().cloned())
+                .collect(),
         })
     }
 }

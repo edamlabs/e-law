@@ -8,6 +8,7 @@ use law_model::{Edit, Finding, Fix, Profile, RuleId, Safety};
 use rayon::prelude::*;
 
 use crate::ancestry::Ancestry;
+use crate::brand::{Brand, Found as Branded};
 use crate::digraph::Graph;
 use crate::literal::Literal;
 use crate::mention::Others;
@@ -139,6 +140,9 @@ pub(crate) enum Way {
     Rename(String),
     /// An `enums.py` is folded into the `models.py` beside it.
     Fold,
+    /// A module beside the brands of a folder goes into the one brand that reads it: `<dir>/<brand>.py` becomes
+    /// `<dir>/<brand>/<kind>.py`, `<kind>` the suffix of a brand's class in lowercase, and the module goes beside it.
+    Adopt(String),
 }
 
 /// The modules a finding's fix moves or splits, and the edits of the fix, or why it cannot be made.
@@ -217,7 +221,7 @@ impl Relocating {
     fn moves(&self, path: &Path, files: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
         let one = |to: Option<PathBuf>| to.map(|to| (path.to_owned(), to)).into_iter().collect();
         match &self.way {
-            Way::Package(_) | Way::Fold => Vec::new(),
+            Way::Package(_) | Way::Fold | Way::Adopt(_) => Vec::new(),
             Way::Split => one(Self::split(path)),
             Way::Nest(under) => Self::nest(path, under, files),
             Way::Rename(stem) => one(Some(path.with_file_name(stem).with_extension(PYTHON))),
@@ -230,6 +234,9 @@ impl Relocating {
         if let Way::Package(profiles) = &self.way {
             return Self::package(profiles, path)
                 .map(|(to, suffix)| (vec![path.to_owned()], relocation.split(path, &to, suffix)));
+        }
+        if let Way::Adopt(suffix) = &self.way {
+            return relocation.adopt(path, suffix);
         }
         if matches!(self.way, Way::Fold) {
             return path
@@ -319,6 +326,74 @@ impl<'a> Relocation<'a> {
             literals: OnceLock::new(),
             others: OnceLock::new(),
         }
+    }
+
+    /// The brands of a directory: each module of it that is a brand's file, and each folder of it that holds the
+    /// kind's module.
+    fn brands(&self, dir: &Path, suffix: &str) -> Vec<Branded> {
+        let kind = Brand::module(suffix);
+        let name = dir.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+        self.files
+            .iter()
+            .filter_map(|file| {
+                let stem = file.file_stem()?.to_str()?;
+                let own = file.parent() == Some(dir)
+                    && file.extension().is_some_and(|extension| extension == PYTHON)
+                    && Brand::file(
+                        name,
+                        stem,
+                        &Brand::classes(file, &(self.read)(file).unwrap_or_default()),
+                        suffix,
+                    );
+                let packaged = file.parent().and_then(Path::parent) == Some(dir)
+                    && file.file_name().is_some_and(|file| *file == *kind);
+                match (own, packaged) {
+                    (true, _) => Some(Branded {
+                        folder: dir.join(stem),
+                        file: Some(file.clone()),
+                    }),
+                    (_, true) => Some(Branded {
+                        folder: file.parent()?.to_owned(),
+                        file: None,
+                    }),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
+    /// The edits that put the module at `path` into the one brand of its directory that reads it, with that brand's
+    /// file made its package's entity module; none when it is no module, read by no brand or by several, or the
+    /// brand's package already holds a module of its name.
+    pub(crate) fn adopt(&self, path: &Path, suffix: &str) -> Option<Planned> {
+        let (dir, name) = (path.parent()?, path.file_name()?);
+        let module = self.graph.at(path)?;
+        let brands = self.brands(dir, suffix);
+        let nodes = self.graph.nodes();
+        let importers = self.graph.importers(module);
+        let readers: Vec<&Branded> = brands
+            .iter()
+            .filter(|brand| importers.iter().any(|importer| brand.owns(&nodes[*importer].path)))
+            .collect();
+        let [brand] = readers.as_slice() else {
+            return None;
+        };
+        let to = brand.folder.join(name);
+        let entity = brand
+            .file
+            .as_ref()
+            .map(|file| (file.clone(), brand.folder.join(Brand::module(suffix))));
+        (path.extension().is_some_and(|extension| extension == PYTHON) && (self.read)(&to).is_none()).then(|| {
+            let moves: Vec<(PathBuf, PathBuf)> = std::iter::once((path.to_owned(), to)).chain(entity).collect();
+            let froms = moves.iter().map(|(from, _)| from.clone()).collect();
+            // The brand moves with its module, so the folder it makes shadows nothing: `moves` would refuse it.
+            let edits = moves
+                .iter()
+                .map(|(from, to)| self.edits(from, to))
+                .collect::<Result<Vec<_>, _>>()
+                .and_then(|edits| Self::pooled(edits.into_iter().flatten().collect()));
+            (froms, edits)
+        })
     }
 
     pub(crate) fn literals(&self) -> &[Literal] {

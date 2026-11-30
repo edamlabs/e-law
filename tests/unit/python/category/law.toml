@@ -1,0 +1,9 @@
+roots = ["src"]
+catalogues = ["eager"]
+select = ["natures.*-category"]
+
+[profiles.driver]
+categories = ["document", "door", "insurer", "model", "service", "store"]
+
+[profiles.adapter]
+categories = ["document", "door", "observe"]

@@ -4,6 +4,7 @@ mod absolute;
 mod anatomy;
 mod ancestry;
 mod bank;
+mod brand;
 mod census;
 mod digraph;
 mod directive;
