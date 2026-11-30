@@ -107,7 +107,7 @@
   scope:
     include: ["tests/**/test_*.py"]
     exclude: ["tests/benchmark/**"]
-  severity: warning
+  severity: error
   check:
     engine: pattern
     rule:

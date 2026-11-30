@@ -17,6 +17,7 @@ mod literal;
 mod members;
 mod mention;
 mod metric;
+mod mirror;
 mod noqa;
 mod outline;
 mod parity;

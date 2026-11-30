@@ -7,6 +7,7 @@ use law_model::{Edit, Expression, Fix, FixPolicy, Rule, Safety, TreeRemedy, Tree
 
 use crate::engine::Sink;
 use crate::fault::Fault;
+use crate::mirror::Mirroring;
 use crate::relocate::{Relocating, Way};
 use crate::scope::ScopeMatcher;
 
@@ -128,6 +129,14 @@ impl TreeRule {
                 })
                 .filter(|entry| !name.matches(entry.trim_end_matches('/')))
                 .for_each(|entry| self.found(root, dir, entry, &self.mismatch(name, entry), sink));
+        });
+        self.spec.mirror.iter().for_each(|mirror| {
+            Mirroring(mirror)
+                .judge(root, dir, entries)
+                .iter()
+                .for_each(|(entry, detail)| {
+                    sink.report(&self.rule, &dir.join(entry), Sink::origin(), Some(detail), None);
+                });
         });
     }
 

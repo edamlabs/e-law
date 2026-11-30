@@ -47,7 +47,7 @@ text = "whether a module nothing imports is dead or a door no entry names is rea
 
 [[prose]]
 tags = {law = "11", set = "ELENCHOS", principle = "Grounded"}
-text = "test-first order, modularity and a migration path are a way of working the finished tree does not show; that the tests mirror the source tree compares two trees, which no engine does yet (a test file with no module to mirror is not checked)"
+text = "test-first order, modularity and a migration path are a way of working the finished tree does not show; that the tests mirror the source tree is checked one way: a unit or integration test file with no module at its path is a finding, and a module with no test is not (declaration-only modules owe none, which no tree shows); a test whose first folder is no package of src, and a parity test at the root of its tier, are let through"
 
 [[prose]]
 tags = {law = "12", set = "METRON", principle = "Economical"}

@@ -534,3 +534,44 @@
       - files:
           src/pkg/engines/state.py: "def build() -> None: ...\n"
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
+
+- id: ost.tests-mirror-src
+  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["tests/unit/**", "tests/integration/**"]
+    mirror: {tiers: [tests/unit, tests/integration], sources: [src]}
+  fix: {safety: none, reason: "whether the test moves, is renamed or tests a module that was never written is the author's"}
+  cases:
+    valid:
+      - files:
+          src/pkg/a/b.py: "x = 1\n"
+          tests/unit/pkg/a/test_b.py: "async def test_b() -> None: ...\n"
+      - files:
+          src/pkg/a/b.py: "x = 1\n"
+          tests/unit/pkg/a/test_b_extra.py: "async def test_b_extra() -> None: ...\n"
+          tests/integration/pkg/a/test_b.py: "async def test_b() -> None: ...\n"
+      - files:
+          src/pkg/a/b.py: "x = 1\n"
+          tests/unit/pkg/a/conftest.py: "x = 1\n"
+          tests/unit/pkg/a/confmodels.py: "x = 1\n"
+          tests/unit/test_taxonomy.py: "async def test_taxonomy() -> None: ...\n"
+          tests/unit/gates/test_engine.py: "async def test_engine() -> None: ...\n"
+      - files:
+          src/pkg/a/b.py: "x = 1\n"
+          tests/acceptance/pkg/anything/test_whole.py: "async def test_whole() -> None: ...\n"
+    invalid:
+      - files:
+          src/pkg/a/b.py: "x = 1\n"
+          tests/unit/pkg/a/test_gone.py: "async def test_gone() -> None: ...\n"
+      - files:
+          src/pkg/a/b.py: "x = 1\n"
+          tests/integration/pkg/z/test_b.py: "async def test_b() -> None: ...\n"
+      - files:
+          src/pkg/a/c/d.py: "x = 1\n"
+          tests/unit/pkg/a/test_c_d.py: "async def test_c_d() -> None: ...\n"
+      - files:
+          src/pkg/a/c/d.py: "x = 1\n"
+          tests/unit/pkg/a/test_c.py: "async def test_c() -> None: ...\n"
