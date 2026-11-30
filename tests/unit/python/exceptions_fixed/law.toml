@@ -1,0 +1,4 @@
+roots = ["src"]
+catalogues = ["eager"]
+select = ["symbolon.no-cast", "metron.no-pop-front"]
+exceptions = "law.exceptions.toml"

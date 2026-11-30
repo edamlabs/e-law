@@ -1,0 +1,5 @@
+src/shop/providers/drivers/database/psqlpy.py:11:16: symbolon.no-cast no cast: it tells the checker what is not proven — narrow, type the source or fix the stub; one that survives: register an exception
+src/shop/providers/drivers/database/psqlpy.py:14:16: metron.no-pop-front pop(0) is O(n) on a list: a FIFO is a collections.deque and popleft
+src/shop/providers/drivers/database/psqlpy.py:14:29: law.pragma silenced inline: register an exception instead: metron.no-pop-front has no registered exception
+
+Found 3 findings (3 errors, 0 warnings).

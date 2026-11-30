@@ -101,8 +101,8 @@ impl Opened {
 }
 
 impl ProjectArgs {
-    fn project(&self, cwd: &Path, catalogues: &[Source]) -> Result<Project, Exit> {
-        let found = self.config.as_ref().map_or_else(
+    fn project(cwd: &Path, config: Option<&Path>, catalogues: &[Source]) -> Result<Project, Exit> {
+        let found = config.map_or_else(
             || discover(cwd),
             |path| Project::read(&cwd.join(path)).map_err(|fault| vec![fault]),
         );
@@ -144,7 +144,16 @@ impl ProjectArgs {
     /// The exit of a fault, its faults already on stderr.
     pub fn open(&self, catalogues: &[Source]) -> Result<Opened, Exit> {
         let cwd = env::current_dir().map_err(|error| Exit::faults([error]))?;
-        let project = self.project(&cwd, catalogues)?;
+        self.open_in(cwd, self.config.as_deref(), catalogues)
+    }
+
+    /// The project opened as from another working directory, and from the configuration file named: the copy of a
+    /// project is opened as the project was.
+    ///
+    /// # Errors
+    /// The exit of a fault, its faults already on stderr.
+    pub fn open_in(&self, cwd: PathBuf, config: Option<&Path>, catalogues: &[Source]) -> Result<Opened, Exit> {
+        let project = Self::project(&cwd, config, catalogues)?;
         let roots = Opened::roots(&project.root);
         let loaded = load(&project, &Builtin::resolve)
             .map_err(|faults| Exit::faults(faults.into_iter().map(|fault| Opened::rooted(&roots, fault))))?;
