@@ -163,3 +163,14 @@ features:
     kind: feature
     since: unknown
     plan: TODO_sentinel#10
+
+  - id: fix.tree-remedies
+    title: "a tree finding fixes itself: an empty __init__.py dropped, a two-word module split, a stray folder nested"
+    description: >-
+      Tree rules carry a `remedy` (`drop`, `split`, `nest`), ruff rules a `remedy: absolute` for relative imports in a
+      namespace tree, pattern rules the `imports` their fix needs; `Edit::Delete` removes a file and a folder the fix
+      empties. On planted inverses in a real project the fixes restore the tree byte-identical
+      (`crates/law-cli/tests/remedy.rs`, `crates/law-fix/tests/delete.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#2
