@@ -197,7 +197,7 @@ impl ProfileRule {
             }
             Aspect::Never => {
                 if let Some(name) = profile.never.iter().find(|name| known.names.contains(*name)) {
-                    let detail = format!("{} is a {name}", class.name);
+                    let detail = format!("{} derives from {name}", class.name);
                     sink.report(&self.rule, path, span, Some(&detail), None);
                 }
             }

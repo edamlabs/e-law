@@ -19,12 +19,16 @@ const RENAMED: &str = "- id: t.danger
 
 const PRAGMA: &str = "law.pragma silenced inline: register an exception instead";
 const EXCEPTIONS: &str = "ex.toml";
-const NAMED: &str = "danger(1)  # ast-grep-ignore: t.danger\n";
+const NAMED: &str = "danger(1)  # law: ignore[t.danger]\n";
 
 fn verdict(code: &str) -> Result<common::Out, Box<dyn std::error::Error>> {
     let project = Project::with_rules("[\"src\"]", DANGER)?;
     project.file("src/a.py", code)?;
     project.check(&[])
+}
+
+fn danger(position: &str) -> String {
+    format!("src/a.py:{position}: t.danger no danger\n")
 }
 
 fn only_pragma(position: &str, detail: &str) -> String {
@@ -50,8 +54,14 @@ fn licensed(exceptions: &str, code: &str) -> Result<common::Out, Box<dyn std::er
 
 #[test]
 fn pragma_bare_trailing_comment_is_a_finding_and_the_run_fails() -> Outcome {
-    let out = verdict("danger(1)  # ast-grep-ignore\n")?;
-    assert_eq!(out.stdout, only_pragma("1:12", "names no rule"));
+    let out = verdict("danger(1)  # law: ignore\n")?;
+    assert_eq!(
+        out.stdout,
+        format!(
+            "{}src/a.py:1:12: {PRAGMA}: names no rule\n\nFound 2 findings (2 errors, 0 warnings).\n",
+            danger("1:1")
+        )
+    );
     assert_eq!(out.stderr, "");
     assert_eq!(out.code, 1);
     Ok(())
@@ -59,34 +69,49 @@ fn pragma_bare_trailing_comment_is_a_finding_and_the_run_fails() -> Outcome {
 
 #[test]
 fn pragma_bare_previous_line_comment_is_a_finding() -> Outcome {
-    let out = verdict("x = 1\n# ast-grep-ignore\ndanger(1)\n")?;
-    assert_eq!(out.stdout, only_pragma("2:1", "names no rule"));
+    let out = verdict("x = 1\n# law: ignore\ndanger(1)\n")?;
+    assert_eq!(
+        out.stdout,
+        format!(
+            "src/a.py:2:1: {PRAGMA}: names no rule\n{}\nFound 2 findings (2 errors, 0 warnings).\n",
+            danger("3:1")
+        )
+    );
     assert_eq!(out.code, 1);
     Ok(())
 }
 
 #[test]
 fn pragma_bare_file_level_comment_is_one_finding() -> Outcome {
-    let out = verdict("# ast-grep-ignore\n\ndanger(1)\ndanger(2)\n")?;
-    assert_eq!(out.stdout, only_pragma("1:1", "names no rule"));
+    let out = verdict("# law: ignore\n\ndanger(1)\ndanger(2)\n")?;
+    assert_eq!(
+        out.stdout,
+        format!(
+            "src/a.py:1:1: {PRAGMA}: names no rule\n{}{}\nFound 3 findings (3 errors, 0 warnings).\n",
+            danger("3:1"),
+            danger("4:1")
+        )
+    );
     assert_eq!(out.code, 1);
     Ok(())
 }
 
 #[test]
 fn pragma_bare_on_a_line_with_no_match_is_still_a_finding() -> Outcome {
-    let out = verdict("x = 1  # ast-grep-ignore\n")?;
+    let out = verdict("x = 1  # law: ignore\n")?;
     assert_eq!(out.stdout, only_pragma("1:8", "names no rule"));
     Ok(())
 }
 
 #[test]
 fn pragma_each_comment_is_its_own_finding() -> Outcome {
-    let out = verdict("danger(1)  # ast-grep-ignore\ny = 2\ndanger(3)  # ast-grep-ignore\n")?;
+    let out = verdict("danger(1)  # law: ignore\ny = 2\ndanger(3)  # law: ignore\n")?;
     assert_eq!(
         out.stdout,
         format!(
-            "src/a.py:1:12: {PRAGMA}: names no rule\nsrc/a.py:3:12: {PRAGMA}: names no rule\n\nFound 2 findings (2 errors, 0 warnings).\n"
+            "{}src/a.py:1:12: {PRAGMA}: names no rule\n{}src/a.py:3:12: {PRAGMA}: names no rule\n\nFound 4 findings (4 errors, 0 warnings).\n",
+            danger("1:1"),
+            danger("3:1")
         )
     );
     Ok(())
@@ -94,7 +119,7 @@ fn pragma_each_comment_is_its_own_finding() -> Outcome {
 
 #[test]
 fn pragma_unknown_id_is_not_a_rule() -> Outcome {
-    let out = verdict("danger(1)  # ast-grep-ignore: other.rule\n")?;
+    let out = verdict("danger(1)  # law: ignore[other.rule]\n")?;
     assert!(
         out.stdout
             .contains(&format!("src/a.py:1:12: {PRAGMA}: other.rule is not a rule\n")),
@@ -107,7 +132,7 @@ fn pragma_unknown_id_is_not_a_rule() -> Outcome {
 
 #[test]
 fn pragma_malformed_id_is_not_a_rule() -> Outcome {
-    let out = verdict("x = 1  # ast-grep-ignore: NotAnId\n")?;
+    let out = verdict("x = 1  # law: ignore[NotAnId]\n")?;
     assert_eq!(out.stdout, only_pragma("1:8", "NotAnId is not a rule"));
     Ok(())
 }
@@ -122,14 +147,18 @@ fn pragma_known_id_without_exception_has_no_registered_exception() -> Outcome {
         "{}",
         out.stdout
     );
-    assert!(!out.stdout.contains("t.danger no danger"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("src/a.py:1:1: t.danger no danger\n"),
+        "{}",
+        out.stdout
+    );
     assert_eq!(out.code, 1);
     Ok(())
 }
 
 #[test]
 fn pragma_each_id_of_a_list_is_judged_alone() -> Outcome {
-    let out = verdict("x = 1  # ast-grep-ignore: t.danger, other.rule\n")?;
+    let out = verdict("x = 1  # law: ignore[t.danger, other.rule]\n")?;
     assert_eq!(
         out.stdout,
         format!(
@@ -232,7 +261,9 @@ fn pragma_licence_does_not_silence_a_finding_by_itself() -> Outcome {
 
 #[test]
 fn pragma_prose_and_strings_are_not_pragmas() -> Outcome {
-    let out = verdict("# see the ast-grep-ignore docs\nx = '# ast-grep-ignore'\ny = 1  # noqa ast-grep-ignore\n")?;
+    let out = verdict(
+        "# see the ast-grep-ignore docs\n# see law: ignore for it\nx = '# law: ignore[t.danger]'\ny = 1  # noqa law: ignore[t.danger]\nz = 2  # law: ignored[t.danger]\n",
+    )?;
     assert!(passed(&out), "{out:?}");
     Ok(())
 }
@@ -241,7 +272,7 @@ fn pragma_prose_and_strings_are_not_pragmas() -> Outcome {
 fn pragma_is_reported_in_a_file_no_rule_looks_at() -> Outcome {
     let project = Project::with_rules("[\"src\", \"tests\"]", DANGER)?;
     project.dir("src")?;
-    project.file("tests/t.py", "x = 1  # ast-grep-ignore\n")?;
+    project.file("tests/t.py", "x = 1  # law: ignore\n")?;
     let out = project.check(&[])?;
     assert_eq!(
         out.stdout,
@@ -253,7 +284,7 @@ fn pragma_is_reported_in_a_file_no_rule_looks_at() -> Outcome {
 #[test]
 fn pragma_rule_cannot_be_ignored_or_deselected() -> Outcome {
     let project = Project::with_rules("[\"src\"]", DANGER)?;
-    project.file("src/a.py", "x = 1  # ast-grep-ignore\n")?;
+    project.file("src/a.py", "x = 1  # law: ignore\n")?;
     for args in [
         vec!["--ignore", "law.pragma"],
         vec!["--ignore", "law.*"],
@@ -272,7 +303,7 @@ fn pragma_rule_cannot_be_ignored_or_deselected() -> Outcome {
 fn pragma_finding_is_not_silenced_by_an_exception() -> Outcome {
     let out = licensed(
         &licence("law.pragma", "src/a.py", "file", None),
-        "x = 1  # ast-grep-ignore\n",
+        "x = 1  # law: ignore\n",
     )?;
     assert!(
         out.stdout.contains(&format!("src/a.py:1:8: {PRAGMA}: names no rule\n")),
@@ -286,7 +317,7 @@ fn pragma_finding_is_not_silenced_by_an_exception() -> Outcome {
 #[test]
 fn pragma_finding_is_an_error_in_json_with_no_tags() -> Outcome {
     let project = Project::with_rules("[\"src\"]", DANGER)?;
-    project.file("src/a.py", "x = 1  # ast-grep-ignore\n")?;
+    project.file("src/a.py", "x = 1  # law: ignore\n")?;
     let report = project.json(&[])?;
     let finding = &report["findings"][0];
     assert_eq!(finding["rule"], "law.pragma");
@@ -307,7 +338,7 @@ fn renamed(code: &str) -> Result<Project, Box<dyn std::error::Error>> {
 
 #[test]
 fn pragma_former_id_is_one_finding_naming_the_new_id_and_the_rule_still_fires() -> Outcome {
-    let out = renamed("danger(1)  # ast-grep-ignore: danger-old\n")?.check(&[])?;
+    let out = renamed("danger(1)  # law: ignore[danger-old]\n")?.check(&[])?;
     assert_eq!(
         out.stdout,
         format!(
@@ -320,12 +351,11 @@ fn pragma_former_id_is_one_finding_naming_the_new_id_and_the_rule_still_fires() 
 
 #[test]
 fn pragma_former_id_fix_respells_exactly_the_id_and_the_pragma_is_then_judged() -> Outcome {
-    let project =
-        renamed("danger(1)  # ast-grep-ignore: danger-old, other.rule\ny = 2  # ast-grep-ignore: danger-older\n")?;
+    let project = renamed("danger(1)  # law: ignore[danger-old, other.rule]\ny = 2  # law: ignore[danger-older]\n")?;
     let out = project.check(&["--fix"])?;
     assert_eq!(
         std::fs::read_to_string(project.path().join("src/a.py"))?,
-        "danger(1)  # ast-grep-ignore: t.danger, other.rule\ny = 2  # ast-grep-ignore: danger-older\n"
+        "danger(1)  # law: ignore[t.danger, other.rule]\ny = 2  # law: ignore[danger-older]\n"
     );
     assert!(out.stdout.contains("Fixed 1 finding.\n"), "{}", out.stdout);
     assert!(
@@ -353,7 +383,7 @@ fn pragma_former_id_fix_respells_exactly_the_id_and_the_pragma_is_then_judged() 
 
 #[test]
 fn pragma_former_id_fix_then_a_licence_leaves_the_tree_clean() -> Outcome {
-    let project = renamed("danger(1)  # ast-grep-ignore: danger-old\n")?;
+    let project = renamed("danger(1)  # law: ignore[danger-old]\n")?;
     project.config(&format!(
         "roots = [\"src\"]\ncatalogues = [\"cat/\"]\nexceptions = \"{EXCEPTIONS}\"\n"
     ))?;
@@ -366,7 +396,7 @@ fn pragma_former_id_fix_then_a_licence_leaves_the_tree_clean() -> Outcome {
 
 #[test]
 fn pragma_former_id_fix_is_safe_in_the_json_report() -> Outcome {
-    let report = renamed("danger(1)  # ast-grep-ignore: danger-old\n")?.json(&[])?;
+    let report = renamed("danger(1)  # law: ignore[danger-old]\n")?.json(&[])?;
     let finding = &report["findings"]
         .as_array()
         .and_then(|all| all.iter().find(|finding| finding["rule"] == "law.pragma"))

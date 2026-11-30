@@ -374,12 +374,18 @@ fn tach_clean_project_and_a_configuration_warning_pass() -> Outcome {
     };
     for variant in ["ok", "base"] {
         let project = eager(variant)?;
-        let out = project.check_on(&path, &["--select", "natures.*"])?;
+        let out = project.check_on(
+            &path,
+            &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"],
+        )?;
         assert!(passed(&out), "{variant}: {out:?}");
     }
     let replayed = eager("base")?;
     let path = replay(&replayed, "base")?;
-    assert!(passed(&replayed.check_on(&path, &["--select", "natures.*"])?));
+    assert!(passed(&replayed.check_on(
+        &path,
+        &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"]
+    )?));
     Ok(())
 }
 
@@ -398,7 +404,7 @@ fn tach_no_configuration_file_is_a_fault_with_tachs_message_once_per_command() -
         };
         for select in [
             &["--select", "natures.declared-dependency"][..],
-            &["--select", "natures.*"][..],
+            &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"][..],
         ] {
             let out = project.check_on(&path, select)?;
             assert_eq!(out.code, 2, "{label} {select:?}: {out:?}");
@@ -492,7 +498,10 @@ fn tach_cycle_beside_the_external_command_is_a_finding_and_no_fault() -> Outcome
     ] {
         let project = eager(variant)?;
         let path = replay(&project, variant)?;
-        let out = project.check_on(&path, &["--select", "natures.*"])?;
+        let out = project.check_on(
+            &path,
+            &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"],
+        )?;
         assert_eq!(out.code, 1, "{variant}: {out:?}");
         assert_eq!(lines_of(&out, rule).len(), 1, "{variant}: {}", out.stdout);
         assert_eq!(
@@ -526,7 +535,10 @@ fn tach_cycle_with_real_tach_is_the_same_finding_and_no_fault() -> Outcome {
         ("visibility", "natures.visible-dependency"),
     ] {
         let project = eager(variant)?;
-        let out = project.check_on(&path, &["--select", "natures.*"])?;
+        let out = project.check_on(
+            &path,
+            &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"],
+        )?;
         assert_eq!(out.code, 1, "{variant}: {out:?}");
         assert_eq!(lines_of(&out, rule).len(), 1, "{variant}: {}", out.stdout);
         assert!(!out.stdout.contains("fault"), "{variant}: {}", out.stdout);
@@ -749,7 +761,7 @@ fn tach_select_decides_which_of_the_two_commands_run() -> Outcome {
             &["--version", "check --output json", "check-external"],
         ),
         (
-            &["--select", "natures.*"],
+            &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"],
             &["--version", "check --output json", "check-external"],
         ),
         (&["--select", "natures.logic-ports-only"], &[]),
@@ -797,7 +809,17 @@ fn tach_runs_once_per_run_in_the_project_root_even_from_a_subdirectory() -> Outc
 fn tach_report_stamps_the_tool_version_only_when_a_tach_rule_runs() -> Outcome {
     let project = eager("ok")?;
     let path = stubbed(&project, "9.9.9", &clean())?;
-    let out = project.check_on(&path, &["--select", "natures.*", "--output-format", "json"])?;
+    let out = project.check_on(
+        &path,
+        &[
+            "--select",
+            "natures.*",
+            "--ignore",
+            "natures.no-banned-third-party",
+            "--output-format",
+            "json",
+        ],
+    )?;
     let report: Value = serde_json::from_str(&out.stdout)?;
     assert_eq!(
         report["run"]["tools"],
@@ -818,7 +840,17 @@ fn tach_report_stamps_the_real_version() -> Outcome {
         return skip(TACH);
     };
     let project = eager("ok")?;
-    let out = project.check_on(&path, &["--select", "natures.*", "--output-format", "json"])?;
+    let out = project.check_on(
+        &path,
+        &[
+            "--select",
+            "natures.*",
+            "--ignore",
+            "natures.no-banned-third-party",
+            "--output-format",
+            "json",
+        ],
+    )?;
     let report: Value = serde_json::from_str(&out.stdout)?;
     assert_eq!(
         report["run"]["tools"],
@@ -1006,7 +1038,10 @@ fn tach_ignore_against_real_tach_is_silent_to_tach_and_judged_by_law() -> Outcom
     };
     let project = eager("undeclared")?;
     project.file("src/pkg/ui/view.py", "from pkg.low import base  # tach-ignore\n")?;
-    let out = project.check_on(&path, &["--select", "natures.*"])?;
+    let out = project.check_on(
+        &path,
+        &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"],
+    )?;
     assert_eq!(
         out.stdout,
         format!(
@@ -1019,7 +1054,10 @@ fn tach_ignore_against_real_tach_is_silent_to_tach_and_judged_by_law() -> Outcom
         "ex.toml",
         &licence("natures.layer-order", "src/pkg/ui/view.py", "pragma"),
     )?;
-    let ok = project.check_on(&path, &["--select", "natures.*"])?;
+    let ok = project.check_on(
+        &path,
+        &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"],
+    )?;
     assert!(passed(&ok), "{ok:?}");
     Ok(())
 }
@@ -1030,7 +1068,10 @@ fn tach_unused_and_reasonless_ignores_are_reported_by_tach_beside_law_pragmas() 
         return skip(TACH);
     };
     let project = eager("ignores")?;
-    let out = project.check_on(&path, &["--select", "natures.*"])?;
+    let out = project.check_on(
+        &path,
+        &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"],
+    )?;
     let pragmas: Vec<&str> = out.stdout.lines().filter(|line| line.contains(PRAGMA)).collect();
     assert_eq!(pragmas.len(), 3, "{}", out.stdout);
     assert!(!lines_of(&out, "natures.ignore-reason").is_empty(), "{}", out.stdout);

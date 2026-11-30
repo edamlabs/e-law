@@ -25,6 +25,11 @@ pub enum Edit {
         /// Its contents.
         text: String,
     },
+    /// A file removed.
+    Delete {
+        /// The file.
+        path: PathBuf,
+    },
     /// A file moved.
     Move {
         /// Where it was.
@@ -40,6 +45,7 @@ impl Edit {
             Self::Replace { path, bytes, text } => (0, path, path, bytes.start, bytes.end, text),
             Self::Create { path, text } => (1, path, path, 0, 0, text),
             Self::Move { from, to } => (2, from, to, 0, 0, ""),
+            Self::Delete { path } => (3, path, path, 0, 0, ""),
         }
     }
 }

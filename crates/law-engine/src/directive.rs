@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 const IGNORE: &str = "tach-ignore";
 
 /// A `tach-ignore` directive, read by tach's grammar (`# *tach-ignore(?:\(([^)]*)\))?((?:\s+[\w.]+)*)\s*$`, searched
@@ -29,11 +31,22 @@ impl Directive {
         (spaced && modules.iter().all(|module| Self::word(module))).then_some(Self { reason, modules })
     }
 
+    fn opening(comment: &str) -> Option<(usize, Self)> {
+        comment
+            .match_indices('#')
+            .find_map(|(at, _)| Self::after(&comment[at + 1..]).map(|directive| (at, directive)))
+    }
+
     /// The directive of a comment, from the first `#` that opens one; none when the comment holds none tach honours.
     #[must_use]
     pub fn parse(comment: &str) -> Option<Self> {
-        comment
-            .match_indices('#')
-            .find_map(|(at, _)| Self::after(&comment[at + 1..]))
+        Self::opening(comment).map(|(_, directive)| directive)
+    }
+
+    /// What removes the directive from a line: the bytes from the end of what the line holds before the `#` that
+    /// opens it (blanks left out) to the end of the line; the whole line when it holds nothing else.
+    #[must_use]
+    pub fn cut(line: &str) -> Option<Range<usize>> {
+        Self::opening(line).map(|(at, _)| line[..at].trim_end().len()..line.len())
     }
 }

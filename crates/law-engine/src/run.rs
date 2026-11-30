@@ -10,18 +10,19 @@ use ast_grep_language::{LanguageExt, SupportLang};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use law_config::{Loaded, Selection};
-use law_model::{Catalogue, Former, Report, RuleId, Safety, Stamp, Tags, Version};
+use law_model::{Catalogue, Check, Former, Report, RuleId, Safety, Stamp, Tags, Version};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::absolute::Absolute;
 use crate::ancestry::Ancestry;
 use crate::bank::Bank;
 use crate::census::Census;
 use crate::digraph::{Extent, Graph};
 use crate::engine::{Author, BatchEngine, FileEngine, ProjectEngine, Sink};
 use crate::environment::Environment;
-use crate::exception::ExceptionLedger;
+use crate::exception::{ExceptionLedger, Roster};
 use crate::fault::Fault;
 use crate::graph::GraphEngine;
 use crate::outline::Outline;
@@ -53,11 +54,11 @@ pub struct Run {
     tree: TreeEngine,
     graph: GraphEngine,
     relocator: Relocator,
+    absolute: Absolute,
     batch: Vec<Box<dyn BatchEngine>>,
     external: BTreeMap<RuleId, ScopeMatcher>,
     ledger: ExceptionLedger,
-    known: BTreeMap<RuleId, Tags>,
-    former: BTreeMap<Former, RuleId>,
+    roster: Roster,
     messages: BTreeMap<RuleId, String>,
     admitted: Vec<(RuleId, Tags)>,
     pragma: ReservedRule,
@@ -165,8 +166,10 @@ impl Run {
         }
     }
 
+    /// Whether every file's outline is kept while the files are parsed: only a `graph` rule needs the whole project's.
+    /// A move reads them afterwards, and only when a finding asks for it, so a run without one pays nothing.
     fn drawn(&self) -> bool {
-        self.graph.judges() || !self.relocator.is_empty()
+        self.graph.judges()
     }
 
     fn outlined(root: &Path, path: &Path) -> Result<Arc<Outline>, Fault> {
@@ -186,15 +189,16 @@ impl Run {
     ) -> Extent {
         let walked: HashSet<&Path> = files.iter().map(PathBuf::as_path).collect();
         let mut every: BTreeSet<PathBuf> = files.iter().cloned().collect();
-        if explicit {
+        if explicit || !self.drawn() {
             let starts = Self::starts(root, &self.roots, &mut sink.faults);
             let modules = Walk::new(root, &starts);
             sink.faults.extend(modules.faults);
             every.extend(modules.files.iter().cloned());
+            let kept: HashSet<&Path> = outlines.iter().map(|outline| outline.path.as_path()).collect();
             let unread: Vec<&PathBuf> = modules
                 .files
                 .iter()
-                .filter(|path| !walked.contains(path.as_path()) && self.ancestry.named(path).is_some())
+                .filter(|path| !kept.contains(path.as_path()) && self.ancestry.named(path).is_some())
                 .collect();
             let read: Vec<Result<Arc<Outline>, Fault>> =
                 unread.par_iter().map(|path| Self::outlined(root, path)).collect();
@@ -349,6 +353,11 @@ impl Run {
         let former: BTreeMap<Former, RuleId> = rules()
             .flat_map(|rule| rule.formerly.iter().map(|old| (old.clone(), rule.id.clone())))
             .collect();
+        let native: BTreeSet<RuleId> = rules()
+            .filter(|rule| !matches!(rule.check, Check::Ruff(_) | Check::Ty(_) | Check::Tach(_)))
+            .map(|rule| rule.id.clone())
+            .collect();
+        let roster = Roster { known, former, native };
         let messages: BTreeMap<RuleId, String> = rules()
             .map(|rule| (rule.id.clone(), rule.message.as_str().to_owned()))
             .chain(
@@ -370,6 +379,7 @@ impl Run {
                 let metered = !plan.metric.is_empty();
                 let ancestry = Arc::new(Ancestry::new(&loaded.project.root, &config.roots, environment));
                 let relocator = plan.relocator();
+                let absolute = plan.absolute();
                 let (mut files, tree, graph) = plan.engines(Arc::clone(&ancestry), &loaded.project.root);
                 files.push(Box::new(PragmaEngine::new(&loaded.catalogues)));
                 Ok(Self {
@@ -381,11 +391,11 @@ impl Run {
                     tree,
                     graph,
                     relocator,
+                    absolute,
                     batch,
                     external,
                     ledger,
-                    known,
-                    former,
+                    roster,
                     messages,
                     admitted,
                     pragma,
@@ -429,32 +439,28 @@ impl Run {
             (files, outlines, self.joined(running, &mut timings))
         });
         sink.absorb(batch);
+        let read = |path: &Path| fs::read_to_string(root.join(path)).ok();
+        self.absolute.attach(&self.ancestry, &read, &mut sink.findings);
+        let started = Instant::now();
+        walk.dirs.iter().for_each(|dir| self.tree.check(&root, dir, &mut sink));
+        timings.push(Timing::new(TREE, started.elapsed()));
         let started = Instant::now();
         let mut declined = Vec::new();
-        let graph = self
-            .drawn()
+        let graph = (self.drawn() || self.relocator.wants(&sink.findings))
             .then(|| self.graphed(&root, &walk.files, explicit, outlines, &mut sink, &mut declined));
         if graph.is_some() {
             timings.push(Timing::new(GRAPH, started.elapsed()));
         }
-        let started = Instant::now();
-        walk.dirs.iter().for_each(|dir| self.tree.check(&root, dir, &mut sink));
-        timings.push(Timing::new(TREE, started.elapsed()));
         let mut used = self.ledger.unmarked();
         let findings = self.ledger.apply(sink.findings, &mut used);
+        let findings = self.ledger.silence(&sink.pragmas, &self.roster.native, findings);
         let mut reserved = Sink::default();
-        self.ledger.license(
-            &sink.pragmas,
-            &self.known,
-            &self.former,
-            &self.pragma,
-            &mut used,
-            &mut reserved,
-        );
+        self.ledger
+            .license(&sink.pragmas, &self.roster, &self.pragma, &mut used, &mut reserved);
         self.ledger.expired(&self.expired, &mut reserved);
         if !explicit {
             self.ledger
-                .unused(&self.unused, &used, &self.known, &self.admitted, &mut reserved);
+                .unused(&self.unused, &used, &self.roster.known, &self.admitted, &mut reserved);
         }
         faults.extend(sink.faults);
         let run = law_model::Run {

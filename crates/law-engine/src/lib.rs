@@ -1,5 +1,6 @@
 //! The engine trait and the native engines.
 
+mod absolute;
 mod ancestry;
 mod bank;
 mod census;
@@ -16,6 +17,7 @@ mod literal;
 mod members;
 mod mention;
 mod metric;
+mod mirror;
 mod noqa;
 mod outline;
 mod parity;
@@ -40,7 +42,7 @@ pub use digraph::{Extent, Graph};
 pub use directive::Directive;
 pub use engine::{Author, BatchEngine, CaseEngine, FileEngine, ProjectEngine, Sink};
 pub use environment::Environment;
-pub use exception::ExceptionLedger;
+pub use exception::{ExceptionLedger, Roster};
 pub use fault::{Fault, Feature};
 pub use graph::{GraphEngine, GraphRule};
 pub use ignore::Ignore;
@@ -49,7 +51,7 @@ pub use metric::{MetricEngine, MetricRule};
 pub use noqa::Noqa;
 pub use parity::{ParityEngine, ParityRule};
 pub use pattern::{PatternEngine, PatternRule};
-pub use pragma::{Pragma, PragmaEngine};
+pub use pragma::{Form, Pragma, PragmaEngine};
 pub use profile::{ProfileEngine, ProfileRule};
 pub use relocate::ALSO;
 pub use reserved::{Reserved, ReservedRule};

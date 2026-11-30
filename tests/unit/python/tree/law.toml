@@ -1,0 +1,3 @@
+roots = ["src"]
+catalogues = ["eager"]
+select = ["ost.no-init", "ost.single-word-module", "ost.no-relative-import"]

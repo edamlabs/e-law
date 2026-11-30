@@ -1,0 +1,7 @@
+[[exception]]
+rule = "symbolon.no-cast"
+path = "src/shop/providers/drivers/database/psqlpy.py"
+reach = "pragma"
+reason = "psqlpy returns untyped rows; no stub exists yet"
+approved = "damien"
+expires = 2027-03-01

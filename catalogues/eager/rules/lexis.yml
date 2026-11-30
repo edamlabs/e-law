@@ -195,7 +195,7 @@
   message: "a binary assignment is a ternary, never an if/else block"
   tags: {law: "5", set: LEXIS, principle: Expressive}
   severity: error
-  check: {engine: ruff, code: SIM108}
+  check: {engine: ruff, code: SIM108, detail: true}
   fix: {safety: unsafe}
   cases:
     valid:
@@ -210,13 +210,20 @@
   message: "expressions over statements: a list built in a loop is a comprehension"
   tags: {law: "7", set: LEXIS, principle: Expressive}
   severity: error
-  check: {engine: ruff, code: PERF401}
-  fix: {safety: none, reason: "ruff fixes it only in preview"}
+  check:
+    engine: ruff
+    code: PERF401
+    settings:
+      lint.preview: true
+  fix: {safety: unsafe}
   cases:
     valid:
       - "def double(items: list[int]) -> list[int]:\n    return [item * 2 for item in items]\n"
     invalid:
       - "def double(items: list[int]) -> list[int]:\n    out = []\n    for item in items:\n        out.append(item * 2)\n    return out\n"
+    fixed:
+      - code: "def double(items: list[int]) -> list[int]:\n    out = []\n    for item in items:\n        out.append(item * 2)\n    return out\n"
+        expect: "def double(items: list[int]) -> list[int]:\n    out = [item * 2 for item in items]\n    return out\n"
 
 - id: lexis.no-abc-port
   message: "a port is a Protocol, never an ABC: structure meets it, no implementer inherits a base to be one"
@@ -278,3 +285,117 @@
       - "@dataclasses.dataclass(kw_only=True)\nclass Row:\n    id: int\n"
       - "@dataclass(frozen=True)  # slots=True\nclass Row:\n    id: int\n"
       - "@dataclass  # slots=True\nclass Row:\n    id: int\n"
+
+- id: lexis.no-list-in-call
+  message: "a list built to feed sum, min, max, any or all is a generator: drop the brackets, and any/all stop at the first answer"
+  tags: {law: "3", set: LEXIS, principle: Economical}
+  severity: error
+  check:
+    engine: ruff
+    code: C419
+    settings:
+      lint.preview: true
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - "total = sum(n * 2 for n in items)\nfound = any(n for n in items)\n"
+      - "rows = [n * 2 for n in items]\ntotal = sum(rows)\n"
+    invalid:
+      - "total = sum([n * 2 for n in items])\n"
+      - "found = any([n for n in items if n])\n"
+      - "lowest = min([len(n) for n in items])\n"
+    fixed:
+      - code: "total = sum([n * 2 for n in items])\n"
+        expect: "total = sum(n * 2 for n in items)\n"
+      - code: "found = all([n for n in items if n])\n"
+        expect: "found = all(n for n in items if n)\n"
+
+- id: lexis.no-list-in-set
+  message: "set([... for ...]) builds a list to throw it away: a set comprehension `{... for ...}`"
+  tags: {law: "3", set: LEXIS, principle: Economical}
+  severity: error
+  check: {engine: ruff, code: C403}
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - "names = {n.name for n in items}\n"
+      - "names = set(items)\n"
+    invalid:
+      - "names = set([n.name for n in items])\n"
+    fixed:
+      - code: "names = set([n.name for n in items])\n"
+        expect: "names = {n.name for n in items}\n"
+
+- id: lexis.no-double-cast
+  message: "a collection cast inside a cast copies twice: sorted, set, tuple and list take the iterable itself"
+  tags: {law: "3", set: LEXIS, principle: Economical}
+  severity: error
+  check: {engine: ruff, code: C414}
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - "ranked = sorted(items)\nunique = set(items)\n"
+    invalid:
+      - "ranked = sorted(list(items))\n"
+      - "unique = set(sorted(items))\n"
+    fixed:
+      - code: "ranked = sorted(list(items))\n"
+        expect: "ranked = sorted(items)\n"
+
+- id: lexis.no-list-to-consumer
+  message: "list(x) fed to sum, min, max, any, all or frozenset is a copy nobody reads twice: pass x itself"
+  tags: {law: "3", set: LEXIS, principle: Economical}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check:
+    engine: pattern
+    rule:
+      any:
+        - pattern: $CONSUMER(list($ARG))
+        - pattern: $CONSUMER(list($ARG), $$$REST)
+        - pattern: $CONSUMER(list($ELEM for $VAR in $ITER))
+    constraints:
+      CONSUMER: {regex: '^(sum|min|max|any|all|frozenset)$'}
+  fix: {safety: none, reason: "dropping list() is exact for sum, min and max, but any and all then stop at the first answer, which a generator with side effects may not survive: the author reads the source"}
+  cases:
+    valid:
+      - "total = sum(items)\n"
+      - "rows = list(stream)\ntotal = sum(rows)\nbiggest = max(rows)\n"
+      - "ranked = sorted(items)\n"
+    invalid:
+      - "total = sum(list(items))\n"
+      - "found = any(list(n for n in items))\n"
+      - "biggest = max(list(items), key=len)\n"
+
+- id: lexis.no-dunder-getter
+  message: "no method that does what a dunder does: the object answers `str(x)`, `x == y`, `len(x)`, `bool(x)`, `x[k]`, `hash(x)` and `x < y` itself, so `to_str`, `equals`, `is_empty`, `get_item`, `hash_code` or `compare_to` become `__str__`, `__eq__`, `__bool__`, `__getitem__`, `__hash__` or `__lt__`"
+  tags: {law: "8", set: LEXIS, principle: Expressive}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: function_definition
+      inside: {kind: class_definition, stopBy: {kind: function_definition}}
+      any:
+        - all:
+            - has: {field: name, regex: '^(to_str|to_string|to_repr|is_empty|get_length|hash_code)$'}
+            - has: {field: parameters, regex: '^\(\s*self\s*,?\s*\)$'}
+        - all:
+            - has: {field: name, regex: '^(equals|is_equal|compare_to|get_item)$'}
+            - has: {field: parameters, regex: '^\(\s*self\s*,\s*[^,]+\)$'}
+  fix: {safety: none, reason: "renaming the method to its dunder changes how every caller reaches it, and the dunder's contract (arity, return type) is the author's to meet"}
+  cases:
+    valid:
+      - "class Money:\n    def __str__(self) -> str:\n        return f'{self.amount}'\n"
+      - "def to_str(value: int) -> str:\n    return str(value)\n"
+      - "class Money:\n    def to_cents(self) -> int:\n        return self.cents\n"
+      - "class Convertor:\n    def to_string(self, value: int) -> str:\n        return str(value)\n"
+      - "class Queue:\n    async def is_empty(self, task_id: str) -> bool: ...\n"
+    invalid:
+      - "class Money:\n    def to_str(self) -> str:\n        return f'{self.amount}'\n"
+      - "class Money:\n    def equals(self, other: 'Money') -> bool:\n        return self.cents == other.cents\n"
+      - "class Basket:\n    @property\n    def is_empty(self) -> bool:\n        return not self.items\n"
+      - "class Basket:\n    async def get_item(self, key: str) -> Item: ...\n"

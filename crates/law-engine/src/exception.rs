@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
@@ -6,10 +6,21 @@ use law_model::{Edit, Exception, Finding, Fix, Former, Reach, RuleId, Safety, Ta
 
 use crate::engine::Sink;
 use crate::fault::Fault;
-use crate::pragma::Pragma;
+use crate::pragma::{Form, Pragma};
 use crate::reserved::ReservedRule;
 
 const BARE: &str = "names no rule";
+
+/// The rules a run knows, as pragmas see them.
+#[derive(Debug, Clone)]
+pub struct Roster {
+    /// Every rule, the reserved ones among them, with its tags.
+    pub known: BTreeMap<RuleId, Tags>,
+    /// The id each former id of a rule became.
+    pub former: BTreeMap<Former, RuleId>,
+    /// The rules of the native engines: the only ones a `law: ignore` can silence.
+    pub native: BTreeSet<RuleId>,
+}
 
 /// The declared exceptions of a run, split at load into those that hold and those past their date.
 #[derive(Debug, Clone)]
@@ -62,26 +73,44 @@ impl ExceptionLedger {
         (format!("{old} is now {new}"), fix)
     }
 
-    fn verdict(
-        &self,
-        pragma: &Pragma,
-        id: &str,
-        known: &BTreeMap<RuleId, Tags>,
-        former: &BTreeMap<Former, RuleId>,
-        used: &mut [bool],
-    ) -> Option<(String, Option<Fix>)> {
+    fn verdict(&self, pragma: &Pragma, id: &str, roster: &Roster, used: &mut [bool]) -> Option<(String, Option<Fix>)> {
         let rule = id.parse::<RuleId>().ok();
-        let renamed = id.parse::<Former>().ok().and_then(|old| former.get(&old));
+        let renamed = id.parse::<Former>().ok().and_then(|old| roster.former.get(&old));
         match (
             renamed,
-            rule.as_ref().and_then(|rule| known.get(rule).map(|tags| (rule, tags))),
+            rule.as_ref()
+                .and_then(|rule| roster.known.get(rule).map(|tags| (rule, tags))),
         ) {
             (Some(new), _) => Some(Self::respelled(pragma, id, new)),
             (None, None) => Some((format!("{id} is not a rule"), None)),
+            (None, Some((rule, _))) if pragma.form != Form::Tool && !roster.native.contains(rule) => {
+                Some((format!("{id} is not silenced by a law pragma"), None))
+            }
             (None, Some((rule, tags))) => (!self
                 .mark(used, |exception| Self::licenses(exception, rule, tags, &pragma.path)))
             .then(|| (format!("{id} has no registered exception"), None)),
         }
+    }
+
+    fn form(pragma: &Pragma) -> Option<(String, Option<Fix>)> {
+        pragma.respelled().map(|(bytes, text)| {
+            let fix = Fix {
+                safety: Safety::Safe,
+                edits: vec![Edit::Replace {
+                    path: pragma.path.clone(),
+                    bytes,
+                    text: text.clone(),
+                }],
+            };
+            (format!("ast-grep-ignore is now {text}"), Some(fix))
+        })
+    }
+
+    fn names(pragma: &Pragma, finding: &Finding) -> bool {
+        pragma.form != Form::Tool
+            && pragma.path == finding.path
+            && pragma.covers(finding.span.start.line)
+            && pragma.ids.contains(finding.rule.as_str())
     }
 
     /// The exceptions of a file, from the project root, as of a day.
@@ -126,14 +155,33 @@ impl ExceptionLedger {
             .collect()
     }
 
+    /// The findings no licensed `law: ignore` or `ast-grep-ignore` silences: a pragma silences the findings of the
+    /// native rules it names at its anchor line, in its file, when a live `pragma` exception covers that rule and
+    /// path. Reserved and external rules are never silenced.
+    #[must_use]
+    pub fn silence(&self, pragmas: &[Pragma], native: &BTreeSet<RuleId>, findings: Vec<Finding>) -> Vec<Finding> {
+        let silenced = |finding: &Finding| {
+            native.contains(&finding.rule)
+                && pragmas
+                    .iter()
+                    .filter(|pragma| Self::names(pragma, finding))
+                    .any(|pragma| {
+                        self.live
+                            .iter()
+                            .any(|exception| Self::licenses(exception, &finding.rule, &finding.tags, &pragma.path))
+                    })
+        };
+        findings.into_iter().filter(|finding| !silenced(finding)).collect()
+    }
+
     /// One finding, signed by the reserved rule, per id a pragma names that no live `pragma` exception licenses
-    /// there, or that no rule has — a former id of a rule, with a safe fix respelling it, in place of both; for a pragma any one id licenses, one for its first id when none does — and one
-    /// per pragma naming no id; each licence that held marked in `used`.
+    /// there, or that no rule has — a former id of a rule, with a safe fix respelling it, in place of both; for a pragma any one id licenses, one for its first id when none does — one
+    /// per pragma naming no id, and one per `ast-grep-ignore`, with the safe fix that respells it; each licence that
+    /// held marked in `used`.
     pub fn license(
         &self,
         pragmas: &[Pragma],
-        known: &BTreeMap<RuleId, Tags>,
-        former: &BTreeMap<Former, RuleId>,
+        roster: &Roster,
         rule: &ReservedRule,
         used: &mut [bool],
         sink: &mut Sink,
@@ -147,13 +195,14 @@ impl ExceptionLedger {
                     let verdicts: Vec<Option<(String, Option<Fix>)>> = pragma
                         .ids
                         .iter()
-                        .map(|id| self.verdict(pragma, id, known, former, used))
+                        .map(|id| self.verdict(pragma, id, roster, used))
                         .collect();
-                    match (pragma.any, verdicts.iter().any(Option::is_none)) {
+                    let judged: Vec<(String, Option<Fix>)> = match (pragma.any, verdicts.iter().any(Option::is_none)) {
                         (true, true) => Vec::new(),
                         (true, false) => verdicts.into_iter().flatten().take(1).collect(),
                         (false, _) => verdicts.into_iter().flatten().collect(),
-                    }
+                    };
+                    judged.into_iter().chain(Self::form(pragma)).collect()
                 };
                 details.into_iter().map(move |detail| (pragma, detail))
             })

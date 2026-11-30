@@ -7,6 +7,7 @@ mod cli;
 mod commit;
 mod coverage;
 mod exit;
+mod mirror;
 mod project;
 mod report;
 mod rule;

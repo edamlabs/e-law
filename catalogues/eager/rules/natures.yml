@@ -313,7 +313,7 @@
   tags: {law: "23", set: NATURES, principle: Rooted}
   severity: error
   check: {engine: tach, code: UnusedIgnoreDirective}
-  fix: {safety: none, reason: "tach reports the directive, not its span inside the comment, so its removal is left to the hand"}
+  fix: {safety: safe}
   cases:
     valid:
       - files:
@@ -350,6 +350,109 @@
             unused_ignore_directives = "error"
             require_ignore_directive_reasons = "error"
           src/pkg/a.py: "import os  # tach-ignore(legacy) pkg.b\n"
+          src/pkg/b.py: "y = 1\n"
+    fixed:
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "import os  # tach-ignore(legacy) pkg.b\n"
+          src/pkg/b.py: "y = 1\n"
+        expect:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "import os\n"
+          src/pkg/b.py: "y = 1\n"
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "import os\n    # tach-ignore(legacy) pkg.b\nx = 1\n"
+          src/pkg/b.py: "y = 1\n"
+        expect:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "import os\nx = 1\n"
+          src/pkg/b.py: "y = 1\n"
+      - files:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "import os  # tach-ignore(legacy) pkg.b\r\n# tach-ignore(own line) pkg.b\r\nx = 1\r\n"
+          src/pkg/b.py: "y = 1\n"
+        expect:
+          tach.toml: |
+            source_roots = ["src"]
+
+            [[modules]]
+            path = "pkg.a"
+            depends_on = []
+
+            [[modules]]
+            path = "pkg.b"
+            depends_on = []
+
+            [rules]
+            unused_ignore_directives = "error"
+            require_ignore_directive_reasons = "error"
+          src/pkg/a.py: "import os\r\nx = 1\r\n"
           src/pkg/b.py: "y = 1\n"
 
 - id: natures.ignore-reason
@@ -717,3 +820,63 @@
     invalid:
       - files:
           src/pkg/providers/drivers/psqlpy.py: "class PsqlpyDriver: ...\n"
+
+- id: natures.no-banned-third-party
+  message: "a package the house refuses is never imported: configuration is read by `pydantic-settings` at the composition root, never by `python-dotenv` or `dynaconf`"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: error
+  check:
+    engine: ruff
+    code: TID251
+    message: '^`(dotenv|dynaconf)'
+    settings:
+      lint.flake8-tidy-imports.banned-api:
+        dotenv: {msg: "read configuration with pydantic-settings at the composition root"}
+        dynaconf: {msg: "read configuration with pydantic-settings at the composition root"}
+  fix: {safety: none, reason: "the cluster that holds the values, and the settings class that reads them, are the author's to write"}
+  cases:
+    valid:
+      - path: src/pkg/infra/settings.py
+        code: "from pydantic_settings import BaseSettings\n\n\nclass Settings(BaseSettings): ...\n"
+    invalid:
+      - path: src/pkg/infra/settings.py
+        code: "from dotenv import load_dotenv\n\nload_dotenv()\n"
+      - path: src/pkg/infra/settings.py
+        code: "import dynaconf\n\nsettings = dynaconf.Dynaconf()\n"
+
+- id: natures.one-composition-root
+  message: "only the composition root names a concretion: a driver or an adapter is imported by the lifespan, an entrypoint or the dependency chain, and everything else is handed it through its port"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  scope:
+    include: ["src/**/*.py"]
+  severity: warning
+  check:
+    engine: graph
+    aspect: edge
+    importers: ["src/**"]
+    targets: ["src/**/providers/drivers/**", "src/**/providers/adapters/**"]
+    entries: ["src/**/lifespan/**", "src/**/lifespan.py", "src/**/main.py", "src/**/__main__.py", "src/**/app.py", "src/**/deps.py", "src/**/runtime/**"]
+  fix: {safety: none, reason: "the module takes the port instead of the class, and the root that passes the concretion in is the author's to wire"}
+  cases:
+    valid:
+      - files:
+          src/pkg/api/lifespan/providers.py: "from pkg.providers.drivers.db.psqlpy import PsqlpyDriver\n"
+          src/pkg/providers/drivers/db/psqlpy.py: "class PsqlpyDriver: ...\n"
+      - files:
+          src/pkg/engines/store.py: "from pkg.ports.database import DatabasePort\n"
+          src/pkg/ports/database.py: "class DatabasePort: ...\n"
+      - files:
+          src/pkg/providers/drivers/db/psqlpy.py: "from pkg.providers.drivers.db import base\n"
+          src/pkg/providers/drivers/db/base.py: "class Base: ...\n"
+      - files:
+          src/pkg/engines/store.py: "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.providers.drivers.db.psqlpy import PsqlpyDriver\n"
+          src/pkg/providers/drivers/db/psqlpy.py: "class PsqlpyDriver: ...\n"
+    invalid:
+      - files:
+          src/pkg/engines/store.py: "from pkg.providers.drivers.db.psqlpy import PsqlpyDriver\n"
+          src/pkg/providers/drivers/db/psqlpy.py: "class PsqlpyDriver: ...\n"
+      - files:
+          src/pkg/cli/commands/keys.py: "import pkg.providers.adapters.crypto.argon\n"
+          src/pkg/providers/adapters/crypto/argon.py: "class ArgonAdapter: ...\n"

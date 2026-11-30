@@ -7,8 +7,8 @@ use std::sync::OnceLock;
 use std::thread;
 
 use law_config::{Loaded, Selection};
-use law_engine::{BatchEngine, Sink};
-use law_model::{RuleId, Severity, Span};
+use law_engine::{BatchEngine, Directive, Sink};
+use law_model::{Edit, Fix, FixPolicy, Rule, RuleId, Safety, Severity, Span};
 
 use crate::boundary::{TachCommand, TachDetails, TachDiagnostic, TachDocument, TachError, TachKind, TachSeverity};
 use crate::fault::{Failure, Fault};
@@ -23,13 +23,16 @@ const HERE: &str = ".";
 const FOUND: [i32; 2] = [0, 1];
 const PANICKED: &str = "reading a tach command panicked";
 const LINELESS: &str = "tach gives no line";
+const UNUSED: &str = "UnusedIgnoreDirective";
+const BREAKS: [&str; 3] = ["\r\n", "\n", "\r"];
 
 type Placed<'a> = (u32, &'a TachKind, TachSeverity, bool);
 
 /// The tach engine: one `tach check --output json` per run when a selected rule asks a kind it reports, one
 /// `tach check-external` beside it when a selected rule asks a third-party kind, and `tach --version` beside both;
 /// tach reads the whole project, its diagnostics kept within the paths of the run — those of the project, at
-/// `tach.toml`'s first line, always — and signed by the rules they route to; tach offers no fix.
+/// `tach.toml`'s first line, always — and signed by the rules they route to; tach offers no fix, so the one fix a
+/// rule can carry is e-law's own: an unused `tach-ignore` removed from its line.
 #[derive(Debug, Clone)]
 pub struct TachEngine {
     path: PathBuf,
@@ -111,15 +114,50 @@ impl TachEngine {
         }
     }
 
+    fn safety(policy: &FixPolicy) -> Option<Safety> {
+        match policy {
+            FixPolicy::Safe => Some(Safety::Safe),
+            FixPolicy::Unsafe => Some(Safety::Unsafe),
+            FixPolicy::None { .. } => None,
+        }
+    }
+
+    /// The directive of an unused-ignore line removed: its comment and the blanks before it, or the whole line,
+    /// break included, when the comment is all it holds.
+    fn removal(rule: &Rule, kind: &TachKind, path: &Path, text: &str, span: &Span) -> Option<Fix> {
+        let safety = Self::safety(&rule.fix).filter(|_| kind.name == UNUSED)?;
+        let line = text.get(span.bytes.clone())?;
+        let cut = Directive::cut(line)?;
+        let start = span.bytes.start + cut.start;
+        let end = span.bytes.start + cut.end;
+        let broken = BREAKS
+            .iter()
+            .find(|brk| text[end..].starts_with(**brk))
+            .map_or(0, |brk| brk.len());
+        let bytes = if cut.start == 0 {
+            start..end + broken
+        } else {
+            start..end
+        };
+        Some(Fix {
+            safety,
+            edits: vec![Edit::Replace {
+                path: path.to_owned(),
+                bytes,
+                text: String::new(),
+            }],
+        })
+    }
+
     fn sign(
         &self,
         kind: &TachKind,
         severity: TachSeverity,
-        path: &Path,
-        span: &Span,
+        place: (&Path, &str, &Span),
         sink: &mut Sink,
         placed: bool,
     ) -> Option<Failure> {
+        let (path, text, span) = place;
         let Some(line) = kind.line() else {
             return Some(Failure::Unknown {
                 kind: kind.name.clone(),
@@ -128,7 +166,13 @@ impl TachEngine {
         let line = if placed { line } else { format!("{line}: {LINELESS}") };
         let rating = Self::rating(severity);
         self.route.route(&kind.name).into_iter().for_each(|rule| {
-            sink.report(rule, path, span.clone(), Some(&line), None);
+            sink.report(
+                rule,
+                path,
+                span.clone(),
+                Some(&line),
+                Self::removal(rule, kind, path, text, span),
+            );
             sink.findings
                 .last_mut()
                 .into_iter()
@@ -146,7 +190,7 @@ impl TachEngine {
         placed
             .iter()
             .filter_map(|(line, kind, severity, at)| match lines.line(*line) {
-                Some(span) => self.sign(kind, *severity, path, &span, sink, *at),
+                Some(span) => self.sign(kind, *severity, (path, &text, &span), sink, *at),
                 None => Some(Failure::Place {
                     path: path.to_owned(),
                     line: *line,
@@ -215,7 +259,7 @@ impl TachEngine {
             .filter_map(|diagnostic| match (diagnostic, diagnostic.details()) {
                 (_, TachDetails::Configuration(kind)) => Self::configured(kind, diagnostic.severity()),
                 (TachDiagnostic::Global(_), TachDetails::Code(kind)) => {
-                    self.sign(kind, diagnostic.severity(), &config, &Sink::origin(), sink, true)
+                    self.sign(kind, diagnostic.severity(), (&config, "", &Sink::origin()), sink, true)
                 }
                 (TachDiagnostic::Located(located), TachDetails::Code(kind)) => {
                     if Self::within(paths, &located.file_path) {

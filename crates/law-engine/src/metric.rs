@@ -6,7 +6,7 @@ use law_model::{FixPolicy, Kind, Measure, MetricSpec, Profile, Rule, Safety};
 use crate::engine::{FileEngine, Sink};
 use crate::fault::Fault;
 use crate::outline::Outline;
-use crate::relocate::Relocating;
+use crate::relocate::{Relocating, Way};
 use crate::scope::ScopeMatcher;
 use crate::source::Source;
 
@@ -103,7 +103,7 @@ impl MetricRule {
         self.moves.map(|safety| Relocating {
             rule: self.rule.id.clone(),
             safety,
-            profiles: self.profiles.clone(),
+            way: Way::Package(self.profiles.clone()),
         })
     }
 

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use law_model::{GraphAspect, GraphSpec, Rule};
+use law_model::{Glob, GraphAspect, GraphSpec, Rule};
 
 use crate::digraph::Graph;
 use crate::engine::{ProjectEngine, Sink};
@@ -58,6 +58,34 @@ impl GraphRule {
             .for_each(|path| sink.report(&self.rule, path, Sink::origin(), Some(ORPHAN), None));
     }
 
+    fn edges(&self, graph: &Graph, asked: Option<&HashSet<&Path>>, sink: &mut Sink) {
+        let nodes = graph.nodes();
+        let inside = |globs: &[Glob], path: &Path| globs.iter().any(|glob| glob.matches(path));
+        graph
+            .edges()
+            .iter()
+            .filter(|edge| !edge.typing)
+            .filter(|edge| {
+                let (from, to) = (&nodes[edge.from].path, &nodes[edge.to].path);
+                inside(&self.spec.targets, to)
+                    && !inside(&self.spec.targets, from)
+                    && !inside(&self.spec.entries, from)
+                    && (self.spec.importers.is_empty() || inside(&self.spec.importers, from))
+                    && self.scope.admits(from)
+                    && asked.is_none_or(|asked| asked.contains(from.as_path()))
+            })
+            .for_each(|edge| {
+                let detail = format!("{}{ARROW}{}", nodes[edge.from].name, nodes[edge.to].name);
+                sink.report(
+                    &self.rule,
+                    &nodes[edge.from].path,
+                    edge.span.clone(),
+                    Some(&detail),
+                    None,
+                );
+            });
+    }
+
     /// A rule over the import graph.
     #[must_use]
     pub fn new(rule: &Rule, spec: &GraphSpec, scope: ScopeMatcher) -> Self {
@@ -88,6 +116,7 @@ impl ProjectEngine for GraphEngine {
         self.rules.iter().for_each(|rule| match rule.spec.aspect {
             GraphAspect::Cycle => rule.cycles(graph, asked, sink),
             GraphAspect::Orphan => rule.orphans(graph, sink),
+            GraphAspect::Edge => rule.edges(graph, asked, sink),
         });
     }
 }

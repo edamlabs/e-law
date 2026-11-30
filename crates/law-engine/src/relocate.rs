@@ -14,16 +14,16 @@ use crate::mention::Others;
 use crate::source::Syntax;
 
 const IMPORT: &str = "import_statement";
-const FROM: &str = "import_from_statement";
+pub(crate) const FROM: &str = "import_from_statement";
 const ALIASED: &str = "aliased_import";
-const RELATIVE: &str = "relative_import";
+pub(crate) const RELATIVE: &str = "relative_import";
 const ATTRIBUTE: &str = "attribute";
 const IDENTIFIER: &str = "identifier";
 const STRING: &str = "string";
 const TYPE: &str = "type";
 const NAME: &str = "name";
 const ALIAS: &str = "alias";
-const MODULE: &str = "module_name";
+pub(crate) const MODULE: &str = "module_name";
 const OBJECT: &str = "object";
 const DOT: char = '.';
 const QUOTES: [char; 2] = ['"', '\''];
@@ -36,6 +36,7 @@ const JOINT: &str = "; ";
 pub const ALSO: &str = ": also named in ";
 const PYTHON: &str = "py";
 const PACKAGE: &str = "__init__";
+const UNDERSCORE: char = '_';
 
 /// Why a module cannot be moved with every import of it rewritten exactly: the house writes no relative import, and
 /// the engine does not guess what one meant.
@@ -47,6 +48,12 @@ pub(crate) enum Refusal {
     /// A relative import inside the module, which means something else one folder deeper.
     #[error("{}:{line}: a relative import in the module changes meaning where it moves", path.display())]
     Within { path: PathBuf, line: usize },
+    /// A move that puts a module where a folder of the same name would hide what is under it: `a.py` beside `a/`.
+    #[error("{}: a module of the name hides the folder the move makes", path.display())]
+    Shadowed { path: PathBuf },
+    /// Two moves of one fix that rewrite the same import.
+    #[error("{}: the moves rewrite one import twice", path.display())]
+    Tangled { path: PathBuf },
     /// A module of the graph that could not be read.
     #[error("{}: unreadable", path.display())]
     Unread { path: PathBuf },
@@ -90,11 +97,23 @@ struct Found {
 /// An item of a `from` import that names the module: the item, the dotted name it gives, the name it binds.
 type Named<'a> = (Syntax<'a>, String, String);
 
-/// A rule whose fix moves a module over its measure into a package, and the profiles whose homes it judges.
+/// Where the modules a rule flags are moved to.
+pub(crate) enum Way {
+    /// A module over its measure becomes a package, `<dir>/<name>.py` to `<dir>/<name>/<kind>.py`, `<kind>` the kind
+    /// of the profile whose home it sits in.
+    Package(Vec<Profile>),
+    /// A module whose name holds underscores goes into the folders they stand for: `a_b.py` to `a/b.py`.
+    Split,
+    /// Every module under a folder goes under a sibling folder of that name: `<dir>/<name>/` to
+    /// `<dir>/<under>/<name>/`.
+    Nest(String),
+}
+
+/// A rule whose fix moves modules, where to, and the safety of the fix.
 pub(crate) struct Relocating {
     pub(crate) rule: RuleId,
     pub(crate) safety: Safety,
-    pub(crate) profiles: Vec<Profile>,
+    pub(crate) way: Way,
 }
 
 /// The rules that move modules.
@@ -114,15 +133,54 @@ pub(crate) struct Refused {
 impl Relocating {
     /// Where a module in a home goes: `<dir>/<name>/<kind>.py`; none when it is already a `<kind>.py` or a package's
     /// `__init__`.
-    fn target(&self, path: &Path) -> Option<PathBuf> {
-        let kind = self
-            .profiles
+    fn package(profiles: &[Profile], path: &Path) -> Option<PathBuf> {
+        let kind = profiles
             .iter()
             .find(|profile| profile.home.iter().any(|glob| glob.matches(path)))?
             .kind
             .as_str();
         let stem = path.file_stem()?.to_str()?;
         (stem != kind && stem != PACKAGE).then(|| path.with_extension("").join(kind).with_extension(PYTHON))
+    }
+
+    /// Where a module whose name holds underscores goes, each word a folder but the last; none when a word is empty
+    /// (`_private`, `a__b`) or the entry is no module.
+    pub(crate) fn split(path: &Path) -> Option<PathBuf> {
+        let stem = path.file_stem()?.to_str()?;
+        let words: Vec<&str> = stem.split(UNDERSCORE).collect();
+        let (last, folders) = words.split_last()?;
+        (path.extension().is_some_and(|extension| extension == PYTHON)
+            && !folders.is_empty()
+            && words.iter().all(|word| !word.is_empty()))
+        .then(|| {
+            path.parent()
+                .unwrap_or_else(|| Path::new(""))
+                .join(folders.iter().collect::<PathBuf>())
+                .join(last)
+                .with_extension(PYTHON)
+        })
+    }
+
+    /// Every module of the folder at `dir` and where it goes under `under`.
+    fn nest(dir: &Path, under: &str, files: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
+        let parent = dir.parent().unwrap_or_else(|| Path::new(""));
+        let name = dir.file_name().unwrap_or_default();
+        files
+            .iter()
+            .filter(|file| file.extension().is_some_and(|extension| extension == PYTHON))
+            .filter_map(|file| file.strip_prefix(dir).ok().map(|inside| (file, inside)))
+            .map(|(file, inside)| (file.clone(), parent.join(under).join(name).join(inside)))
+            .collect()
+    }
+
+    /// The modules a finding at `path` moves, and where each goes; none when the entry cannot be moved.
+    fn moves(&self, path: &Path, files: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
+        let one = |to: Option<PathBuf>| to.map(|to| (path.to_owned(), to)).into_iter().collect();
+        match &self.way {
+            Way::Package(profiles) => one(Self::package(profiles, path)),
+            Way::Split => one(Self::split(path)),
+            Way::Nest(under) => Self::nest(path, under, files),
+        }
     }
 }
 
@@ -137,19 +195,29 @@ impl Relocator {
         self.rules.is_empty()
     }
 
+    /// Whether any of the findings is one a rule that moves modules found.
+    pub(crate) fn wants(&self, findings: &[Finding]) -> bool {
+        findings
+            .iter()
+            .any(|finding| self.rules.iter().any(|rule| rule.rule == finding.rule))
+    }
+
     /// The fix of every finding of a rule that moves, where its module can be moved; those that cannot, refused.
     pub(crate) fn attach(&self, relocation: &Relocation<'_>, findings: &mut [Finding]) -> Vec<Refused> {
         findings
             .iter_mut()
             .filter_map(|finding| {
                 let rule = self.rules.iter().find(|rule| rule.rule == finding.rule)?;
-                let to = rule.target(&finding.path)?;
-                match relocation.edits(&finding.path, &to) {
+                let moves = rule.moves(&finding.path, relocation.files);
+                if moves.is_empty() {
+                    return None;
+                }
+                match relocation.moves(&moves) {
                     Ok(edits) => {
                         finding.message.extend(
-                            relocation
-                                .mentions(&finding.path)
-                                .into_iter()
+                            moves
+                                .iter()
+                                .flat_map(|(from, _)| relocation.mentions(from))
                                 .flat_map(|mention| [LF, ALSO].into_iter().map(str::to_owned).chain([mention])),
                         );
                         finding.fix = Some(Fix {
@@ -207,6 +275,50 @@ impl<'a> Relocation<'a> {
         self.root
             .map(|root| self.others.get_or_init(|| Others::new(root)))
             .map_or_else(Vec::new, |others| others.mentions(&self.ancestry.spellings(from), from))
+    }
+
+    /// The folders a move makes that a module of the same name beside them would hide.
+    fn shadows(&self, from: &Path, to: &Path) -> Result<(), Refusal> {
+        let floor = from.parent().map_or(0, |parent| parent.components().count());
+        let shadow = to
+            .parent()
+            .into_iter()
+            .flat_map(Path::ancestors)
+            .take_while(|dir| dir.components().count() > floor)
+            .map(|dir| dir.with_extension(PYTHON))
+            .find(|module| module != from && (self.read)(module).is_some());
+        shadow.map_or(Ok(()), |path| Err(Refusal::Shadowed { path }))
+    }
+
+    /// The edits of several moves at once: each module's, the replacements pooled and ordered, the moves after them;
+    /// none when two moves rewrite the same bytes of a file differently.
+    pub(crate) fn moves(&self, moves: &[(PathBuf, PathBuf)]) -> Result<Vec<Edit>, Refusal> {
+        let mut replaced: BTreeMap<PathBuf, Vec<(Range<usize>, String)>> = BTreeMap::new();
+        let mut renames = Vec::new();
+        for (from, to) in moves {
+            self.shadows(from, to)?;
+            for edit in self.edits(from, to)? {
+                match edit {
+                    Edit::Replace { path, bytes, text } => replaced.entry(path).or_default().push((bytes, text)),
+                    other => renames.push(other),
+                }
+            }
+        }
+        let mut edits = Vec::new();
+        for (path, mut ones) in replaced {
+            ones.sort_by_key(|(bytes, _)| (bytes.start, bytes.end));
+            ones.dedup();
+            if ones.windows(2).any(|pair| pair[1].0.start < pair[0].0.end) {
+                return Err(Refusal::Tangled { path });
+            }
+            edits.extend(ones.into_iter().map(|(bytes, text)| Edit::Replace {
+                path: path.clone(),
+                bytes,
+                text,
+            }));
+        }
+        edits.extend(renames);
+        Ok(edits)
     }
 
     /// The edits that move the module at `from` to `to` and rewrite, exactly, every import of it in the project and
@@ -353,7 +465,11 @@ impl Moving<'_> {
                 let (parent, last) = renamed
                     .rsplit_once(DOT)
                     .ok_or_else(|| Refusal::Unnamed { path: path.to_owned() })?;
-                Ok(format!("from {parent} import {last} as {binding}"))
+                Ok(if last == binding {
+                    format!("from {parent} import {last}")
+                } else {
+                    format!("from {parent} import {last} as {binding}")
+                })
             })
             .collect::<Result<Vec<String>, Refusal>>()?;
         let range = node.range();

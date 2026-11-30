@@ -97,16 +97,29 @@ fn diagnostic(file: &str, code: &str, row: u32, column: u32) -> String {
 }
 
 #[test]
-fn ruff_rule_finds_print_signed_with_its_own_id_and_the_tools_message() -> Outcome {
+fn ruff_rule_finds_print_signed_with_its_own_id_and_its_own_message_alone() -> Outcome {
     let Some(path) = real(&[RUFF]) else { return skip(RUFF) };
     let project = project(PRINT)?;
     project.file("pkg/a.py", "x = 1\nprint(x)\n")?;
     let out = project.check_on(&path, &[])?;
     assert_eq!(
         out.stdout,
-        "pkg/a.py:2:1: t.print no print: `print` found\n\nFound 1 finding (1 error, 0 warnings).\n"
+        "pkg/a.py:2:1: t.print no print\n\nFound 1 finding (1 error, 0 warnings).\n"
     );
     assert_eq!((out.stderr.as_str(), out.code), ("", 1));
+    Ok(())
+}
+
+#[test]
+fn ruff_detail_appends_the_tools_message_where_it_adds_a_fact() -> Outcome {
+    let Some(path) = real(&[RUFF]) else { return skip(RUFF) };
+    let project = project(&PRINT.replace("code: T201", "code: T201, detail: true"))?;
+    project.file("pkg/a.py", "x = 1\nprint(x)\n")?;
+    let out = project.check_on(&path, &[])?;
+    assert_eq!(
+        out.stdout,
+        "pkg/a.py:2:1: t.print no print: `print` found\n\nFound 1 finding (1 error, 0 warnings).\n"
+    );
     Ok(())
 }
 
@@ -268,14 +281,12 @@ fn ruff_split_of_one_code_by_message_routes_each_diagnostic_to_its_rule() -> Out
     project.file("pkg/a.py", "import os\n\na = os.environ\nb = os.getenv('x')\n")?;
     let out = project.check_on(&path, &[])?;
     assert!(
-        out.stdout
-            .contains("pkg/a.py:3:5: t.environ no environ: `os.environ` is banned"),
+        out.stdout.contains("pkg/a.py:3:5: t.environ no environ"),
         "{}",
         out.stdout
     );
     assert!(
-        out.stdout
-            .contains("pkg/a.py:4:5: t.getenv no getenv: `os.getenv` is banned"),
+        out.stdout.contains("pkg/a.py:4:5: t.getenv no getenv"),
         "{}",
         out.stdout
     );
@@ -800,7 +811,7 @@ fn ruff_stub_diagnostic_is_signed_by_the_rule_with_the_composed_message() -> Out
     let out = project.check_on(&stub_path(&project)?, &[])?;
     assert_eq!(
         out.stdout,
-        "pkg/a.py:1:1: t.print no print: m\n\nFound 1 finding (1 error, 0 warnings).\n"
+        "pkg/a.py:1:1: t.print no print\n\nFound 1 finding (1 error, 0 warnings).\n"
     );
     Ok(())
 }
@@ -815,7 +826,7 @@ fn ruff_findings_outside_the_rules_scope_are_filtered_like_everyones() -> Outcom
     let out = project.check_on(&path, &[])?;
     assert_eq!(
         out.stdout,
-        "pkg/keep/a.py:1:1: t.print no print: `print` found\n\nFound 1 finding (1 error, 0 warnings).\n"
+        "pkg/keep/a.py:1:1: t.print no print\n\nFound 1 finding (1 error, 0 warnings).\n"
     );
     Ok(())
 }
@@ -834,7 +845,7 @@ fn ruff_exception_by_path_silences_its_findings_like_any_rules() -> Outcome {
     let out = project.check_on(&path, &[])?;
     assert_eq!(
         out.stdout,
-        "pkg/b.py:1:1: t.print no print: `print` found\n\nFound 1 finding (1 error, 0 warnings).\n"
+        "pkg/b.py:1:1: t.print no print\n\nFound 1 finding (1 error, 0 warnings).\n"
     );
     Ok(())
 }
@@ -976,14 +987,12 @@ fn ruff_each_settings_set_signs_only_its_own_rules_by_message() -> Outcome {
     logging_stub(&project, "ruff", "9.9.9", &both)?;
     let out = project.check_on(&stub_path(&project)?, &[])?;
     assert!(
-        out.stdout
-            .contains("pkg/a.py:3:1: t.environ no os.environ: `os.environ` is banned: use settings"),
+        out.stdout.contains("pkg/a.py:3:1: t.environ no os.environ"),
         "{}",
         out.stdout
     );
     assert!(
-        out.stdout
-            .contains("pkg/a.py:4:1: t.getenv no os.getenv: `os.getenv` is banned: use settings"),
+        out.stdout.contains("pkg/a.py:4:1: t.getenv no os.getenv"),
         "{}",
         out.stdout
     );

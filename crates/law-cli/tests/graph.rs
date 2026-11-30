@@ -831,7 +831,7 @@ fn graph_output_verbose_extent_and_phase_times_are_on_stderr() -> Outcome {
         .map(|(name, ms)| ms.parse::<f64>().map(|ms| (name, ms)))
         .collect::<Result<_, _>>()?;
     let names: Vec<&str> = times.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names, ["probe", "walk", "parse", "graph", "tree"], "{}", out.stderr);
+    assert_eq!(names, ["probe", "walk", "parse", "tree", "graph"], "{}", out.stderr);
     assert!(
         out.stderr
             .lines()
@@ -1085,5 +1085,78 @@ fn graph_case_files_run_in_a_project_of_their_own_apart_from_the_projects_roots(
     project.file("lib/other/z.py", "import other.z\n")?;
     let out = project.run(&["test"])?;
     assert_eq!(out.stdout, "Tested 1 rule, 2 cases: 0 failed, 0 untested.\n", "{out:?}");
+    Ok(())
+}
+
+const EDGE: &str = "aspect: edge, importers: [\"src/pkg/**\"], targets: [\"src/pkg/providers/**\"], entries: [\"src/pkg/api/lifespan/**\"]";
+
+fn edges(files: &[(&str, &str)]) -> Result<Out, Box<dyn std::error::Error>> {
+    project(ROOTS, &rule("t.edge", EDGE, ""), files)?.check(&[])
+}
+
+#[test]
+fn graph_edge_an_importer_no_entry_licenses_is_a_finding_at_its_import() -> Outcome {
+    let out = edges(&[
+        ("src/pkg/cli.py", "x = 1\nfrom pkg.providers.db import Db\n"),
+        ("src/pkg/providers/db.py", "class Db: ...\n"),
+    ])?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/cli.py:2:1",
+            "t.edge",
+            "edge: pkg.cli \u{2192} pkg.providers.db",
+            1,
+            0
+        )
+    );
+    assert_eq!(out.code, 1);
+    Ok(())
+}
+
+#[test]
+fn graph_edge_an_entry_a_target_and_a_stranger_to_the_importers_are_never_judged() -> Outcome {
+    let out = edges(&[
+        ("src/pkg/api/lifespan/db.py", "from pkg.providers.db import Db\n"),
+        ("src/pkg/providers/cache.py", "from pkg.providers.db import Db\n"),
+        ("src/other/cli.py", "from pkg.providers.db import Db\n"),
+        ("src/pkg/providers/db.py", "class Db: ...\n"),
+    ])?;
+    assert!(passed(&out), "{out:?}");
+    Ok(())
+}
+
+#[test]
+fn graph_edge_an_import_only_for_typing_names_no_concretion() -> Outcome {
+    let out = edges(&[
+        (
+            "src/pkg/cli.py",
+            "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.providers.db import Db\n",
+        ),
+        ("src/pkg/providers/db.py", "class Db: ...\n"),
+    ])?;
+    assert!(passed(&out), "{out:?}");
+    Ok(())
+}
+
+#[test]
+fn graph_edge_one_finding_per_module_pair() -> Outcome {
+    let out = edges(&[
+        (
+            "src/pkg/cli.py",
+            "import pkg.providers.db\nfrom pkg.providers import db\n",
+        ),
+        ("src/pkg/providers/db.py", "class Db: ...\n"),
+    ])?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/cli.py:1:1",
+            "t.edge",
+            "edge: pkg.cli \u{2192} pkg.providers.db",
+            1,
+            0
+        )
+    );
     Ok(())
 }

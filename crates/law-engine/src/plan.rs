@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use law_model::{Check, Kind, Profile, Rule, RuleId};
+use law_model::{Check, FixPolicy, Kind, Profile, RuffRemedy, Rule, RuleId, Safety};
 
+use crate::absolute::Absolute;
 use crate::ancestry::Ancestry;
 use crate::engine::FileEngine;
 use crate::fault::{Fault, Feature};
@@ -30,6 +31,7 @@ pub(crate) struct Plan {
     pub(crate) graph: Vec<GraphRule>,
     pub(crate) parity: Vec<ParityRule>,
     pub(crate) external: BTreeMap<RuleId, ScopeMatcher>,
+    pub(crate) absolute: Vec<(RuleId, Safety)>,
     pub(crate) faults: Vec<Fault>,
 }
 
@@ -39,10 +41,9 @@ impl Plan {
         let planned = ScopeMatcher::new(rule, profiles)
             .map_err(|fault| vec![fault])
             .and_then(|scope| match &rule.check {
-                Check::Tree(spec) => {
-                    self.tree.push(TreeRule::new(rule, spec, scope));
-                    Ok(())
-                }
+                Check::Tree(spec) => TreeRule::new(rule, spec, scope)
+                    .map(|planned| self.tree.push(planned))
+                    .map_err(|fault| vec![fault]),
                 Check::Shape(spec) => {
                     self.shape.push(ShapeRule::new(rule, spec, scope));
                     Ok(())
@@ -67,7 +68,22 @@ impl Plan {
                     self.parity.push(ParityRule::new(rule, spec, scope));
                     Ok(())
                 }
-                Check::Ruff(_) | Check::Ty(_) | Check::Tach(_) => {
+                Check::Ruff(spec) => {
+                    self.external.insert(rule.id.clone(), scope);
+                    match (spec.remedy, &rule.fix) {
+                        (None, _) => Ok(()),
+                        (Some(RuffRemedy::Absolute), FixPolicy::Safe) => {
+                            self.absolute.push((rule.id.clone(), Safety::Safe));
+                            Ok(())
+                        }
+                        (Some(RuffRemedy::Absolute), FixPolicy::Unsafe) => {
+                            self.absolute.push((rule.id.clone(), Safety::Unsafe));
+                            Ok(())
+                        }
+                        (Some(_), FixPolicy::None { .. }) => Err(vec![Fault::FixMismatch { rule: rule.id.clone() }]),
+                    }
+                }
+                Check::Ty(_) | Check::Tach(_) => {
                     self.external.insert(rule.id.clone(), scope);
                     Ok(())
                 }
@@ -82,7 +98,18 @@ impl Plan {
 
     /// What moves the modules the metric rules find over their measure, for those whose fix does.
     pub(crate) fn relocator(&self) -> Relocator {
-        Relocator::new(self.metric.iter().filter_map(MetricRule::relocating).collect())
+        Relocator::new(
+            self.metric
+                .iter()
+                .filter_map(MetricRule::relocating)
+                .chain(self.tree.iter().filter_map(TreeRule::relocating))
+                .collect(),
+        )
+    }
+
+    /// What writes the relative imports of the rules that say so absolute.
+    pub(crate) fn absolute(&self) -> Absolute {
+        Absolute::new(self.absolute.clone())
     }
 
     /// The rules no batch engine checks, each a fault.

@@ -6,6 +6,7 @@ use law_model::Selector;
 use law_report::{Format, Output, Table};
 
 use crate::asked::Asked;
+use crate::mirror::Destination;
 
 /// The command line.
 #[derive(Debug, Parser)]
@@ -57,6 +58,7 @@ pub struct ProjectArgs {
 
 /// The arguments of `law check`.
 #[derive(Debug, Args)]
+#[group(id = "fixing", multiple = true)]
 pub struct CheckArgs {
     /// The paths checked; none, the configured roots.
     pub paths: Vec<PathBuf>,
@@ -67,11 +69,15 @@ pub struct CheckArgs {
     #[arg(long, default_value_t = Output::Text)]
     pub output_format: Output,
     /// Apply the safe fixes, then check again, until none applies.
-    #[arg(long)]
+    #[arg(long, group = "fixing")]
     pub fix: bool,
     /// Apply the unsafe fixes too.
-    #[arg(long, requires = "fix")]
+    #[arg(long, requires = "fixing")]
     pub unsafe_fixes: bool,
+    /// Fix a copy of the project, never the project: the copy lands in DIR, `<root>_fixed` beside the root when none
+    /// is given, and the check runs again on it. Give DIR as `--fix-into=DIR`, or after the paths.
+    #[arg(long, value_name = "DIR", num_args = 0..=1, default_missing_value = "", group = "fixing")]
+    pub fix_into: Option<Destination>,
 }
 
 /// The arguments of `law test`.

@@ -95,6 +95,19 @@ features:
     since: unknown
     plan: TODO_sentinel#9
 
+  - id: fix.remedies
+    title: "a tree, ruff or pattern rule writes its own fix: a file dropped, a module split or nested, an import made absolute, `Final` and its import"
+    description: >-
+      A `tree` rule's `remedy` deletes a bare `__init__.py` (`drop`), splits `a_b.py` into `a/b.py` (`split`) or nests a
+      folder under a sibling (`nest`), the last two through the module move; a ruff rule's `remedy: absolute` writes a
+      relative import from the dotted name of its file, where ruff's own fix needs a regular package; a `pattern` rule's
+      `imports` adds the import its fix needs; an unused `tach-ignore` is removed from its line. A fix that empties a
+      folder removes it. The graph is read only when a finding asks for a move
+      (`crates/law-cli/tests/remedy.rs`, `crates/law-fix/tests/delete.rs`, the fixed cases of `eager`).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#2
+
   ##### TRIAL #####
 
   - id: trial.require-cases
@@ -102,8 +115,84 @@ features:
     description: >-
       A catalogue declaring `require-cases = true` refuses at load every rule without a valid and an invalid case, and
       every fixing rule without a fixed case; tree, tach and ty rules are tried on `files` cases written to a temp
-      project. `eager` requires it: `law test --catalogue eager` proves 109 rules, 0 untested
+      project. `eager` requires it: `law test --catalogue eager` proves 119 rules, 0 untested
       (`crates/law-cli/tests/{trial,builtin,tach,ty}.rs`).
     kind: feature
     since: unknown
     plan: TODO_sentinel#12
+
+  ##### ENGINES #####
+
+  - id: engine.native
+    title: "what no other tool checks, read natively in one parse: tree, shape, pattern, profile, graph, metric"
+    description: >-
+      `law check` runs the native engines over one tree-sitter parse per file: paths and folders (`tree`), a module's
+      top level (`shape`), ast-grep rules in process (`pattern`), an entity against its kind (`profile`), import
+      cycles and orphans (`graph`), measures against a profile's thresholds (`metric`)
+      (`crates/law-cli/tests/{tree,shape,pattern,profile,graph,metric}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sentinel#5
+
+  - id: engine.tach
+    title: "NATURES' layers and declared dependencies checked through tach, under the catalogue's rule ids"
+    description: >-
+      The `natures.*` rules run tach on the project's own `tach.toml` and report its diagnostics as e-law findings;
+      `# tach-ignore` falls under the exceptions registry; e-law writes no tool configuration
+      (`crates/law-cli/tests/tach.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sentinel#7
+
+  - id: engine.parity
+    title: "the state tree's attributes stand for the modules beside them, checked statically"
+    description: >-
+      `ost.state-mirrors-tree` (engine `parity`) reports a class attribute or enum member that names no module beside
+      it; booting the lifespans and catching one object held at two paths stays the project's own `test_parity.py`
+      (`crates/law-cli/tests/parity_engine.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sentinel#8
+
+  - id: cli.outputs
+    title: "law check, rule, test, schema and report, in text, JSON, SARIF 2.1.0 and Markdown"
+    description: >-
+      `law check [--fix] [--unsafe-fixes] [--output-format text|json|sarif]` with ruff's exit codes, `law rule <id>`,
+      `law test`, `law schema`, `law report <run.json> --format md`; the SARIF validates against the OASIS schema
+      (`crates/law-cli/tests/{output,sarif,report,rule,schema}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sentinel#10
+
+  - id: fix.tree-remedies
+    title: "a tree finding fixes itself: an empty __init__.py dropped, a two-word module split, a stray folder nested"
+    description: >-
+      Tree rules carry a `remedy` (`drop`, `split`, `nest`), ruff rules a `remedy: absolute` for relative imports in a
+      namespace tree, pattern rules the `imports` their fix needs; `Edit::Delete` removes a file and a folder the fix
+      empties. On planted inverses in a real project the fixes restore the tree byte-identical
+      (`crates/law-cli/tests/remedy.rs`, `crates/law-fix/tests/delete.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#2
+
+  - id: exception.law-pragma
+    title: "`# law: ignore[<id>]` silences one line of any native rule, only when the registry licenses it"
+    description: >-
+      Every native engine honours `# law: ignore[a.b, c.d]` at the finding's line when an exception with
+      `reach = "pragma"` covers the rule on that path; unlicensed, bare or naming an external or reserved rule, it is a
+      `law.pragma` finding and silences nothing; `ast-grep-ignore` is the former form, respelled by `--fix`
+      (`crates/law-cli/tests/{ignore,pragma}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#4b
+
+  - id: fix.into-copy
+    title: "law check --fix-into writes the fixed project beside the original and re-checks the copy"
+    description: >-
+      `law check --fix-into[=DIR] [--unsafe-fixes]` copies the project root to `<root>_fixed` (or DIR), its `.venv`
+      linked to the original, applies the fixes there only, re-checks the copy and exits with that result; the marker
+      `.law-fixed` holds the re-check and gates any later replace. The live cases under `tests/unit/python/` are
+      golden through it, byte for byte (`crates/law-cli/tests/{into,cases}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_coverage#7

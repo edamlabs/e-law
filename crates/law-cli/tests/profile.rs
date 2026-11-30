@@ -767,7 +767,10 @@ fn profile_never_a_class_of_the_forbidden_line_is_found_at_its_name() -> Outcome
     let seen = scene(&profiles, "never", &[(MODULE, code)])?;
     assert_eq!(
         seen.found,
-        [here(4, "AUnit is a abc.ABC"), here(13, "CUnit is a abc.ABC")]
+        [
+            here(4, "AUnit derives from abc.ABC"),
+            here(13, "CUnit derives from abc.ABC")
+        ]
     );
     assert!(
         seen.out.stdout.starts_with(&format!("{MODULE}:4:7: t.p")),
@@ -796,7 +799,7 @@ fn profile_never_a_base_known_as_written_decides_though_the_line_is_broken() -> 
     let code =
         "from abc import ABC\nfrom nowhere import Base\n\n\nclass AUnit(Base, ABC): ...\n\n\nclass BUnit(Base): ...\n";
     let seen = scene(&profile(NEVER), "never", &[(MODULE, code)])?;
-    assert_eq!(seen.found, [here(5, "AUnit is a abc.ABC")]);
+    assert_eq!(seen.found, [here(5, "AUnit derives from abc.ABC")]);
     assert_eq!(
         seen.census.as_deref(),
         Some("profile: 0 classes judged, 2 skipped (unresolved base)")
@@ -809,7 +812,12 @@ fn profile_never_a_forbidden_base_behind_a_broken_line_of_an_ancestor() -> Outco
     let code =
         "from abc import ABC\nfrom nowhere import Base\n\n\nclass Mid(Base, ABC): ...\n\n\nclass AUnit(Mid): ...\n";
     let seen = scene(&profile(NEVER), "never", &[(MODULE, code)])?;
-    assert_eq!(seen.found, [here(8, "AUnit is a abc.ABC")], "{}", seen.out.stdout);
+    assert_eq!(
+        seen.found,
+        [here(8, "AUnit derives from abc.ABC")],
+        "{}",
+        seen.out.stdout
+    );
     Ok(())
 }
 
@@ -830,7 +838,7 @@ fn profile_never_an_environment_class_deep_in_the_line_is_found() -> Outcome {
     let site: Files<'_> = &[("foreignlib.py", "from abc import ABC\n\n\nclass Base(ABC): ...\n")];
     let code = "from foreignlib import Base\n\n\nclass AUnit(Base): ...\n";
     let seen = foreign(&profile(NEVER), "never", code, site)?;
-    assert_eq!(seen.found, [here(4, "AUnit is a abc.ABC")]);
+    assert_eq!(seen.found, [here(4, "AUnit derives from abc.ABC")]);
     Ok(())
 }
 

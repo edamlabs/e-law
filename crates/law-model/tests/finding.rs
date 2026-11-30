@@ -126,6 +126,7 @@ fn finding_refuses_unknown_field_and_bad_id() {
 fn edit_variants_round_trip_and_order_deterministically() -> Outcome {
     let edits: Vec<Edit> = serde_json::from_value(json!([
         {"edit": "move", "from": "a", "to": "b"},
+        {"edit": "delete", "path": "a"},
         {"edit": "create", "path": "n", "text": "t"},
         {"edit": "replace", "path": "a", "bytes": {"start": 3, "end": 4}, "text": "y"},
         {"edit": "replace", "path": "a", "bytes": {"start": 1, "end": 2}, "text": "x"},
@@ -143,7 +144,8 @@ fn edit_variants_round_trip_and_order_deterministically() -> Outcome {
 
 #[test]
 fn edit_refuses_unknown_kind_and_unknown_field() {
-    assert!(serde_json::from_value::<Edit>(json!({"edit": "delete", "path": "a"})).is_err());
+    assert!(serde_json::from_value::<Edit>(json!({"edit": "copy", "path": "a"})).is_err());
+    assert!(serde_json::from_value::<Edit>(json!({"edit": "delete", "path": "a", "extra": 1})).is_err());
     assert!(serde_json::from_value::<Edit>(json!({"edit": "create", "path": "a", "text": "", "extra": 1})).is_err());
 }
 

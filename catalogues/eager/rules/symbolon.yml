@@ -249,19 +249,44 @@
     rule:
       kind: assignment
       inside: {kind: expression_statement, inside: {kind: module}}
-      has: {field: left, kind: identifier, regex: '^[A-Z][A-Z0-9_]*$'}
-      not:
-        has: {field: type, kind: type, regex: 'Final'}
-  fix: {safety: none, reason: "wrapping the annotation needs the `Final` import and breaks any rebinding the module still does"}
+      has: {field: left, kind: identifier, regex: '^[A-Z][A-Z0-9_]*$', pattern: $NAME}
+      all:
+        - has: {field: right, pattern: $VALUE}
+        - not:
+            has: {field: type, kind: type, regex: 'Final'}
+        - any:
+            - has: {field: type, kind: type, pattern: $TYPE}
+            - not: {has: {field: type, kind: type}}
+    transform:
+      ARG:
+        replace:
+          source: $TYPE
+          replace: '^(.+)$'
+          by: '[$1]'
+    fix: '$NAME: Final$ARG = $VALUE'
+    imports: [typing.Final]
+  fix: {safety: unsafe}
   cases:
     valid:
       - "LIMIT: Final = 30"
       - "ELogger = beartype(ELogger)"
       - "MORNING, NIGHT = 6, 21"
+      - "LIMIT: int"
     invalid:
       - "PLACEHOLDER_KEY = 'EMPTY'"
       - "OPEN_TIMEOUT: float = 10.0"
       - "COLORS: Mapping[str, str] = MappingProxyType({})"
+    fixed:
+      - code: "X = 1\n"
+        expect: "from typing import Final\n\nX: Final = 1\n"
+      - code: "\"\"\"Doc.\"\"\"\n\nimport os\n\nLIMIT: float = 10.0\nCOLORS: Mapping[str, str] = MappingProxyType({\n    'a': 'b',\n})\nOTHER = 'x'\n"
+        expect: "\"\"\"Doc.\"\"\"\n\nimport os\nfrom typing import Final\n\nLIMIT: Final[float] = 10.0\nCOLORS: Final[Mapping[str, str]] = MappingProxyType({\n    'a': 'b',\n})\nOTHER: Final = 'x'\n"
+      - code: "from typing import Final\n\nX = 1\n"
+        expect: "from typing import Final\n\nX: Final = 1\n"
+      - code: "\"\"\"Doc.\"\"\"\n\nX = 1\n"
+        expect: "\"\"\"Doc.\"\"\"\n\nfrom typing import Final\n\nX: Final = 1\n"
+      - code: "from __future__ import annotations\n\nX = 1\n"
+        expect: "from __future__ import annotations\nfrom typing import Final\n\nX: Final = 1\n"
 
 - id: symbolon.with-open-context
   message: "every resource has a scope: a file is opened in a `with`"
@@ -279,13 +304,22 @@
   message: "a file is opened through its `Path`, in a `with`: never the builtin `open`"
   tags: {law: "4", set: SYMBOLON, principle: Asynchronous}
   severity: error
-  check: {engine: ruff, code: PTH123}
-  fix: {safety: none, reason: "ruff fixes it only in preview"}
+  check:
+    engine: ruff
+    code: PTH123
+    settings:
+      lint.preview: true
+  fix: {safety: safe}
   cases:
     valid:
       - "from pathlib import Path\n\n\ndef read(path: Path) -> str:\n    with path.open() as handle:\n        return handle.read()\n"
     invalid:
       - "def read(name: str) -> str:\n    with open(name) as handle:\n        return handle.read()\n"
+    fixed:
+      - code: "def read(name: str) -> str:\n    with open(name) as handle:\n        return handle.read()\n"
+        expect: "import pathlib\ndef read(name: str) -> str:\n    with pathlib.Path(name).open() as handle:\n        return handle.read()\n"
+      - code: "from pathlib import Path\n\n\ndef read(name: str) -> str:\n    with open(name, 'rb') as handle:\n        return handle.read()\n"
+        expect: "from pathlib import Path\n\n\ndef read(name: str) -> str:\n    with Path(name).open('rb') as handle:\n        return handle.read()\n"
 
 - id: symbolon.no-jump-finally
   message: "`finally` never returns, breaks or continues: it swallows the exception in flight"
@@ -339,7 +373,7 @@
   message: "no `Any` atop a signature: name the type, bind a type parameter or a Protocol"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   severity: error
-  check: {engine: ruff, code: ANN401}
+  check: {engine: ruff, code: ANN401, detail: true}
   fix: {safety: none, reason: "ruff offers no fix: the type `Any` hides is the author's to name"}
   cases:
     valid:
@@ -381,7 +415,7 @@
   message: "everything typed: every argument is annotated"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   severity: error
-  check: {engine: ruff, code: ANN001}
+  check: {engine: ruff, code: ANN001, detail: true}
   fix: {safety: none, reason: "ruff offers no fix: the argument's type is the author's to name"}
   cases:
     valid:
@@ -393,7 +427,7 @@
   message: "everything typed: every public function's return is annotated"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   severity: error
-  check: {engine: ruff, code: ANN201}
+  check: {engine: ruff, code: ANN201, detail: true}
   fix: {safety: none, reason: "ruff infers a return only from what it returns, and unsafely: the type is the author's to name"}
   cases:
     valid:
@@ -493,3 +527,33 @@
       - "def __del__() -> None: ...\n"
     invalid:
       - "class Handle:\n    def __del__(self) -> None:\n        self.close()\n"
+
+- id: symbolon.port-suffix
+  message: "a capability port is named for what the world offers and ends in Port: `DatabasePort`, never `PostgresPort` nor `Database`"
+  tags: {law: "9", set: SYMBOLON, principle: Expressive}
+  scope:
+    include: ["src/*/ports/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: class_definition
+      has: {field: superclasses, regex: '\bProtocol\b'}
+      not:
+        has: {field: name, regex: '(Port|^Provider)$'}
+  fix: {safety: none, reason: "a rename rewrites every importer and every implementer, and the capability's name is the author's to choose"}
+  cases:
+    valid:
+      - path: src/pkg/ports/database.py
+        code: "from typing import Protocol\n\n\nclass DatabasePort(Protocol): ...\n"
+      - path: src/pkg/ports/provider.py
+        code: "from typing import Protocol\n\n\nclass Provider(Protocol): ...\n"
+      - path: src/pkg/ports/database.py
+        code: "from typing import Protocol\n\n\nclass DatabasePort(Protocol): ...\n\n\nclass Row:\n    id: int\n"
+      - path: src/pkg/logic/minutes/ports.py
+        code: "from typing import Protocol\n\n\nclass MinuteView(Protocol): ...\n"
+    invalid:
+      - path: src/pkg/ports/database.py
+        code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
+      - path: src/pkg/ports/database.py
+        code: "import typing\n\n\nclass PostgresDriver(Provider, typing.Protocol): ...\n"

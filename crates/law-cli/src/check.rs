@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 use jiff::{Timestamp, ZonedDateTime};
 use law_engine::{ALSO, Census, Environment, Extent, Fault, Outcome, Run, Timing};
 use law_model::{Edit, Finding, Safety, Severity};
-use law_report::Tally;
+use law_report::{Output, Tally};
 
 use crate::cli::CheckArgs;
 use crate::commit::Commit;
 use crate::exit::Exit;
+use crate::mirror::{Destination, Mirror};
 use crate::project::Opened;
 
 const PASSES: usize = 10;
@@ -30,7 +31,7 @@ impl CheckArgs {
             .flat_map(|fix| &fix.edits)
             .filter_map(|edit| match edit {
                 Edit::Move { from, to } => Some((from, to)),
-                Edit::Replace { .. } | Edit::Create { .. } => None,
+                Edit::Replace { .. } | Edit::Create { .. } | Edit::Delete { .. } => None,
             })
             .collect();
         for path in paths.iter_mut() {
@@ -138,8 +139,34 @@ impl CheckArgs {
         }
     }
 
+    /// The project copied, and opened where the copy is: from the same configuration file and the same working
+    /// directory, relative to the copy's root.
+    fn mirrored(&self, source: &Opened, dir: &Destination) -> Result<(Opened, Mirror), Exit> {
+        let root = source.root();
+        let mirror = Mirror::new(root, &source.cwd, dir).map_err(|fault| Exit::faults([fault]))?;
+        mirror.make().map_err(|fault| Exit::faults([fault]))?;
+        let within = |path: &Path| path.strip_prefix(root).map(|inside| mirror.dir().join(inside));
+        let config = within(&source.loaded.project.path).map_err(|error| Exit::faults([error]))?;
+        let cwd = within(&source.cwd).unwrap_or_else(|_| mirror.dir().to_owned());
+        let opened = self.project.open_in(cwd, Some(&config), &[])?;
+        Ok((opened, mirror))
+    }
+
+    fn sealed(mirror: &Mirror, report: &law_model::Report, faults: usize) -> Result<(), Exit> {
+        let mut text = Vec::new();
+        law_report::write(report, Tally { fixed: None, faults }, Output::Text, &mut text)
+            .map_err(|error| Exit::faults([error]))?;
+        mirror.seal(&text).map_err(|fault| Exit::faults([fault]))
+    }
+
     fn checked(&self, verbose: bool) -> Result<Exit, Exit> {
-        let opened = self.project.open(&[])?;
+        let source = self.project.open(&[])?;
+        let (opened, mirror) = match &self.fix_into {
+            Some(dir) => self
+                .mirrored(&source, dir)
+                .map(|(opened, mirror)| (opened, Some(mirror)))?,
+            None => (source, None),
+        };
         let now = ZonedDateTime::now();
         let started = Instant::now();
         let batch = opened.batch()?;
@@ -148,7 +175,7 @@ impl CheckArgs {
         let run = Run::new(&opened.loaded, &opened.selection, now.date(), batch, &environment)
             .map_err(|faults| opened.faults(faults))?;
         let paths: Vec<PathBuf> = self.paths.iter().map(|path| opened.cwd.join(path)).collect();
-        let (mut outcome, fixed, mut faults) = if self.fix {
+        let (mut outcome, fixed, mut faults) = if self.fix || self.fix_into.is_some() {
             let (outcome, fixed, faults) = self.fixed(&run, &opened, &paths, now.timestamp());
             (outcome, (fixed > 0).then_some(fixed), faults)
         } else {
@@ -160,6 +187,9 @@ impl CheckArgs {
             fixed,
             faults: faults.len(),
         };
+        if let Some(mirror) = &mirror {
+            Self::sealed(mirror, &outcome.report, faults.len())?;
+        }
         let format = self.output_format;
         Exit::emit(|out| law_report::write(&outcome.report, tally, format, out))?;
         if verbose {

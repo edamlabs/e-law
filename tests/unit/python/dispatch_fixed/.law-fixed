@@ -1,0 +1,5 @@
+src/shop/logic/pricing/runner.py:5:9: lexis.no-elif if/elif is a decision table nobody wrote down: typed dispatch, a frozen mapping or match-case
+src/shop/logic/pricing/runner.py:13:9: lexis.no-loop no for, no while: comprehensions and functional operators (inside an async def only a loop that must suspend: a while that awaits, a for that yields — an async generator has no yield from — or an async for that awaits)
+src/shop/logic/pricing/runner.py:18:16: metron.no-pop-front pop(0) is O(n) on a list: a FIFO is a collections.deque and popleft
+
+Found 3 findings (3 errors, 0 warnings).

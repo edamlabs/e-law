@@ -13,6 +13,7 @@ use law_model::{
 };
 use tempfile::TempDir;
 
+use crate::absolute::Absolute;
 use crate::ancestry::Ancestry;
 use crate::bank::Bank;
 use crate::digraph::Graph;
@@ -41,15 +42,15 @@ const HERE: &str = ".";
 /// case's files alone, a project whose source roots are `src` then the project root; or the parity engine over the
 /// case's files alone, which are all it lists; or the file engines and the relocator over a case's files, a project
 /// of the same roots as the graph's, the module moves of whose fixes are proven across them; the tree engine over the
-/// directories of a case's files, written to a directory of their own; or the batch engine of an external tool
+/// directories of a case's files, written to a directory of their own, and the relocator over the same files; or the batch engine of an external tool
 /// over a case's files written there too, a project of its own, its findings kept to the rule's.
 enum Prover {
     Files(Vec<Box<dyn FileEngine>>, Arc<Ancestry>),
-    Case(Arc<dyn CaseEngine>, ScopeMatcher),
+    Case(Arc<dyn CaseEngine>, ScopeMatcher, Absolute, Ancestry),
     Graph(GraphEngine, Ancestry),
     Parity(ParityEngine),
     Moved(Vec<Box<dyn FileEngine>>, Relocator, Ancestry),
-    Tree(TreeEngine),
+    Tree(TreeEngine, Relocator, Ancestry),
     Batch(Arc<dyn BatchEngine>, ScopeMatcher),
 }
 
@@ -84,7 +85,11 @@ impl Proven {
                 Self::checked(engines, path, text, &mut sink);
             }
             Prover::Moved(engines, ..) => Self::checked(engines, path, text, &mut sink),
-            Prover::Case(engine, scope) if scope.admits(path) => engine.case(&self.rule.id, path, text, &mut sink),
+            Prover::Case(engine, scope, absolute, ancestry) if scope.admits(path) => {
+                engine.case(&self.rule.id, path, text, &mut sink);
+                let read = |at: &Path| (at == path).then(|| text.to_owned());
+                absolute.attach(ancestry, &read, &mut sink.findings);
+            }
             Prover::Case(..) => {}
             Prover::Graph(engine, ancestry) => Self::graphed(engine, ancestry, [(path, text)], &mut sink),
             Prover::Parity(engine) => engine.case(&[(path, text)], &mut sink),
@@ -120,6 +125,16 @@ impl Proven {
         for (path, text) in files {
             Self::checked(engines, path, text, &mut sink);
         }
+        Self::relocated(relocator, ancestry, files, &mut sink.findings);
+        sink.findings
+    }
+
+    fn relocated(
+        relocator: &Relocator,
+        ancestry: &Ancestry,
+        files: &BTreeMap<PathBuf, String>,
+        findings: &mut [Finding],
+    ) {
         let outlines: Vec<Arc<Outline>> = files
             .iter()
             .map(|(path, text)| Arc::new(Outline::new(path, &SupportLang::Python.ast_grep(text).root())))
@@ -127,11 +142,7 @@ impl Proven {
         let graph = Graph::new(ancestry, &outlines);
         let read = |path: &Path| files.get(path).cloned();
         let every: Vec<PathBuf> = files.keys().cloned().collect();
-        relocator.attach(
-            &Relocation::new(&graph, ancestry, &read, &every, None),
-            &mut sink.findings,
-        );
-        sink.findings
+        relocator.attach(&Relocation::new(&graph, ancestry, &read, &every, None), findings);
     }
 
     fn graphed<'a>(
@@ -181,7 +192,10 @@ impl Proven {
         let mut sink = Sink::default();
         match Self::written(files) {
             Ok((_dir, root)) => match &self.prover {
-                Prover::Tree(engine) => Self::walked(engine, &root, &mut sink),
+                Prover::Tree(engine, relocator, ancestry) => {
+                    Self::walked(engine, &root, &mut sink);
+                    Self::relocated(relocator, ancestry, files, &mut sink.findings);
+                }
                 Prover::Batch(engine, scope) => self.batched(engine.as_ref(), scope, &root, &mut sink),
                 _ => {}
             },
@@ -407,7 +421,14 @@ impl TrialRunner {
         let graphed = matches!(rule.check, Check::Graph(_));
         match plan.external.get(&rule.id) {
             None if matches!(rule.check, Check::Tree(_)) => {
-                Ok(Prover::Tree(plan.engines(Arc::default(), Path::new("")).1))
+                let roots: Vec<PathBuf> = ROOTS.iter().map(PathBuf::from).collect();
+                let ancestry = Ancestry::new(Path::new(""), &roots, &Environment::default());
+                let relocator = plan.relocator();
+                Ok(Prover::Tree(
+                    plan.engines(Arc::default(), Path::new("")).1,
+                    relocator,
+                    ancestry,
+                ))
             }
             None if matches!(rule.check, Check::Parity(_)) => {
                 Ok(Prover::Parity(ParityEngine::new(plan.parity, PathBuf::new())))
@@ -437,7 +458,11 @@ impl TrialRunner {
             Some(scope) => cases
                 .iter()
                 .find(|engine| engine.rules().contains(&rule.id))
-                .map(|engine| Prover::Case(Arc::clone(engine), scope.clone()))
+                .map(|engine| {
+                    let roots: Vec<PathBuf> = ROOTS.iter().map(PathBuf::from).collect();
+                    let ancestry = Ancestry::new(Path::new(""), &roots, &Environment::default());
+                    Prover::Case(Arc::clone(engine), scope.clone(), plan.absolute(), ancestry)
+                })
                 .or_else(|| {
                     batch
                         .iter()

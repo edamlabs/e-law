@@ -195,3 +195,115 @@ fn tree_deny_leaves_a_clean_tree_alone() -> Outcome {
     assert!(passed(&project.check(&[])?));
     Ok(())
 }
+
+#[test]
+fn tree_split_remedy_names_the_module_it_becomes() -> Outcome {
+    let rules = "- id: t.word\n  message: one word\n  check: {engine: tree, dirs: [\"src/*\"], name: \"[^_]+(\\\\.py)?\", remedy: split}\n  fix: {safety: unsafe}\n";
+    let project = Project::with_rules("[\"src\"]", rules)?;
+    project.file("src/pkg/order_store.py", "")?;
+    project.file("src/pkg/_hidden.py", "")?;
+    let out = project.check(&[])?;
+    assert_eq!(
+        out.stdout,
+        "src/pkg/_hidden.py:1:1: t.word one word: _hidden.py is not one word\nsrc/pkg/order_store.py:1:1: t.word one word: order_store.py → order/store.py\n\nFound 2 findings (2 errors, 0 warnings).\n"
+    );
+    Ok(())
+}
+
+const MIRROR: &str = "dirs: [\"tests/unit/**\", \"tests/integration/**\"], mirror: {tiers: [tests/unit, tests/integration], sources: [src]}";
+
+fn mirrored() -> Result<Project, Box<dyn std::error::Error>> {
+    let project = Project::with_rules("[\"src\", \"tests\"]", &rule(MIRROR))?;
+    project.file("src/pkg/a/b.py", "x = 1\n")?;
+    project.file("src/pkg/a/c/d.py", "x = 1\n")?;
+    Ok(project)
+}
+
+#[test]
+fn tree_mirror_clean_tree_passes_with_what_it_exempts() -> Outcome {
+    let project = mirrored()?;
+    project.file("tests/unit/pkg/a/test_b.py", "")?;
+    project.file("tests/unit/pkg/a/test_b_extra.py", "")?;
+    project.file("tests/unit/pkg/a/c/test_d.py", "")?;
+    project.file("tests/unit/pkg/a/conftest.py", "")?;
+    project.file("tests/unit/pkg/a/confmodels.py", "")?;
+    project.file("tests/unit/pkg/a/data/sample.json", "")?;
+    project.file("tests/unit/test_taxonomy.py", "")?;
+    project.file("tests/unit/gates/test_engine.py", "")?;
+    project.file("tests/integration/pkg/a/test_b.py", "")?;
+    project.file("tests/acceptance/pkg/anything/test_whole.py", "")?;
+    assert!(passed(&project.check(&[])?));
+    Ok(())
+}
+
+#[test]
+fn tree_mirror_stray_test_is_a_finding_on_the_test_file() -> Outcome {
+    let project = mirrored()?;
+    project.file("tests/unit/pkg/a/test_gone.py", "")?;
+    let out = project.check(&[])?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "tests/unit/pkg/a/test_gone.py:1:1",
+            "t.logic",
+            "logic holds: test_gone.py mirrors no module: src/pkg/a/gone.py does not exist, so the test moves beside the module it tests or is renamed test_<module>.py",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn tree_mirror_integration_tier_mirrors_too() -> Outcome {
+    let project = mirrored()?;
+    project.file("tests/integration/pkg/z/test_b.py", "")?;
+    let out = project.check(&[])?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "tests/integration/pkg/z/test_b.py:1:1",
+            "t.logic",
+            "logic holds: test_b.py mirrors no module: src/pkg/z/b.py does not exist, so the test moves beside the module it tests or is renamed test_<module>.py",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn tree_mirror_a_test_absorbing_the_path_is_told_where_it_goes() -> Outcome {
+    let project = mirrored()?;
+    project.file("tests/unit/pkg/a/test_c_d.py", "")?;
+    let out = project.check(&[])?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "tests/unit/pkg/a/test_c_d.py:1:1",
+            "t.logic",
+            "logic holds: test_c_d.py absorbs the path of src/pkg/a/c/d.py: it moves to tests/unit/pkg/a/c/test_d.py",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn tree_mirror_a_package_is_no_module() -> Outcome {
+    let project = mirrored()?;
+    project.file("tests/unit/pkg/a/test_c.py", "")?;
+    let out = project.check(&[])?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "tests/unit/pkg/a/test_c.py:1:1",
+            "t.logic",
+            "logic holds: test_c.py mirrors a package: src/pkg/a/c/ is a folder, its tests live in tests/unit/pkg/a/c/",
+            1,
+            0
+        )
+    );
+    Ok(())
+}

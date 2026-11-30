@@ -138,7 +138,9 @@ impl RuffEngine {
                     .map(|fix| Self::fix(rule, path, lines, fix))
                     .transpose()?
                     .flatten();
-                sink.report(rule, path, span.clone(), Some(&diagnostic.message), fix);
+                let detail =
+                    matches!(&rule.check, Check::Ruff(spec) if spec.detail).then_some(diagnostic.message.as_str());
+                sink.report(rule, path, span.clone(), detail, fix);
                 Ok(())
             })
     }
