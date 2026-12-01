@@ -774,6 +774,34 @@
       - path: src/pkg/infra/settings.py
         code: "import dynaconf\n\nsettings = dynaconf.Dynaconf()\n"
 
+- id: natures.look-down
+  message: "layers look only down: `ports/` and `providers/` stand under engines, processors, logic and the doors, so they never import them — a value they share lives in `models/`, the bottom every layer reads"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  scope:
+    include: ["src/**/*.py"]
+  severity: error
+  check:
+    engine: graph
+    aspect: edge
+    importers: ["src/*/ports/**", "src/*/providers/**"]
+    targets: ["src/*/engines/**", "src/*/processors/**", "src/*/logic/**", "src/*/api/**", "src/*/cli/**", "src/*/worker/**", "src/*/mcp/**"]
+  fix: {safety: none, reason: "the shared value moves to models/, and its other readers follow; which module it is is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/drivers/store/postgres.py: "from pkg.models.shared.task import Task\n"
+          src/pkg/models/shared/task.py: "class Task: ...\n"
+      - files:
+          src/pkg/engines/background/engine.py: "from pkg.ports.providers.store import DatabasePort\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+    invalid:
+      - files:
+          src/pkg/ports/providers/store.py: "from pkg.engines.background.models import Task\n"
+          src/pkg/engines/background/models.py: "class Task: ...\n"
+      - files:
+          src/pkg/providers/drivers/store/postgres.py: "from pkg.engines.background.models import Task\n"
+          src/pkg/engines/background/models.py: "class Task: ...\n"
+
 - id: natures.one-composition-root
   message: "only the composition root names a concretion: a driver or an adapter is imported by the lifespan, an entrypoint or the dependency chain, and everything else is handed it through its port"
   tags: {law: "23", set: NATURES, principle: Rooted}
@@ -2058,6 +2086,9 @@
   fix: {safety: none, reason: "whether the class is the entity, which then moves to `driver.py`, or a family's base, which moves to `base.py`, is the author's to say"}
   cases:
     valid:
+      - files:
+          src/pkg/providers/drivers/store/auth/postgres/driver.py: "class PostgresAuthDriver: ...\n"
+          src/pkg/providers/drivers/store/auth/postgres/handle.py: "class PostgresTransaction: ...\n"
       - files:
           src/pkg/providers/drivers/model/decide/gemini/driver.py: "class GeminiDecideDriver: ...\n"
           src/pkg/providers/drivers/model/decide/gemini/base.py: "class BaseDriver: ...\n"

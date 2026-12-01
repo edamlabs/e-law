@@ -205,7 +205,7 @@ impl TreeRule {
     }
 
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
-        if self.company.as_ref().is_some_and(|company| company.skips(dir)) {
+        if self.company.as_ref().is_some_and(|company| company.skips(root, dir)) {
             return;
         }
         self.spec

@@ -304,6 +304,17 @@ impl Run {
             .collect()
     }
 
+    /// The file the exceptions are declared in, from the root: the former separate file, or the configuration itself.
+    fn ledgered(loaded: &Loaded) -> PathBuf {
+        let project = &loaded.project;
+        project.config.exceptions.clone().unwrap_or_else(|| {
+            project
+                .path
+                .strip_prefix(&project.root)
+                .map_or_else(|_| project.path.clone(), Path::to_owned)
+        })
+    }
+
     /// The profiles of the catalogues, each tuned by the project's overrides.
     fn declared(loaded: &Loaded) -> BTreeMap<Kind, Profile> {
         let overrides = &loaded.project.config.profiles;
@@ -337,7 +348,7 @@ impl Run {
         let claimed: Vec<RuleId> = batch.iter().flat_map(|engine| engine.rules()).cloned().collect();
         plan.faults.extend(plan.unclaimed(&claimed));
         let config = &loaded.project.config;
-        let file = config.exceptions.clone().unwrap_or_default();
+        let file = Self::ledgered(loaded);
         let ledger = ExceptionLedger::new(&file, &loaded.exceptions, today)
             .map_err(|faults| plan.faults.extend(faults))
             .ok();

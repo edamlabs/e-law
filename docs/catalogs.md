@@ -66,5 +66,24 @@ law check --exit-zero                                # report, never fail (an ad
 law check --error-on-warning                         # fail on any finding
 ```
 
-A dated adoption (`adopt = { until = "2026-12-31" }`) softens `law.pragma` and the rules it names until its day;
-`law exceptions init` scaffolds one exception per unlicensed pragma for the owner to sign.
+A dated adoption (`adopt = { until = "2026-12-31" }`) softens `law.pragma` and the rules it names until its day.
+
+## Declare an exception
+
+Exceptions live in the configuration itself — no file of their own — with one syntax in both homes:
+
+```toml
+# pyproject.toml                         # law.toml: the same table, as [[exception]]
+[[tool.law.exception]]
+rule = "lexis.no-elif"                   # a selector: an id, a glob, a tag
+path = "src/pkg/stores.py"
+reach = "pragma"                         # licenses `# law: ignore[...]` there; "file" silences the rule there
+reason = "two stores differ: a table would hide it"
+approved = "Damien, 2026-12-01"
+expires = "2026-12-31"                   # optional: past it, the exception is a finding
+```
+
+`law exceptions init` prints one per unlicensed pragma, in the configuration's own form, its reason read from the
+`###` line above the pragma, `approved` left empty for the owner to sign. A separate exceptions file
+(`exceptions = "…"`) is the former form: still read, and `law exceptions init` prints its entries in the new form to
+move them.

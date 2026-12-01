@@ -397,7 +397,14 @@ pub fn catalogue(dir: &Path) -> Result<Catalogue, Vec<Fault>> {
     read(set, faults).map(|(catalogue, _)| catalogue)
 }
 
+/// The exceptions of a project: those its configuration declares, then those of a separate file when it still names
+/// one (the former form).
 fn exceptions(project: &Project) -> Result<Vec<Exception>, Vec<Fault>> {
+    let inline = project.config.exception.clone();
+    exceptions_file(project).map(|filed| inline.into_iter().chain(filed).collect())
+}
+
+fn exceptions_file(project: &Project) -> Result<Vec<Exception>, Vec<Fault>> {
     project.config.exceptions.as_ref().map_or_else(
         || Ok(Vec::new()),
         |relative| {
