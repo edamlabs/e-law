@@ -50,7 +50,7 @@ struct ExceptionDocument {
     reach: Reach,
 }
 
-struct Expiry(Date);
+pub(crate) struct Expiry(pub(crate) Date);
 
 struct ExpiryVisitor;
 

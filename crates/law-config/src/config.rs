@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use law_model::{Kind, Overrides, RuleId, Selector};
+use law_model::{Adoption, Kind, Overrides, RuleId, Selector};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +48,9 @@ pub struct Config {
     /// Per profile kind, the values overridden.
     #[serde(default)]
     pub profiles: BTreeMap<Kind, Overrides>,
+    /// A declared, dated adoption: until its day, `law.pragma` and the rules it names report as warnings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adopt: Option<Adoption>,
     /// GENOS — the trees cut by a closed list of categories, each with what the project adds and its cap; a view
     /// over the kind's profile, folded into `profiles` at load.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -232,6 +235,7 @@ impl Default for Config {
             ignore: Vec::new(),
             exceptions: None,
             profiles: BTreeMap::new(),
+            adopt: None,
             genos: BTreeMap::new(),
             katoptron: BTreeMap::new(),
         }

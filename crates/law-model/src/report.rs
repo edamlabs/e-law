@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 
+use crate::adopt::Adoption;
 use crate::finding::Finding;
 use crate::id::RuleId;
 use crate::selector::Selector;
@@ -55,6 +56,9 @@ pub struct Run {
     /// The external tools run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<Version>,
+    /// The adoption the project declares, held or ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adoption: Option<Adoption>,
 }
 
 /// The counts of a run's findings: in all, by severity, by tag value and by rule.
@@ -112,6 +116,13 @@ impl<'a> FromIterator<&'a Finding> for Summary {
 }
 
 impl Report {
+    /// What the report says of the project's adoption, on the day it ran.
+    #[must_use]
+    pub fn adoption(&self) -> Option<String> {
+        let today = jiff::tz::Offset::UTC.to_datetime(self.run.date).date();
+        self.run.adoption.as_ref().map(|adoption| adoption.notice(today))
+    }
+
     /// A report of a run: its findings sorted and counted.
     #[must_use]
     pub fn new(run: Run, mut findings: Vec<Finding>) -> Self {

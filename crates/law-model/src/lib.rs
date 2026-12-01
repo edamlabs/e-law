@@ -1,5 +1,6 @@
 //! The types and the schema of a law.
 
+mod adopt;
 mod case;
 mod catalogue;
 mod check;
@@ -37,6 +38,7 @@ mod tree;
 mod trial;
 mod ty;
 
+pub use adopt::Adoption;
 pub use case::{Case, Cases, FixedCase, Snippet};
 pub use catalogue::Catalogue;
 pub use check::Check;

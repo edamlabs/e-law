@@ -10,7 +10,7 @@ use ast_grep_language::{LanguageExt, SupportLang};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use law_config::{Loaded, Selection};
-use law_model::{Catalogue, Check, Former, Report, RuleId, Safety, Stamp, Tags, Version};
+use law_model::{Adoption, Catalogue, Check, Former, Kind, Profile, Report, RuleId, Safety, Stamp, Tags, Version};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -67,6 +67,8 @@ pub struct Run {
     ancestry: Arc<Ancestry>,
     profiled: bool,
     metered: bool,
+    adoption: Option<Adoption>,
+    today: Date,
 }
 
 /// What a run produced: its report, the faults of the paths it could not check, the classes it judged, how big the
@@ -295,6 +297,18 @@ impl Run {
             .collect()
     }
 
+    /// The profiles of the catalogues, each tuned by the project's overrides.
+    fn declared(loaded: &Loaded) -> BTreeMap<Kind, Profile> {
+        let overrides = &loaded.project.config.profiles;
+        ScopeMatcher::profiles(&loaded.catalogues)
+            .into_iter()
+            .map(|(kind, profile)| match overrides.get(&kind) {
+                Some(over) => (kind, profile.tuned(over)),
+                None => (kind, profile),
+            })
+            .collect()
+    }
+
     /// The run of a loaded configuration under a selection, as of a day, its external rules checked by the batch
     /// engines handed in, its bases resolved also through the environment handed in; the reserved rules always run.
     ///
@@ -308,14 +322,7 @@ impl Run {
         batch: Vec<Box<dyn BatchEngine>>,
         environment: &Environment,
     ) -> Result<Self, Vec<Fault>> {
-        let overrides = &loaded.project.config.profiles;
-        let declared: BTreeMap<_, _> = ScopeMatcher::profiles(&loaded.catalogues)
-            .into_iter()
-            .map(|(kind, profile)| match overrides.get(&kind) {
-                Some(over) => (kind, profile.tuned(over)),
-                None => (kind, profile),
-            })
-            .collect();
+        let declared = Self::declared(loaded);
         let rules = || loaded.catalogues.iter().flat_map(|catalogue| &catalogue.rules);
         let mut plan = rules()
             .filter(|rule| selection.admits(rule))
@@ -404,9 +411,33 @@ impl Run {
                     ancestry,
                     profiled,
                     metered,
+                    adoption: config.adopt.clone(),
+                    today,
                 })
             }
             _ => Err(plan.faults),
+        }
+    }
+
+    /// What the run was: the tool, the moment, the catalogues, the selection, the paths, the tools, the adoption.
+    fn stamped(&self, at: Timestamp, paths: Vec<PathBuf>) -> law_model::Run {
+        law_model::Run {
+            tool: env!("CARGO_PKG_VERSION").to_owned(),
+            commit: None,
+            date: at,
+            catalogues: self.stamps.clone(),
+            select: self.selection.select.clone(),
+            ignore: self.selection.ignore.clone(),
+            paths,
+            tools: self
+                .batch
+                .iter()
+                .map(|engine| Version {
+                    name: engine.name().to_owned(),
+                    version: engine.version().to_owned(),
+                })
+                .collect(),
+            adoption: self.adoption.clone(),
         }
     }
 
@@ -464,7 +495,14 @@ impl Run {
         }
         let mut used = self.ledger.unmarked();
         let findings = self.ledger.apply(sink.findings, &mut used);
-        let findings = self.ledger.silence(&sink.pragmas, &self.roster.native, findings);
+        let mut findings = self.ledger.silence(
+            &sink.pragmas,
+            &self.roster.native,
+            findings,
+            self.adoption
+                .as_ref()
+                .is_some_and(|adoption| adoption.holds(self.today)),
+        );
         let mut reserved = Sink::default();
         self.ledger.license(
             &sink.pragmas,
@@ -483,23 +521,13 @@ impl Run {
                 .unused(&self.unused, &used, &self.roster.known, &self.admitted, &mut reserved);
         }
         faults.extend(sink.faults);
-        let run = law_model::Run {
-            tool: env!("CARGO_PKG_VERSION").to_owned(),
-            commit: None,
-            date: at,
-            catalogues: self.stamps.clone(),
-            select: self.selection.select.clone(),
-            ignore: self.selection.ignore.clone(),
-            paths: starts,
-            tools: self
-                .batch
-                .iter()
-                .map(|engine| Version {
-                    name: engine.name().to_owned(),
-                    version: engine.version().to_owned(),
-                })
-                .collect(),
-        };
+        let run = self.stamped(at, starts);
+        self.adoption.iter().for_each(|adoption| {
+            findings
+                .iter_mut()
+                .chain(reserved.findings.iter_mut())
+                .for_each(|finding| adoption.soften(self.today, self.pragma.id(), finding));
+        });
         let mut census = sink.census;
         (census.project, census.foreign) = self.ancestry.read();
         census.profile = self.profiled.then(|| census.profile.unwrap_or_default());
