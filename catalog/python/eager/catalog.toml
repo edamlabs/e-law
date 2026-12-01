@@ -115,3 +115,11 @@ text = "a hand-written CHANGELOG.md is a fact of the diff, held by the prek gate
 [[prose]]
 tags = {law = "26", set = "BANKS", principle = "Expressive"}
 text = "whether a literal means something is semantic; only literals of known shapes are caught inline, and a key assembled in an f-string is read by the name it is bound to (key, cache_key)"
+
+[[prose]]
+tags = {law = "26", set = "BANKS", principle = "Expressive"}
+text = "a docstring that reaches a model's tool schema is text a model reads, living in code: a StrEnum or a model used as a tool argument takes its description from the harness (a bank), never from its docstring; whether a class reaches a tool's schema is read from its use across files, which no rule follows yet"
+
+[[prose]]
+tags = {law = "22", set = "OST", principle = "Rooted"}
+text = "a domain's display order lives on the model, an `order` ClassVar checked at class creation, never in a separate form declaration; which declaration orders a domain is design, read by the author"
