@@ -200,6 +200,18 @@ impl TreeRule {
             .entity
             .iter()
             .for_each(|suffix| self.entity(root, dir, entries, suffix, sink));
+        if let Some(suffix) = &self.spec.alone {
+            let found = Self::entities(root, dir, suffix);
+            if found.len() > 1 {
+                let classes: Vec<&str> = found.iter().map(|(_, class)| class.as_str()).collect();
+                let detail = format!(
+                    "{} {suffix} classes under one package ({}): one entity a package, a sibling's helper is its node",
+                    found.len(),
+                    classes.join(", "),
+                );
+                sink.report(&self.rule, dir, Sink::origin(), Some(&detail), None);
+            }
+        }
         if let Some(suffix) = &self.spec.brand
             && !self.branded(root, dir, entries, suffix)
         {

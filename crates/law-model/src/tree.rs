@@ -138,6 +138,10 @@ pub struct TreeSpec {
     /// a directory named for a companion, or inside one, is then judged by no check of the rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companions: Option<Companions>,
+    /// The suffix of an entity class that a directory may hold once: a directory under which two classes end in it is
+    /// a family, a finding at the directory — one entity a package, and an entity a sibling alone uses is its node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alone: Option<String>,
     /// Whether a module `<x>.py` beside a folder `<x>/` is a finding, at the module: the folder is shadowed by it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub twins: bool,

@@ -121,7 +121,7 @@
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["**/*.py"]
-    exclude: ["tests/**", "**/tests/**", "**/query.py", "**/queries.py", "**/migrations/**"]
+    exclude: ["tests/**", "**/tests/**", "**/query.py", "**/queries.py", "**/migrations/**", "**/bank.py", "**/bank/**"]
   severity: error
   check:
     engine: pattern
@@ -134,6 +134,8 @@
   fix: {safety: none, reason: "the member's name, description and parameter types are written by hand, and an f-string has to become parameters"}
   cases:
     valid:
+      - path: src/pkg/engines/catalog/bank.py
+        code: "class CatalogStatement(StrEnum):\n    EDITIONS = \"SELECT id FROM editions WHERE active\"\n"
       - "label = 'select a plan'"
       - "x = 'SELECT is a keyword'"
     invalid:
@@ -147,7 +149,7 @@
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["**/*.py"]
-    exclude: ["tests/**", "**/tests/**"]
+    exclude: ["tests/**", "**/tests/**", "**/bank.py", "**/bank/**"]
   severity: error
   check:
     engine: pattern
@@ -175,7 +177,7 @@
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["**/*.py"]
-    exclude: ["tests/**", "**/tests/**"]
+    exclude: ["tests/**", "**/tests/**", "**/bank.py", "**/bank/**"]
   severity: error
   check:
     engine: pattern
@@ -263,7 +265,7 @@
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["src/*/logic/**/*.py", "src/*/models/**/*.py"]
-    exclude: ["**/query.py", "**/queries.py"]
+    exclude: ["**/query.py", "**/queries.py", "**/bank.py", "**/bank/**"]
   severity: error
   check:
     engine: pattern
@@ -290,6 +292,7 @@
   message: "no regular expressions in the logic: a format's live in ops/, an intent's live nowhere — a model reads intent"
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
+    exclude: ["**/bank.py", "**/bank/**"]
     include: ["src/*/logic/**/*.py"]
   severity: error
   check:
