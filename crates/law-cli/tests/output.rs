@@ -82,8 +82,10 @@ fn output_json_is_pretty_with_stable_key_order() -> Outcome {
     assert_eq!(out.code, 1);
     assert_eq!(out.stderr, "");
     assert!(
-        out.stdout
-            .starts_with("{\n  \"run\": {\n    \"tool\": \"0.1.0\",\n    \"date\": \""),
+        out.stdout.starts_with(&format!(
+            "{{\n  \"run\": {{\n    \"tool\": \"{}\",\n    \"date\": \"",
+            env!("CARGO_PKG_VERSION")
+        )),
         "{}",
         out.stdout
     );
@@ -117,7 +119,7 @@ fn output_json_report_carries_run_findings_and_summary() -> Outcome {
     let project = Project::with_rules("[\"src\"]", ELIF)?;
     project.file("src/a.py", WITH_ELIF)?;
     let report = project.json(&[])?;
-    assert_eq!(report["run"]["tool"], "0.1.0");
+    assert_eq!(report["run"]["tool"], env!("CARGO_PKG_VERSION"));
     assert_eq!(report["run"]["select"], json!(["ALL"]));
     assert_eq!(report["run"]["ignore"], json!([]));
     assert_eq!(report["run"]["paths"], json!(["src"]));

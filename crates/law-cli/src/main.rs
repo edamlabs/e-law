@@ -8,6 +8,7 @@ mod commit;
 mod coverage;
 mod exit;
 mod mirror;
+mod profile;
 mod project;
 mod report;
 mod rule;
@@ -29,5 +30,6 @@ fn main() -> ExitCode {
         Command::Schema(args) => args.run().into(),
         Command::Report(args) => args.run().into(),
         Command::Coverage(args) => args.run().into(),
+        Command::Profile(args) => args.run().into(),
     }
 }

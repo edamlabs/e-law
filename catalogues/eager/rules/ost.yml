@@ -546,7 +546,7 @@
             def _size_raw(self): ...
 
 - id: ost.constants-on-top
-  message: "constants sit on top: no module-level assignment or `type` alias below the first class or function, but one whose value reads a definition above it"
+  message: "constants sit on top: no module-level assignment or `type` alias below the first class or function, but one whose value or annotation reads a definition above it (a runtime checker evaluates the annotation at assignment)"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**/*.py", "scripts/**/*.py"]
@@ -571,6 +571,7 @@
       - "class ELogger: ...\n\n\nELogger = beartype(ELogger)\n"
       - "class A: ...\n\n\ntype Alias = list[A]\n"
       - "class A: ...\n\n\nif TYPE_CHECKING:\n    X = 1\n"
+      - "class TurnContext: ...\n\n\nTURN: Final[ContextVar[TurnContext | None]] = ContextVar('turn', default=None)\n"
     invalid:
       - "class A: ...\nX: Final = 1\n"
       - "def run(): ...\n\n\ntype Alias = int\n"
@@ -847,7 +848,7 @@
           src/pkg/models/logic/memory/archive/find.py: "class FindRunner: ...\n"
 
 - id: ost.state-mirrors-tree
-  message: "a typed branch names only what exists: each attribute of `<Layer>State` is a module or a folder beside it, never a ghost branch"
+  message: "a typed branch names only what exists: each attribute of `<Layer>State` is a module or a folder beside it, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module"
   tags: {law: "22", set: OST, principle: Rooted}
   scope:
     include: ["src/*/*/state.py", "src/*/logic/*/state.py"]
@@ -885,7 +886,14 @@
       - files:
           src/pkg/mcp/state.py: "class MCPState:\n    server: Server\n"
           src/pkg/mcp/server.py: "class Server: ...\n"
+      - files:
+          src/pkg/processors/state.py: "from findrlib.processors.document import DocumentProcessor\n\n\nclass ProcessorsState:\n    doc: DocumentProcessor\n    scan: ScanProcessor\n"
+          src/pkg/processors/scan.py: "class ScanProcessor: ...\n"
+      - files:
+          src/pkg/providers/drivers/state.py: "import findrlib.providers.drivers.archive\n\n\nclass DriversState:\n    archive: findrlib.providers.drivers.archive.ArchiveDriver | None\n"
     invalid:
+      - files:
+          src/pkg/processors/state.py: "from pkg.processors.ghost import GhostProcessor\n\n\nclass ProcessorsState:\n    ghost: GhostProcessor\n"
       - files:
           src/pkg/engines/state.py: "class EnginesState:\n    cache: CacheEngine\n    lock: LockEngine\n"
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
