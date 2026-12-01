@@ -24,6 +24,9 @@ impl Output {
         if found {
             writeln!(out)?;
         }
+        if let Some(notice) = report.adoption() {
+            writeln!(out, "{notice}")?;
+        }
         if let Some(fixed) = tally.fixed {
             writeln!(out, "Fixed {}.", Count(fixed, FINDING))?;
         }

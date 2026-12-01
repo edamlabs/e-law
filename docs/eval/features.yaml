@@ -273,3 +273,30 @@ features:
     kind: feature
     since: unknown
     plan: TODO_sets#7
+
+  - id: config.adoption
+    title: "[tool.law] adopt: until a day, law.pragma and the named rules warn and pragmas silence their lines"
+    description: >-
+      `adopt = { until, rules }` softens to warnings while it holds and says so in every report (`run.adoption` in
+      JSON); after the day, errors again (`crates/law-cli/tests/adopt.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_adopt#1
+
+  - id: report.adoption-notice
+    title: "Every report states the adoption, held or ended"
+    description: >-
+      Text and markdown print «Adoption until <date>: … report as warnings.» or «Adoption ended on <date>: … are
+      errors again.» (`crates/law-cli/tests/adopt.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_adopt#2
+
+  - id: cli.exceptions-init
+    title: "law exceptions init scaffolds one exception per unlicensed pragma"
+    description: >-
+      To stdout, `reach = "pragma"`, the reason from the `###` line above, `approved` empty for the owner to sign; a
+      former id under its current rule; a bare pragma listed, never licensed (`crates/law-cli/tests/adopt.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_adopt#3

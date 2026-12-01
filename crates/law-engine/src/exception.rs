@@ -171,16 +171,27 @@ impl ExceptionLedger {
     /// native rules it names at its anchor line, in its file, when a live `pragma` exception covers that rule and
     /// path. Reserved and external rules are never silenced.
     #[must_use]
-    pub fn silence(&self, pragmas: &[Pragma], native: &BTreeSet<RuleId>, findings: Vec<Finding>) -> Vec<Finding> {
+    ///
+    /// While an adoption holds, every pragma silences the line it names, licensed or not: its own finding stays,
+    /// softened to a warning, so the owner still sees what to license.
+    pub fn silence(
+        &self,
+        pragmas: &[Pragma],
+        native: &BTreeSet<RuleId>,
+        findings: Vec<Finding>,
+        adopting: bool,
+    ) -> Vec<Finding> {
         let silenced = |finding: &Finding| {
             native.contains(&finding.rule)
                 && pragmas
                     .iter()
                     .filter(|pragma| Self::names(pragma, finding))
                     .any(|pragma| {
-                        self.live
-                            .iter()
-                            .any(|exception| Self::licenses(exception, &finding.rule, &finding.tags, &pragma.path))
+                        adopting
+                            || self
+                                .live
+                                .iter()
+                                .any(|exception| Self::licenses(exception, &finding.rule, &finding.tags, &pragma.path))
                     })
         };
         findings.into_iter().filter(|finding| !silenced(finding)).collect()
