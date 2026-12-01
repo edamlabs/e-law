@@ -99,12 +99,35 @@ impl ParityRule {
         found
     }
 
-    fn names<'a>(&self, class: &'a Class) -> Vec<(&'a str, &'a Span)> {
+    /// Whether an attribute is lent: its annotation names a class imported from outside the project's package (a
+    /// dependency's entity built at the root), and none of the package's own. A lent attribute stands for nothing of
+    /// ours, so no module is owed for it.
+    fn lent(outline: &Outline, annotation: Option<&str>) -> bool {
+        let package = outline
+            .path
+            .components()
+            .nth(1)
+            .and_then(|part| part.as_os_str().to_str())
+            .unwrap_or_default();
+        let origins: Vec<&str> = annotation
+            .unwrap_or_default()
+            .split(|char: char| !(char.is_alphanumeric() || char == '_' || char == '.'))
+            .filter_map(|word| word.split('.').next())
+            .filter_map(|head| outline.imports.get(head).map(String::as_str))
+            .collect();
+        let foreign =
+            |module: &&str| !module.starts_with('.') && module.split('.').next().is_some_and(|top| top != package);
+        !origins.is_empty() && origins.iter().all(foreign)
+    }
+
+    fn names<'a>(&self, outline: &Outline, class: &'a Class) -> Vec<(&'a str, &'a Span)> {
         let valued = self.spec.names.of == Of::Members;
+        let attributes = self.spec.names.of == Of::Attributes;
         class
             .bindings
             .iter()
             .filter(|binding| !(binding.name.starts_with(DUNDER) && binding.name.ends_with(DUNDER)))
+            .filter(|binding| !(attributes && Self::lent(outline, binding.annotation.as_deref())))
             .filter(|binding| binding.valued || !valued)
             .map(|binding| (binding.name.as_str(), &binding.span))
             .collect()
@@ -117,9 +140,10 @@ impl ParityRule {
         }
     }
 
-    fn judge(&self, path: &Path, class: &Class, entries: &BTreeSet<String>, sink: &mut Sink) {
+    fn judge(&self, outline: &Outline, class: &Class, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let path = outline.path.as_path();
         let relation = self.spec.relation;
-        let names = self.names(class);
+        let names = self.names(outline, class);
         let held: BTreeSet<String> = names.iter().map(|(name, _)| self.key(name)).collect();
         let target = self.spec.entries.glob.as_ref().map_or_else(
             || if self.spec.entries.mirror { MIRRORED } else { BESIDE }.to_owned(),
@@ -154,7 +178,7 @@ impl ParityRule {
             let detail = format!("no class named {name}");
             sink.report(&self.rule, path, Sink::origin(), Some(&detail), None);
         }
-        judged.for_each(|class| self.judge(path, class, &entries, sink));
+        judged.for_each(|class| self.judge(outline, class, &entries, sink));
     }
 
     /// A rule judging the names of the classes of every file in its scope.

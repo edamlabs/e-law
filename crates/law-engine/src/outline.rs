@@ -79,6 +79,7 @@ pub(crate) struct Binding {
     pub(crate) name: String,
     pub(crate) span: Span,
     pub(crate) valued: bool,
+    pub(crate) annotation: Option<String>,
 }
 
 /// An import statement as its module writes it, wherever it sits: the module it names — a relative one with its
@@ -250,12 +251,18 @@ impl Binding {
             return Vec::new();
         };
         let valued = assignment.field(RIGHT).is_some() || assignment.field(TYPE).is_none();
+        let annotation = assignment.field(TYPE).map(|annotation| annotation.text().into_owned());
         assignment
             .field(LEFT)
             .map(|left| Self::names(&left))
             .unwrap_or_default()
             .into_iter()
-            .map(|(name, span)| Self { name, span, valued })
+            .map(|(name, span)| Self {
+                name,
+                span,
+                valued,
+                annotation: annotation.clone(),
+            })
             .collect()
     }
 }
