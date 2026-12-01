@@ -6,6 +6,7 @@ mod check;
 mod cli;
 mod commit;
 mod coverage;
+mod exceptions;
 mod exit;
 mod mirror;
 mod profile;
@@ -19,7 +20,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-use crate::cli::{Cli, Command};
+use crate::cli::{Cli, Command, ExceptionsCommand};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -31,5 +32,6 @@ fn main() -> ExitCode {
         Command::Report(args) => args.run().into(),
         Command::Coverage(args) => args.run().into(),
         Command::Profile(args) => args.run().into(),
+        Command::Exceptions(ExceptionsCommand::Init(args)) => args.run().into(),
     }
 }

@@ -77,3 +77,28 @@ fn adopt_is_in_the_json_report() -> Outcome {
     assert_eq!(report["run"]["adoption"]["until"], "2099-12-31");
     Ok(())
 }
+
+#[test]
+fn adopt_exceptions_init_scaffolds_one_exception_per_unlicensed_pragma() -> Outcome {
+    let project = Project::new()?;
+    project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\n")?;
+    project.file(
+        "src/pkg/a.py",
+        "def run(a):\n    if a:\n        pass\n    ### the cache and the store differ.\n    elif a:  # law: ignore[lexis.no-elif]\n        pass\n\n\nx = 1  # noqa\n",
+    )?;
+    let out = project.run(&["exceptions", "init"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains(
+            "[[exception]]\nrule = \"lexis.no-elif\"\npath = \"src/pkg/a.py\"\nreach = \"pragma\"\nreason = \"the cache and the store differ.\"\napproved = \"\"\n"
+        ),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("### src/pkg/a.py:9: a bare pragma names no rule"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}

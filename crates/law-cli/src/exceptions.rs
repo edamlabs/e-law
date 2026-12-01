@@ -1,0 +1,128 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use jiff::ZonedDateTime;
+use law_engine::{Environment, Run};
+use law_model::Finding;
+
+use crate::cli::ExceptionsInitArgs;
+use crate::exit::Exit;
+
+const PRAGMA: &str = "law.pragma";
+const UNLICENSED: &str = " has no registered exception";
+const BARE: &str = "names no rule";
+const RENAMED: &str = " is now ";
+const REASON: &str = "###";
+const TODO: &str = "TODO";
+const LOOKBACK: usize = 3;
+
+/// One unlicensed pragma: the rule it names, or none, where it sits, and the reason written above it.
+struct Unlicensed {
+    rule: Option<String>,
+    path: PathBuf,
+    line: usize,
+    reason: Option<String>,
+}
+
+impl Unlicensed {
+    /// The pragma a `law.pragma` finding reports, when it names a rule no exception licenses, a former id (licensed
+    /// under the rule's id now: `--fix` respells the pragma), or none; the old form's own finding is not one.
+    fn of(finding: &Finding, root: &Path) -> Option<Self> {
+        let detail = finding.message.rsplit(": ").next()?;
+        let rule = match detail {
+            BARE => None,
+            _ => Some(
+                detail
+                    .strip_suffix(UNLICENSED)
+                    .or_else(|| detail.split_once(RENAMED).map(|(_, new)| new))?
+                    .to_owned(),
+            ),
+        };
+        let line = usize::try_from(finding.span.start.line).ok()?;
+        Some(Self {
+            rule,
+            reason: Self::reason(&root.join(&finding.path), line),
+            path: finding.path.clone(),
+            line,
+        })
+    }
+
+    /// The nearest `### …` line among the few above the pragma's line, its text.
+    fn reason(path: &Path, line: usize) -> Option<String> {
+        let text = fs::read_to_string(path).ok()?;
+        let rows: Vec<&str> = text.lines().collect();
+        let at = line.checked_sub(1)?;
+        (at.saturating_sub(LOOKBACK)..at)
+            .rev()
+            .filter_map(|row| rows.get(row))
+            .map(|row| row.trim())
+            .find_map(|row| row.strip_prefix(REASON))
+            .map(|reason| reason.trim().to_owned())
+            .filter(|reason| !reason.is_empty())
+    }
+
+    /// A TOML basic string: JSON's escapes are TOML's.
+    fn quoted(text: &str) -> String {
+        serde_json::to_string(text).unwrap_or_default()
+    }
+
+    fn write(&self, out: &mut dyn Write) -> io::Result<()> {
+        let path = Self::quoted(&self.path.display().to_string());
+        match &self.rule {
+            Some(rule) => {
+                writeln!(out, "[[exception]]")?;
+                writeln!(out, "rule = {}", Self::quoted(rule))?;
+                writeln!(out, "path = {path}")?;
+                writeln!(out, "reach = \"pragma\"")?;
+                writeln!(out, "reason = {}", Self::quoted(self.reason.as_deref().unwrap_or(TODO)))?;
+                writeln!(out, "approved = \"\"")?;
+                writeln!(out)
+            }
+            None => writeln!(
+                out,
+                "### {}:{}: a bare pragma names no rule — give it the rule it silences; it is never licensed.\n",
+                self.path.display(),
+                self.line
+            ),
+        }
+    }
+}
+
+impl ExceptionsInitArgs {
+    fn scaffolded(&self) -> Result<Exit, Exit> {
+        let opened = self.project.open(&[])?;
+        let batch = opened.batch()?;
+        let now = ZonedDateTime::now();
+        let environment = Environment::discover(&opened.loaded.project.root);
+        let run = Run::new(&opened.loaded, &opened.selection, now.date(), batch, &environment)
+            .map_err(|faults| opened.faults(faults))?;
+        let outcome = run.check(&[], now.timestamp());
+        let root = opened.root();
+        let mut seen = BTreeSet::new();
+        let pragmas: Vec<Unlicensed> = outcome
+            .report
+            .findings
+            .iter()
+            .filter(|finding| finding.rule.as_str() == PRAGMA)
+            .filter_map(|finding| Unlicensed::of(finding, root))
+            .filter(|pragma| seen.insert((pragma.rule.clone(), pragma.path.clone(), pragma.line)))
+            .collect();
+        Exit::emit(|out| {
+            writeln!(
+                out,
+                "### One exception per unlicensed pragma: sign `approved` for each before it loads, or delete it.\n"
+            )?;
+            pragmas.iter().try_for_each(|pragma| pragma.write(out))
+        })?;
+        Ok(Exit::Clean)
+    }
+
+    /// One `[[exception]]` per unlicensed pragma of the project, to stdout: its reason taken from the `### …` line
+    /// above it, `approved` left for the owner to sign.
+    #[must_use]
+    pub fn run(&self) -> Exit {
+        self.scaffolded().unwrap_or_else(|exit| exit)
+    }
+}

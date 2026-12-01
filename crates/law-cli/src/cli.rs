@@ -40,6 +40,9 @@ pub enum Command {
     Report(ReportArgs),
     /// Count the rules by the values of a tag, and list what stays prose.
     Coverage(CoverageArgs),
+    /// Scaffold the exceptions a project owes.
+    #[command(subcommand)]
+    Exceptions(ExceptionsCommand),
     /// Print the profiles a project runs: the catalogue's defaults with the project's own, each entry with its origin.
     Profile(ProfileArgs),
 }
@@ -110,6 +113,21 @@ pub struct RuleArgs {
     /// How the rule is written: text or json.
     #[arg(long, default_value_t = Format::Text)]
     pub output_format: Format,
+}
+
+/// What `law exceptions` does.
+#[derive(Debug, Subcommand)]
+pub enum ExceptionsCommand {
+    /// Print one `[[exception]]` per unlicensed pragma, its reason from the `###` line above it, `approved` empty.
+    Init(ExceptionsInitArgs),
+}
+
+/// The arguments of `law exceptions init`.
+#[derive(Debug, Args)]
+pub struct ExceptionsInitArgs {
+    /// The project and the selection.
+    #[command(flatten)]
+    pub project: ProjectArgs,
 }
 
 /// The arguments of `law profile`.
