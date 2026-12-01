@@ -1316,10 +1316,19 @@
       - files:
           src/pkg/models/providers/base.py: "class ProviderSpec: ...\n"
           src/pkg/providers/drivers/http/driver.py: "from pkg.models.providers.base import ProviderSpec\n"
+      - files:
+          src/pkg/models/logic/memory/archive/find.py: "##### HIT #####\n\n\nclass Hit: ...\n\n\n##### RANK ENTRY #####\n\n\nclass RankEntry: ...\n"
+          src/pkg/logic/memory/archive/find.py: "from pkg.models.logic.memory.archive.find import Hit, RankEntry\n"
+          src/pkg/api/routes.py: "from pkg.models.logic.memory.archive.find import Hit\n"
     invalid:
       - files:
           src/pkg/models/api/limits.py: "LIMIT = 3\n"
           src/pkg/api/lifespan.py: "from pkg.models.api.limits import LIMIT\n"
+      - files:
+          src/pkg/models/logic/memory/archive/hit.py: "class Hit: ...\n"
+          src/pkg/models/logic/memory/archive/entry.py: "class RankEntry: ...\n"
+          src/pkg/logic/memory/archive/find.py: "from pkg.models.logic.memory.archive.entry import RankEntry\nfrom pkg.models.logic.memory.archive.hit import Hit\n"
+          src/pkg/api/routes.py: "from pkg.models.logic.memory.archive.hit import Hit\n"
 
 - id: natures.engine-alone
   message: "a layer of entities has no family folder: a folder of `engines/` is one engine's package — lift each independent engine to the layer's root (`engines/<name>.py`, or its package), and one a sibling alone builds or receives becomes that sibling's node (`nodes/<name>.py`, class `<Name>Node`)"

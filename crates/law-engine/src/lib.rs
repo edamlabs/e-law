@@ -43,6 +43,7 @@ mod split;
 mod timing;
 mod tree;
 mod trial;
+mod units;
 mod walk;
 
 pub use bank::Bank;

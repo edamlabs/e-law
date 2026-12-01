@@ -81,6 +81,19 @@ pub struct Companions {
     pub judge: Judge,
 }
 
+/// When a module of a contract may hold several units — the strict tree folded: it is the twin of a module of the
+/// tree it mirrors (`models/<layer>/<path>/<stem>.py` beside `<layer>/<path>/<stem>.py`), its folder one unit a file
+/// would pass `part` files, it stays within `part` units and `lines` code lines, and each class sits under its own
+/// `##### <UNIT> #####` header, named as the strict file would be, with no function beside them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Fold {
+    /// The units a part holds at most, and the files a folder holds before it folds.
+    pub part: u32,
+    /// The code lines a folded module holds at most.
+    pub lines: u32,
+}
+
 /// A tree that mirrors another: every `test_<name>.py` a directory of a tier holds is owed a module of the same path
 /// under a source root; the tier's own root, `conftest.py` and every other entry are not judged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -145,6 +158,10 @@ pub struct TreeSpec {
     /// Whether a module `<x>.py` beside a folder `<x>/` is a finding, at the module: the folder is shadowed by it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub twins: bool,
+    /// One unit a file in each Python module of the directory, but a parity fold: a module holding several units passes
+    /// only when every condition of the fold holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<Fold>,
     /// The fix of the rule, at the path of each entry it flags; a rule that names one promises a `safe` or `unsafe`
     /// fix, one that does not promises none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -14,6 +14,7 @@ use crate::mirror::Mirroring;
 use crate::outline::Outline;
 use crate::relocate::{Relocating, Way};
 use crate::scope::ScopeMatcher;
+use crate::units::Folding;
 
 /// The directory name never read as an entry, nor checked as a directory.
 pub(crate) const SKIPPED: &str = "__pycache__";
@@ -275,6 +276,14 @@ impl TreeRule {
                     sink,
                 );
             });
+        self.spec.units.iter().for_each(|fold| {
+            Folding(fold)
+                .judge(root, dir, entries)
+                .iter()
+                .for_each(|(entry, detail)| {
+                    sink.report(&self.rule, &dir.join(entry), Sink::origin(), Some(detail), None);
+                });
+        });
         self.spec.mirror.iter().for_each(|mirror| {
             Mirroring(mirror)
                 .judge(root, dir, entries)

@@ -121,15 +121,10 @@ impl ParityRule {
         let relation = self.spec.relation;
         let names = self.names(class);
         let held: BTreeSet<String> = names.iter().map(|(name, _)| self.key(name)).collect();
-        let target = self
-            .spec
-            .entries
-            .glob
-            .as_ref()
-            .map_or_else(
-                || if self.spec.entries.mirror { MIRRORED } else { BESIDE }.to_owned(),
-                |glob| format!("file of {}", glob.as_str()),
-            );
+        let target = self.spec.entries.glob.as_ref().map_or_else(
+            || if self.spec.entries.mirror { MIRRORED } else { BESIDE }.to_owned(),
+            |glob| format!("file of {}", glob.as_str()),
+        );
         if relation.names() {
             names
                 .iter()
