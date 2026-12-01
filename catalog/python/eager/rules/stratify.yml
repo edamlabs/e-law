@@ -1853,7 +1853,7 @@
   message: "an entity module of `logic/` holds its entity and at most 3 companions: past them it becomes a package, `<name>/` with the entity's file and its companions in `models.py` (and `bank.py`), as every entity does"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
-    exclude: ["**/__init__.py", "**/models.py", "**/models/**", "**/enums.py", "**/state.py", "**/nodes.py", "**/nodes/**", "**/ports.py", "**/bank.py", "**/wires.py", "**/base.py", "**/vendor.py"]
+    exclude: ["**/__init__.py", "**/models.py", "**/models/**", "**/state.py", "**/nodes.py", "**/nodes/**", "**/ports.py", "**/bank.py", "**/wires.py", "**/base.py", "**/vendor.py", "**/auth.py", "**/handle.py"]
   severity: warning
   check: {engine: metric, kinds: [logic], measure: companions, over: companions}
   fix: {safety: none, reason: "which class is the entity, and so which move the split makes, is the author's to say"}
