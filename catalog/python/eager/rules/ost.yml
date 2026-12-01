@@ -312,13 +312,13 @@
           src/pkg/models.py: "x = 1\n"
 
 - id: ost.folder-vocabulary
-  message: "folders come from the lexicon: `core/` and `common/` are `infra/`, `backends/`, `clients/` and `gateways/` are `providers/`, and `utils.py` and `helpers.py` do not exist"
+  message: "folders come from the lexicon: `core/` is `infra/`, `backends/`, `clients/` and `gateways/` are `providers/`"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["src", "src/**"]
-    deny: ["core/", "common/", "backends/", "clients/", "gateways/", "utils.py", "helpers.py"]
+    deny: ["core/", "backends/", "clients/", "gateways/"]
   fix: {safety: none, reason: "what the folder held is infra, a provider or a class of its own, and only its author knows which"}
   cases:
     valid:
@@ -327,6 +327,30 @@
     invalid:
       - files:
           src/pkg/core/context.py: "x = 1\n"
+
+- id: ost.shared-word
+  message: "`common`, `utils`, `helpers` and `misc` are drawers, at every level: what two or more siblings read lives in `shared/` (`models/shared/`, `logic/domains/shared/`), the house's one word for it; what one reads moves beside it — rename `common` to `shared` when two or more read it, and count them as `natures.shared-serves` does"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src", "src/**"]
+    deny: ["common/", "common.py", "utils/", "utils.py", "helpers/", "helpers.py", "misc/", "misc.py"]
+  fix: {safety: none, reason: "whether two or more siblings read the piece, so it is shared, or one does and it moves beside it, is read from its importers"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/domains/shared/basic.py: "class Basic: ...\n"
+          src/pkg/models/shared/catalog/edition.py: "class Edition: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/domains/common/basic.py: "class Basic: ...\n"
+      - files:
+          src/pkg/utils/text.py: "x = 1\n"
+      - files:
+          src/pkg/engines/helpers.py: "x = 1\n"
+      - files:
+          src/pkg/misc/x.py: "x = 1\n"
 
 - id: ost.no-toplevel-adapters
   message: "no top-level `adapters/`: directly under the package it is `providers/adapters/`"
