@@ -161,12 +161,13 @@ impl CheckArgs {
 
     fn checked(&self, verbose: bool) -> Result<Exit, Exit> {
         let source = self.project.open(&[])?;
-        let (opened, mirror) = match &self.fix_into {
+        let (mut opened, mirror) = match &self.fix_into {
             Some(dir) => self
                 .mirrored(&source, dir)
                 .map(|(opened, mirror)| (opened, Some(mirror)))?,
             None => (source, None),
         };
+        opened.selection.fast = self.fast;
         let now = ZonedDateTime::now();
         let started = Instant::now();
         let batch = opened.batch()?;

@@ -9,7 +9,10 @@ use crate::tool::Tool;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Failure {
     /// The tool is nowhere it is looked for, and selected rules need it.
-    #[error("not found beside law, in .venv/bin nor on PATH; needed by {}", Ids(rules))]
+    #[error(
+        "not found beside law, in .venv/bin nor on PATH; needed by {}; install it with e-law: `uv tool install 'e-law[python]'` or `uv add --dev 'e-law[python]'`",
+        Ids(rules)
+    )]
     Missing {
         /// The selected rules that need it.
         rules: Vec<RuleId>,
