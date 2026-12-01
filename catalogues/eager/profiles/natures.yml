@@ -81,5 +81,5 @@
   categories: [drivers, adapters]
 
 - kind: joint
-  home: ["src/**/base.py", "src/**/state.py"]
-  categories: [base, state]
+  home: ["src/**/base.py", "src/**/state.py", "src/**/ports.py"]
+  categories: [base, state, ports]
