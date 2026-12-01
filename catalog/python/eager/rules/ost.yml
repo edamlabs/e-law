@@ -98,7 +98,7 @@
 
 - id: ost.constant-case
   formerly: [constant-case]
-  message: "a module-level constant (a literal, or anything Final) is named in CAPITALS"
+  message: "a module-level constant (a literal, or anything Final) is named in CAPITALS; a singleton instance (`logger = LazyLogger(...)`, `settings = Settings()`) is no constant: lower case and no Final"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**/*.py", "scripts/**/*.py"]
@@ -125,6 +125,7 @@
       - "_LIMIT = 30"
       - "MORNING, NIGHT = 6, 21"
       - "settings = Settings()"
+      - "logger = LazyLogger(ELogger.load)"
       - "first, second = make(), make()"
       - "setup = ELogger.setup"
       - "ELogger = beartype(ELogger)"
@@ -133,6 +134,7 @@
       - "label: Final = Text.GREETING"
       - "morning, NIGHT = 6, 21"
       - "names = frozenset({'a'})"
+      - "logger: Final[LazyLogger] = LazyLogger(ELogger.load)"
 
 - id: ost.imports-at-top
   message: "imports sit at the top: never `# noqa: E402`"
