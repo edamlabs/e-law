@@ -212,3 +212,64 @@ features:
     kind: feature
     since: unknown
     plan: TODO_coverage#7
+
+  - id: catalogue.sets-registry
+    title: "A catalogue registers its named sets; a rule or prose tagged with any other is refused at load"
+    description: >-
+      `catalogue.toml` `sets = [...]` (eager: the 14 house sets plus KATOPTRON and GENOS); a `set` tag outside it is the
+      `UnknownSet` load fault; a catalogue with no registry is not judged (`crates/law-cli/tests/sets.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sets#1
+
+  - id: catalogue.tree-sets
+    title: "The rules of the two tree patterns carry KATOPTRON or GENOS beside their own set"
+    description: >-
+      Tree rules are tagged `set: [<own>, KATOPTRON|GENOS]` and counted by `law coverage --by set`
+      (`crates/law-cli/tests/builtin.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sets#2
+
+  - id: config.set-sections
+    title: "[tool.law.genos.*] and [tool.law.katoptron.*] fold into the profiles, one source"
+    description: >-
+      `genos.drivers|adapters|ops` {cap, categories} and `katoptron.models|ports|lifespan` {extra} become the kind's
+      overrides at load; one field in both places is the `TwoSources` load fault (`crates/law-cli/tests/sets.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sets#3
+
+  - id: engine.genos-cap
+    title: "A GENOS tree over its cap of declared categories is a finding at the tree"
+    description: >-
+      The threshold `cap` (default 20 for driver, adapter, op) bounds the declared categories a tree rule reads
+      (`crates/law-cli/tests/sets.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_sets#4
+
+  - id: rule.lifespan-mirror
+    title: "natures.lifespan-mirror: api/lifespan/ holds the layers it opens and declared extras"
+    description: >-
+      Profile `lifespan`, tree rule with categories; proved by its catalogue cases (`law test --catalogue eager`).
+    kind: feature
+    since: unknown
+    plan: TODO_sets#5
+
+  - id: rule.mirror-composition
+    title: "The mirror of a GENOS layer inherits its categories, split by nature first"
+    description: >-
+      `natures.mirror-order`, `mirror-drivers`, `mirror-adapters` over `{models,ports,api/lifespan}/providers/`
+      (profiles `nature`, `joint`); proved by their catalogue cases (`law test --catalogue eager`).
+    kind: feature
+    since: unknown
+    plan: TODO_sets#6
+
+  - id: rule.agnostic-no-bare-base64
+    title: "ost.agnostic-outside-ops lets a bare base64 call at a wire border through"
+    description: >-
+      `base64` and `binascii` leave the import list; proved by its catalogue cases (`law test --catalogue eager`).
+    kind: feature
+    since: unknown
+    plan: TODO_sets#7

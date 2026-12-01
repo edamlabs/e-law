@@ -8,6 +8,7 @@ use crate::digraph::Graph;
 use crate::engine::{ProjectEngine, Sink};
 use crate::scope::ScopeMatcher;
 
+const MODELS: &str = "models";
 const ARROW: &str = " \u{2192} ";
 const ORPHAN: &str = "nothing imports it";
 const QUOTES: &str = "\"\"\"";
@@ -129,6 +130,14 @@ impl GraphRule {
         })
     }
 
+    /// The entity a target belongs to: a model's layer under `models/`, any other module's own entity.
+    fn home(&self, path: &Path) -> Option<String> {
+        match path.components().nth(2) {
+            Some(part) if part.as_os_str() == MODELS => Self::own(path),
+            _ => self.entity(path),
+        }
+    }
+
     /// The unit a module is judged in: the nearest folder above it that `units` names, else the module itself.
     fn unit(&self, path: &Path) -> PathBuf {
         path.ancestors()
@@ -148,7 +157,7 @@ impl GraphRule {
             .filter(|(_, node)| inside(&self.spec.targets, &node.path) && self.scope.admits(&node.path))
             .for_each(|(at, node)| {
                 let unit = self.unit(&node.path);
-                let own = self.spec.foreign.then(|| Self::own(&node.path)).flatten();
+                let own = self.spec.foreign.then(|| self.home(&node.path)).flatten();
                 let entities: BTreeSet<String> = graph
                     .importers(at)
                     .into_iter()
@@ -166,10 +175,12 @@ impl GraphRule {
     }
 
     fn spread(&self, graph: &Graph, sink: &mut Sink) {
-        let asked = usize::try_from(self.spec.spread.unwrap_or(2)).unwrap_or(2);
+        let floor = self.spec.spread.or(self.spec.most.map(|_| 0)).unwrap_or(2);
+        let asked = usize::try_from(floor).unwrap_or(2);
+        let most = self.spec.most.and_then(|most| usize::try_from(most).ok());
         self.served(graph)
             .into_iter()
-            .filter(|(_, (_, entities))| entities.len() < asked)
+            .filter(|(_, (_, entities))| entities.len() < asked || most.is_some_and(|most| entities.len() > most))
             .for_each(|(unit, (modules, entities))| {
                 let plural = if entities.len() == 1 { "entity" } else { "entities" };
                 let what = if modules.len() > 1 || modules.first() != Some(&unit) {
@@ -177,14 +188,20 @@ impl GraphRule {
                 } else {
                     String::new()
                 };
+                let bound = match most {
+                    Some(most) if entities.len() > most => format!("at most {most} allowed"),
+                    _ => format!(
+                        "{} are asked",
+                        ["zero", "one", "two", "three", "four"]
+                            .get(asked)
+                            .copied()
+                            .unwrap_or("more")
+                    ),
+                };
                 let detail = format!(
-                    "{what}read by {} {plural} ({}), {} are asked",
+                    "{what}read by {} {plural} ({}), {bound}",
                     entities.len(),
                     entities.iter().cloned().collect::<Vec<_>>().join(", "),
-                    ["zero", "one", "two", "three", "four"]
-                        .get(asked)
-                        .copied()
-                        .unwrap_or("more"),
                 );
                 modules
                     .first()

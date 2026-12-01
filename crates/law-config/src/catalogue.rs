@@ -27,4 +27,8 @@ pub struct Manifest {
     /// What stays prose, no engine checking it.
     #[serde(default)]
     pub prose: Vec<Prose>,
+    /// The named sets its rules and prose may be tagged with (`set`): a registry, more added at will; absent, any set
+    /// is let through.
+    #[serde(default)]
+    pub sets: Vec<String>,
 }

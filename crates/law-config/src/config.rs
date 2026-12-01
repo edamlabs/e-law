@@ -13,6 +13,8 @@ use crate::fault::Fault;
 pub(crate) const LAW: &str = "law.toml";
 /// The file name of a Python project's manifest, whose `[tool.law]` is a configuration.
 pub(crate) const PYPROJECT: &str = "pyproject.toml";
+/// The threshold a GENOS tree's cap is.
+const CAP: &str = "cap";
 
 /// A catalogue to load: a built-in name, or a directory from the project root.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +48,95 @@ pub struct Config {
     /// Per profile kind, the values overridden.
     #[serde(default)]
     pub profiles: BTreeMap<Kind, Overrides>,
+    /// GENOS — the trees cut by a closed list of categories, each with what the project adds and its cap; a view
+    /// over the kind's profile, folded into `profiles` at load.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub genos: BTreeMap<Genos, GenosTree>,
+    /// KATOPTRON — the trees cut by the entity they serve, each with the names it allows beyond the mirrored
+    /// entities; a view over the kind's profile, folded into `profiles` at load.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub katoptron: BTreeMap<Katoptron, KatoptronTree>,
+}
+
+/// A GENOS tree: one cut by a declared, closed list of categories.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Genos {
+    /// `providers/drivers/`.
+    Drivers,
+    /// `providers/adapters/`.
+    Adapters,
+    /// `ops/`.
+    Ops,
+}
+
+/// A KATOPTRON tree: one cut by the entity it serves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Katoptron {
+    /// `models/`.
+    Models,
+    /// `ports/`.
+    Ports,
+    /// `api/lifespan/`.
+    Lifespan,
+}
+
+/// What a project declares of a GENOS tree.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GenosTree {
+    /// The most categories the tree may hold, the house's and the project's together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cap: Option<u32>,
+    /// The categories the project adds to the house's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
+}
+
+/// What a project declares of a KATOPTRON tree.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KatoptronTree {
+    /// The names allowed beyond the mirrored entities.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra: Vec<String>,
+}
+
+impl Genos {
+    fn kind(self) -> &'static str {
+        match self {
+            Self::Drivers => "driver",
+            Self::Adapters => "adapter",
+            Self::Ops => "op",
+        }
+    }
+
+    fn section(self) -> &'static str {
+        match self {
+            Self::Drivers => "genos.drivers",
+            Self::Adapters => "genos.adapters",
+            Self::Ops => "genos.ops",
+        }
+    }
+}
+
+impl Katoptron {
+    fn kind(self) -> &'static str {
+        match self {
+            Self::Models => "model",
+            Self::Ports => "port",
+            Self::Lifespan => "lifespan",
+        }
+    }
+
+    fn section(self) -> &'static str {
+        match self {
+            Self::Models => "katoptron.models",
+            Self::Ports => "katoptron.ports",
+            Self::Lifespan => "katoptron.lifespan",
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -74,14 +165,61 @@ impl Config {
     /// # Errors
     /// When the text does not decode into a configuration.
     pub fn parse(text: &str, path: &Path) -> Result<Option<Self>, Fault> {
-        match path.file_name().and_then(|name| name.to_str()) {
+        let config = match path.file_name().and_then(|name| name.to_str()) {
             Some(PYPROJECT) => toml::from_str::<Pyproject>(text)
                 .map(|pyproject| pyproject.tool.and_then(|tool| tool.law))
                 .map_err(|error| Fault::toml(path, text, &error)),
             _ => toml::from_str(text)
                 .map(Some)
                 .map_err(|error| Fault::toml(path, text, &error)),
+        }?;
+        config.map(|config| config.folded(path)).transpose()
+    }
+
+    /// The sets' sections folded into the profiles they view: a GENOS tree's categories and cap, a KATOPTRON tree's
+    /// extra names; a field the kind's own `[profiles.<kind>]` names too is refused.
+    fn folded(mut self, path: &Path) -> Result<Self, Fault> {
+        let two = |kind: &Kind, field: &str, section: &str| Fault::TwoSources {
+            path: path.to_owned(),
+            kind: kind.clone(),
+            field: field.to_owned(),
+            section: section.to_owned(),
+        };
+        for (tree, declared) in std::mem::take(&mut self.genos) {
+            let kind = Kind::try_from(tree.kind().to_owned()).map_err(|invalid| Fault::Invalid {
+                path: path.to_owned(),
+                line: None,
+                invalid,
+            })?;
+            let over = self.profiles.entry(kind.clone()).or_default();
+            if !declared.categories.is_empty() {
+                if !over.categories.is_empty() {
+                    return Err(two(&kind, "categories", tree.section()));
+                }
+                over.categories = declared.categories;
+            }
+            if let Some(cap) = declared.cap {
+                if over.thresholds.contains_key(CAP) {
+                    return Err(two(&kind, CAP, tree.section()));
+                }
+                over.thresholds.insert(CAP.to_owned(), cap);
+            }
         }
+        for (tree, declared) in std::mem::take(&mut self.katoptron) {
+            let kind = Kind::try_from(tree.kind().to_owned()).map_err(|invalid| Fault::Invalid {
+                path: path.to_owned(),
+                line: None,
+                invalid,
+            })?;
+            let over = self.profiles.entry(kind.clone()).or_default();
+            if !declared.extra.is_empty() {
+                if !over.categories.is_empty() {
+                    return Err(two(&kind, "categories", tree.section()));
+                }
+                over.categories = declared.extra;
+            }
+        }
+        Ok(self)
     }
 }
 
@@ -94,6 +232,8 @@ impl Default for Config {
             ignore: Vec::new(),
             exceptions: None,
             profiles: BTreeMap::new(),
+            genos: BTreeMap::new(),
+            katoptron: BTreeMap::new(),
         }
     }
 }

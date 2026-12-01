@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use law_model::{
     Catalogue, Check, Exception, FixPolicy, Former, Kind, Measure, MetricSpec, Profile, ProfileSpec, RuffSpec, Rule,
-    RuleId, Snippet, TachSpec, TySpec,
+    RuleId, Snippet, TachSpec, Tags, TySpec,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -17,6 +17,7 @@ use crate::exceptions::Exceptions;
 use crate::fault::{Fault, Lacking};
 use crate::origin::{Origin, Set};
 
+const SET: &str = "set";
 const MISSING: &str = "missing: a catalogue declares itself in its catalogue.toml";
 
 /// How the composition root resolves a built-in catalogue's name to where it is read from.
@@ -256,6 +257,37 @@ fn unproven(path: &Path, rule: &Rule) -> Option<Fault> {
     })
 }
 
+/// The `set` tags of a catalogue's rules and prose its registry does not hold; none when it registers no set.
+fn unregistered(set: &Set, manifest: &Manifest, rules: &[(PathBuf, Rule)]) -> Vec<Fault> {
+    if manifest.sets.is_empty() {
+        return Vec::new();
+    }
+    let outside = |tags: &Tags| -> Vec<String> {
+        tags.iter()
+            .filter(|(key, _)| *key == SET)
+            .flat_map(|(_, values)| values.map(str::to_owned))
+            .filter(|value| !manifest.sets.contains(value))
+            .collect()
+    };
+    let path = set.place.of(Path::new(MANIFEST));
+    let tagged = rules.iter().flat_map(|(path, rule)| {
+        outside(&rule.tags).into_iter().map(move |value| Fault::UnknownSet {
+            path: path.clone(),
+            owner: format!("rule `{}`", rule.id),
+            set: value,
+        })
+    });
+    let prosed = manifest.prose.iter().flat_map(|prose| {
+        let path = path.clone();
+        outside(&prose.tags).into_iter().map(move |value| Fault::UnknownSet {
+            path: path.clone(),
+            owner: "a prose".to_owned(),
+            set: value,
+        })
+    });
+    tagged.chain(prosed).collect()
+}
+
 fn indistinct(key: String, first: (RuleId, PathBuf), second: (RuleId, PathBuf)) -> Fault {
     Fault::Indistinct {
         key,
@@ -295,6 +327,11 @@ fn read(mut set: Set, mut faults: Vec<Fault>) -> Result<(Catalogue, Vec<PathBuf>
             .iter()
             .filter(|manifest| manifest.require_cases)
             .flat_map(|_| rules.iter().filter_map(|(path, rule)| unproven(path, rule))),
+    );
+    faults.extend(
+        manifest
+            .iter()
+            .flat_map(|manifest| unregistered(&set, manifest, &rules)),
     );
     match manifest {
         Some(Manifest {

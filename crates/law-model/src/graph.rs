@@ -41,6 +41,10 @@ pub struct GraphSpec {
     /// The layers `spread` asks of every target; absent, two.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spread: Option<u32>,
+    /// The most entities other than its own that `spread` lets read a target: a target read by more is a finding.
+    /// Absent, no ceiling; given without `spread`, no floor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub most: Option<u32>,
     /// The folders `spread` and `serves` judge as one: a module inside one counts the importers of every module of the
     /// folder, those inside the folder left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

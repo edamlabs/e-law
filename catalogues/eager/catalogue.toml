@@ -1,7 +1,14 @@
 name = "eager"
-version = "0.2.0"
+version = "0.3.0"
 description = "The EAGER law for Python: the house's taxonomy, diction, contracts, banks and natures, as rules"
 require-cases = true
+
+### The house's named sets: a rule or a prose tagged with any other is refused at load. KATOPTRON (trees cut by the
+### entity they serve) and GENOS (trees cut by a closed list of categories) name the two tree patterns.
+sets = [
+    "OST", "NATURES", "LEXIS", "BANKS", "SYMBOLON", "KAIROS", "METRON", "ELENCHOS", "ERGON", "ALETHEIA",
+    "PHRONESIS", "HOROS", "KANON", "TRIAD", "KATOPTRON", "GENOS",
+]
 
 ##### PROSE #####
 
