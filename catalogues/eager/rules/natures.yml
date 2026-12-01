@@ -851,13 +851,13 @@
         code: "class MaskProcessor:\n    def run(self, data: str) -> str: ...\n"
 
 - id: natures.layer-root
-  message: "a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each: state, models, enums and nodes sit elsewhere, the layer's state branch and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`"
+  message: "a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each, and its pure state branch `state.py` (read by the layer alone, `natures.state-pure`): models, enums and nodes sit elsewhere, a state branch another layer reads and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["src/*/engines", "src/*/processors", "src/*/providers", "src/*/providers/drivers", "src/*/providers/adapters"]
-    deny: ["state.py", "models.py", "enums.py", "nodes.py", "models/", "enums/", "nodes/"]
+    deny: ["models.py", "enums.py", "nodes.py", "models/", "enums/", "nodes/"]
   fix: {safety: none, reason: "which entity the file belongs to, or whether it is shared and goes to `models/<layer>.py`, is the author's to say"}
   cases:
     valid:
@@ -867,15 +867,10 @@
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
           src/pkg/providers/drivers/database/models.py: "class Row: ...\n"
           src/pkg/models/processors.py: "class ProcessorsState: ...\n"
+          src/pkg/engines/state.py: "class EnginesState: ...\n"
     invalid:
       - files:
           src/pkg/processors/models.py: "class PIIKind: ...\n"
-      - files:
-          src/pkg/processors/state.py: "class ProcessorsState: ...\n"
-      - files:
-          src/pkg/engines/state.py: "class EnginesState: ...\n"
-      - files:
-          src/pkg/providers/state.py: "class ProvidersState: ...\n"
       - files:
           src/pkg/engines/enums.py: "class Mode: ...\n"
           src/pkg/providers/adapters/nodes.py: "class Node: ...\n"
@@ -2266,3 +2261,102 @@
         code: "def build() -> App: ...\n\n\ndef main() -> None:\n    build()()\n"
       - path: src/pkg/main.py
         code: "class Door: ...\n\n\ndef main() -> None: ...\n"
+
+- id: natures.state-pure
+  message: "a layer's state branch stays in `<layer>/state.py` only while it is pure — read by its own layer alone; a branch another layer reads (the lifespan, the api) lives in `models/<layer>.py`, where every layer may read it"
+  tags: {law: "22", set: NATURES, principle: Rooted}
+  scope:
+    exclude: ["src/*/models/**"]
+  severity: error
+  check:
+    engine: graph
+    aspect: spread
+    most: 0
+    foreign: true
+    deeper: [providers]
+    targets: ["src/*/*/state.py"]
+    importers: ["src/**"]
+  fix: {safety: none, reason: "the branch moves to models/<layer>.py and every importer follows; whether it splits first is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/api/state.py: "class AppState: ...\n"
+          src/pkg/api/app.py: "from pkg.api.state import AppState\n"
+      - files:
+          src/pkg/models/logic.py: "class LogicState: ...\n"
+          src/pkg/api/lifespan.py: "from pkg.models.logic import LogicState\n"
+    invalid:
+      - files:
+          src/pkg/logic/state.py: "class LogicState: ...\n"
+          src/pkg/api/lifespan.py: "from pkg.logic.state import LogicState\n"
+      - files:
+          src/pkg/infra/state.py: "class InfraState: ...\n"
+          src/pkg/api/app.py: "from pkg.infra.state import InfraState\n"
+
+- id: natures.infra-root
+  message: "`infra/` is a closed set of cross-cutting modules — config/, errors.py, claw.py, context.py, logger.py, opened.py, retry.py, settings.py, and those the project adds in `[tool.law.profiles.infra] categories`; anything else belongs to a layer, or is a new piece declared first"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/infra"]
+    only: ["[!_]*/", "[!_]*.py"]
+    categories: [infra]
+  fix: {safety: none, reason: "which layer a stray infra module belongs to, or whether it is a new cross-cutting piece, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/infra/errors.py: "class AppError(Exception): ...\n"
+          src/pkg/infra/config/base.py: "class BaseSettings: ...\n"
+          src/pkg/infra/logger.py: "LOGGER = 1\n"
+    invalid:
+      - files:
+          src/pkg/infra/helpers.py: "def run(): ...\n"
+      - files:
+          src/pkg/infra/cache/store.py: "class Store: ...\n"
+
+- id: natures.infra-config
+  message: "`infra/config/` holds one settings cluster per layer that has knobs, each module named after its layer (`base`, `providers`, `logic`, `infra`…); a cluster named for anything else is a layer nobody has"
+  tags: {law: "16", set: BANKS, principle: Expressive}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/infra/config"]
+    only: ["[!_]*/", "[!_]*.py"]
+    categories: [config]
+  fix: {safety: none, reason: "which layer a cluster's knobs serve is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/infra/config/base.py: "class BaseConfig: ...\n"
+          src/pkg/infra/config/providers.py: "class ProvidersConfig: ...\n"
+    invalid:
+      - files:
+          src/pkg/infra/config/database.py: "class DatabaseConfig: ...\n"
+
+- id: natures.errors-home
+  message: "every exception of the app lives in `infra/errors.py`, one `##### <ENTITY> #####` section per entity (core, providers, engines, logic): an error class defined anywhere else is scattered, and no one can see what the app may raise"
+  tags: {law: "13", set: SYMBOLON, principle: Grounded}
+  scope:
+    include: ["src/**/*.py"]
+    exclude: ["src/*/infra/errors.py"]
+  severity: error
+  check:
+    engine: pattern
+    rule:
+      kind: class_definition
+      has:
+        field: superclasses
+        has: {regex: '^(\w+\.)*(\w*Error|\w*Exception|\w*Warning|BaseException|Exception)$'}
+  fix: {safety: none, reason: "the class moves to infra/errors.py under its entity's section, and its importers follow"}
+  cases:
+    valid:
+      - path: src/pkg/infra/errors.py
+        code: "##### PROVIDERS #####\n\n\nclass SignerTimeoutError(TimeoutError): ...\n"
+      - path: src/pkg/providers/drivers/sign/driver.py
+        code: "from pkg.infra.errors import SignerTimeoutError\n\n\nclass SignDriver: ...\n"
+    invalid:
+      - path: src/pkg/providers/drivers/sign/models.py
+        code: "class SignerTimeoutError(TimeoutError): ...\n"
+      - path: src/pkg/logic/forms/errors.py
+        code: "from pkg.infra.errors import AppError\n\n\nclass FormError(AppError): ...\n"

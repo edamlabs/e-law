@@ -62,3 +62,11 @@
 - kind: layer
   home: ["src/*/*.py", "src/*/*/**/*.py"]
   categories: [providers, engines, processors, ports, models, infra, ops, logic, api, cli, worker, mcp, main]
+
+- kind: infra
+  home: ["src/*/infra/**/*.py"]
+  categories: [config, errors, claw, context, logger, opened, retry, settings]
+
+- kind: config
+  home: ["src/*/infra/config/*.py"]
+  categories: [base, providers, engines, processors, infra, ops, logic, api, cli, worker, mcp]
