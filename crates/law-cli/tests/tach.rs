@@ -10,7 +10,7 @@ use serde_json::Value;
 const CAPTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../law-external/tests/fixtures/tach");
 const PRAGMA: &str = "law.pragma silenced inline: register an exception instead";
 const VERSION: &str = "0.35.3";
-const EAGER: &str = "roots = [\"src\"]\ncatalogues = [\"eager\"]\n";
+const EAGER: &str = "roots = [\"src\"]\ncatalogues = [\"eager\"]\n\n[profiles.layer]\ncategories = [\"a\", \"b\", \"core\", \"low\", \"ui\"]\n";
 const LAYERS: &str = "layers = [\"ui\", \"core\", \"low\"]\n";
 const STRICT: &str = "layers_explicit_depends_on = true\n";
 const PYPROJECT: &str = "[project]\nname = \"pkg\"\nversion = \"0\"\ndependencies = [\"httpx\", \"pyyaml\"]\n";
@@ -1050,7 +1050,7 @@ fn tach_ignore_against_real_tach_is_silent_to_tach_and_judged_by_law() -> Outcom
         )
     );
     assert_eq!(out.code, 1);
-    project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\nexceptions = \"ex.toml\"\n")?;
+    project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\nexceptions = \"ex.toml\"\n\n[profiles.layer]\ncategories = [\"a\", \"b\", \"core\", \"low\", \"ui\"]\n")?;
     project.file(
         "ex.toml",
         &licence("natures.layer-order", "src/pkg/ui/view.py", "pragma"),

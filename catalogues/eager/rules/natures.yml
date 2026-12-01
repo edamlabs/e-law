@@ -1189,14 +1189,14 @@
           src/pkg/processors/scan/models.py: "\"\"\"Scan models.\"\"\"\n\nfrom dataclasses import dataclass\nfrom enum import StrEnum\n\n\n##### ENUMS #####\n\nclass Mode(StrEnum):\n    A = \"a\"\n\n\n##### MODELS #####\n\n@dataclass\nclass Result:\n    mode: Mode\n"
 
 - id: natures.models-layer
-  message: "a first-level folder of `models/` is a layer's own, `models/<layer>/` (engines, processors, providers, logic, api, cli, infra, ops), or `shared/` — a port's values live under the layer it serves (`models/providers/<category>.py`), never `models/ports/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure"
+  message: "the first level of `models/` is a layer's own, `models/<layer>.py` or `models/<layer>/` (providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, and those the project adds in `[tool.law.profiles.model] categories`), or `shared/` — a port's values live under the layer it serves (`models/providers/<category>.py`), never `models/ports/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["src/*/models"]
-    only: ["*/"]
-    name: '^(api|cli|engines|infra|logic|ops|processors|providers|shared)$'
+    only: ["*/", "*.py"]
+    categories: [model]
   fix: {safety: none, reason: "which layers read the model, and the name of the entity they have in common, are the author's to say"}
   cases:
     valid:
@@ -1204,8 +1204,9 @@
           src/pkg/models/processors.py: "class ProcessorsState: ...\n"
           src/pkg/models/shared/catalog.py: "class Edition: ...\n"
           src/pkg/models/logic/tools.py: "class ToolsState: ...\n"
-          src/pkg/models/edition.py: "class Edition: ...\n"
     invalid:
+      - files:
+          src/pkg/models/edition.py: "class Edition: ...\n"
       - files:
           src/pkg/models/catalog/edition.py: "class Edition: ...\n"
       - files:
@@ -1731,7 +1732,7 @@
           src/pkg/providers/adapters/insurer/azs/issue/car/adapter.py: "class AZSCarIssueAdapter: ...\n"
 
 - id: natures.driver-category
-  message: "the main categories of drivers are declared, not discovered: `[tool.law.profiles.driver] categories = [...]` in pyproject.toml (`[profiles.driver]` in law.toml) lists the folders directly under `providers/drivers/`, and a new one is declared there first; a project that declares none is not judged"
+  message: "the folders directly under `providers/drivers/` are the house's provider categories (store, model, speech, document, search, queue, observe, door, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category (an `insurer`) is the project's own, added in `[tool.law.profiles.driver] categories = [...]` in pyproject.toml (`[profiles.driver]` in law.toml) before its folder appears; the declared list extends the default"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
@@ -1742,16 +1743,17 @@
   fix: {safety: none, reason: "whether the category is real and joins the declaration, or the driver belongs under one already declared, is the author's to say"}
   cases:
     profiles:
-      driver: {categories: [store, model]}
+      driver: {categories: [insurer]}
     valid:
       - files:
           src/pkg/providers/drivers/store/redis.py: "class RedisDriver: ...\n"
+          src/pkg/providers/drivers/insurer/azs.py: "class AzsDriver: ...\n"
     invalid:
       - files:
-          src/pkg/providers/drivers/queue/kafka.py: "class KafkaDriver: ...\n"
+          src/pkg/providers/drivers/service/web.py: "class WebDriver: ...\n"
 
 - id: natures.adapter-category
-  message: "the main categories of adapters are declared, not discovered: `[tool.law.profiles.adapter] categories = [...]` in pyproject.toml (`[profiles.adapter]` in law.toml) lists the folders directly under `providers/adapters/`, and a new one is declared there first; a project that declares none is not judged"
+  message: "the folders directly under `providers/adapters/` are the house's provider categories (store, model, speech, document, search, queue, observe, door, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category is the project's own, added in `[tool.law.profiles.adapter] categories = [...]` in pyproject.toml (`[profiles.adapter]` in law.toml) before its folder appears; the declared list extends the default"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
@@ -1761,8 +1763,6 @@
     categories: [adapter]
   fix: {safety: none, reason: "whether the category is real and joins the declaration, or the adapter belongs under one already declared, is the author's to say"}
   cases:
-    profiles:
-      adapter: {categories: [document, door]}
     valid:
       - files:
           src/pkg/providers/adapters/document/redis.py: "class RedisAdapter: ...\n"
@@ -1771,28 +1771,70 @@
           src/pkg/providers/adapters/watch/kafka.py: "class KafkaAdapter: ...\n"
 
 - id: natures.ports-category
-  message: "the folders of `ports/` mirror the categories of the providers: a port folder that no declared driver or adapter category bears is a capability nothing provides, or a category left undeclared; the other direction is not asked, a category may offer no port of its own (an `http` base); a project that declares no categories is not judged"
+  message: "the folders of `ports/providers/` mirror the provider categories (store, model, speech, document, search, queue, observe, door, notify, secret, compute, media, http, peer, and those the project adds): a port folder no category bears is a capability nothing provides, or a category left undeclared; the other direction is not asked, a category may offer no port of its own (an `http` base)"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: warning
   check:
     engine: tree
-    dirs: ["src/*/ports"]
+    dirs: ["src/*/ports/providers"]
     only: ["*/"]
     categories: [driver, adapter]
   fix: {safety: none, reason: "whether the port folder is a real capability whose providers' category is missing from the declaration, or a stray folder, is the author's to say"}
   cases:
-    profiles:
-      driver: {categories: [store, model]}
-      adapter: {categories: [document]}
     valid:
       - files:
-          src/pkg/ports/store/database.py: "class DatabasePort: ...\n"
-          src/pkg/ports/document/markdown.py: "class MarkdownPort: ...\n"
-          src/pkg/ports/cache.py: "class CachePort: ...\n"
+          src/pkg/ports/providers/store/database.py: "class DatabasePort: ...\n"
+          src/pkg/ports/providers/document/markdown.py: "class MarkdownPort: ...\n"
+          src/pkg/ports/providers/base.py: "class ProviderPort: ...\n"
     invalid:
       - files:
-          src/pkg/ports/store/database.py: "class DatabasePort: ...\n"
-          src/pkg/ports/queue/job.py: "class JobPort: ...\n"
+          src/pkg/ports/providers/store/database.py: "class DatabasePort: ...\n"
+          src/pkg/ports/providers/service/job.py: "class JobPort: ...\n"
+
+- id: natures.ports-layer
+  message: "the first level of `ports/` is a layer the ports serve (providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, and those the project adds in `[tool.law.profiles.port] categories`), as `<layer>.py` or `<layer>/`: never a capability or a brand at the root (`ports/database.py` goes to `ports/providers/store.py`)"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/ports"]
+    only: ["*/", "*.py"]
+    categories: [port]
+  fix: {safety: none, reason: "which layer a port serves is read from who imports it"}
+  cases:
+    valid:
+      - files:
+          src/pkg/ports/engines.py: "class EnginePort: ...\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+    invalid:
+      - files:
+          src/pkg/ports/database.py: "class DatabasePort: ...\n"
+      - files:
+          src/pkg/ports/shared/value.py: "class ValuePort: ...\n"
+
+- id: natures.src-layer
+  message: "the first level of `src/<pkg>/` is the house's layers — providers, engines, processors, ports, models, infra, ops, logic — the doors of its software category — api, cli, worker (a queue consumer), mcp (an MCP server) — and `main.py`, the root; anything else is a layer nobody declared: add it in `[tool.law.profiles.layer] categories` only by a recorded decision (tach holds every layer that imports; this catches the one that imports nothing)"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*"]
+    only: ["[!_]*/", "[!_]*.py"]
+    categories: [layer]
+  fix: {safety: none, reason: "which layer a stray module belongs to is read from what it does"}
+  cases:
+    valid:
+      - files:
+          src/pkg/main.py: "def main() -> None: ...\n"
+          src/pkg/providers/drivers/store/redis.py: "class RedisDriver: ...\n"
+          src/pkg/worker/app.py: "def build() -> None: ...\n"
+          src/pkg/mcp/app.py: "def build() -> None: ...\n"
+          src/pkg/__main__.py: "from pkg.main import main\n"
+    invalid:
+      - files:
+          src/pkg/helpers/text.py: "def text_fold() -> None: ...\n"
+      - files:
+          src/pkg/utils.py: "def run() -> None: ...\n"
 
 - id: natures.tool-module
   message: "name the module that holds an entity `tool.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Tool classes is a family and is not judged"

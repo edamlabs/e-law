@@ -49,8 +49,8 @@ pub struct Profile {
     /// The numbers a metric reads, by name; a project overrides only these.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub thresholds: BTreeMap<String, u32>,
-    /// The folders its entities are cut into, directly under the kind's layer; empty, a project declares them
-    /// (`[profiles.<kind>] categories = [...]`).
+    /// The folders its entities are cut into, directly under the kind's layer: the house's default, a project adds
+    /// its own (`[profiles.<kind>] categories = [...]`); empty and undeclared, the kind is not judged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
     /// The stems of the companions an entity package of the kind admits beside `<kind>.py`, each meaning `<stem>.py` or
@@ -70,8 +70,8 @@ pub struct Overrides {
     /// project names for a kind. Empty, the profile's own stands.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub line: Vec<String>,
-    /// The categories the project allows under the kind's layer: a folder outside them is a finding. Empty, the
-    /// profile's own stand.
+    /// The categories the project adds to the profile's own under the kind's layer: a folder outside both is a
+    /// finding. The default list is only ever extended, never replaced.
     #[serde(default, alias = "layers", skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
     /// The companions the project declares beside the profile's own: the list is closed, and a new member is a
@@ -191,9 +191,9 @@ impl Profile {
 }
 
 impl Profile {
-    /// The profile with the thresholds a project overrides in place of its own, a name it does not declare left, and
-    /// its `line` and `categories` in place of the profile's when it names them, and its `companions` added to the
-    /// profile's.
+    /// The profile with the thresholds a project overrides in place of its own, a name it does not declare left, its
+    /// `line` in place of the profile's when it names one, and its `categories` and `companions` added to the
+    /// profile's: a default list is only ever extended.
     #[must_use]
     pub fn tuned(mut self, overrides: &Overrides) -> Self {
         self.thresholds
@@ -203,9 +203,13 @@ impl Profile {
         if !overrides.line.is_empty() {
             self.line.clone_from(&overrides.line);
         }
-        if !overrides.categories.is_empty() {
-            self.categories.clone_from(&overrides.categories);
-        }
+        let added: Vec<String> = overrides
+            .categories
+            .iter()
+            .filter(|name| !self.categories.contains(name))
+            .cloned()
+            .collect();
+        self.categories.extend(added);
         let declared: Vec<String> = overrides
             .companions
             .iter()
