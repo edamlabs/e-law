@@ -419,6 +419,21 @@ impl Run {
         }
     }
 
+    /// A finding at the level the project set for its rule, then softened by the adoption while it holds.
+    fn leveled(&self, finding: &mut law_model::Finding) {
+        if let Some(severity) = self
+            .selection
+            .levels
+            .of(&finding.rule, &finding.tags)
+            .and_then(law_model::Level::severity)
+        {
+            finding.severity = severity;
+        }
+        if let Some(adoption) = &self.adoption {
+            adoption.soften(self.today, self.pragma.id(), finding);
+        }
+    }
+
     /// What the run was: the tool, the moment, the catalogues, the selection, the paths, the tools, the adoption.
     fn stamped(&self, at: Timestamp, paths: Vec<PathBuf>) -> law_model::Run {
         law_model::Run {
@@ -438,6 +453,7 @@ impl Run {
                 })
                 .collect(),
             adoption: self.adoption.clone(),
+            severity: self.selection.levels.listed(),
         }
     }
 
@@ -522,12 +538,10 @@ impl Run {
         }
         faults.extend(sink.faults);
         let run = self.stamped(at, starts);
-        self.adoption.iter().for_each(|adoption| {
-            findings
-                .iter_mut()
-                .chain(reserved.findings.iter_mut())
-                .for_each(|finding| adoption.soften(self.today, self.pragma.id(), finding));
-        });
+        findings
+            .iter_mut()
+            .chain(reserved.findings.iter_mut())
+            .for_each(|finding| self.leveled(finding));
         let mut census = sink.census;
         (census.project, census.foreign) = self.ancestry.read();
         census.profile = self.profiled.then(|| census.profile.unwrap_or_default());

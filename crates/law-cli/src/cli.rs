@@ -56,9 +56,26 @@ pub struct ProjectArgs {
     /// The rules ignored, replacing the configuration's; a comma list or a repeated flag.
     #[arg(long, value_delimiter = ',')]
     pub ignore: Vec<Selector>,
+    /// The rules whose findings are errors, over the configuration's `[rules]`; a comma list or a repeated flag.
+    #[arg(long, value_delimiter = ',')]
+    pub error: Vec<Selector>,
+    /// The rules whose findings are warnings, over the configuration's `[rules]`; a comma list or a repeated flag.
+    #[arg(long, value_delimiter = ',')]
+    pub warn: Vec<Selector>,
     /// The configuration file, instead of the one discovered from the working directory.
     #[arg(long)]
     pub config: Option<PathBuf>,
+}
+
+/// How `law check` turns its findings into an exit code, as ty does.
+#[derive(Debug, Args)]
+pub struct Exits {
+    /// Exit 0 whatever is found; a fault still exits 2.
+    #[arg(long, conflicts_with = "error_on_warning")]
+    pub exit_zero: bool,
+    /// Exit 1 on any finding, a warning included.
+    #[arg(long)]
+    pub error_on_warning: bool,
 }
 
 /// The arguments of `law check`.
@@ -67,6 +84,9 @@ pub struct ProjectArgs {
 pub struct CheckArgs {
     /// The paths checked; none, the configured roots.
     pub paths: Vec<PathBuf>,
+    /// How the exit code reads the findings.
+    #[command(flatten)]
+    pub exits: Exits,
     /// The project and the selection.
     #[command(flatten)]
     pub project: ProjectArgs,

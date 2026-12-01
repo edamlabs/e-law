@@ -1,4 +1,4 @@
-use law_model::{Rule, RuleId, Selector, Tags};
+use law_model::{Level, Levels, Rule, RuleId, Selector, Tags};
 
 use crate::config::Config;
 
@@ -9,6 +9,8 @@ pub struct Selection {
     pub select: Vec<Selector>,
     /// The rules ignored; ignoring wins.
     pub ignore: Vec<Selector>,
+    /// The level each rule is set to: `ignore` keeps it from running, `warn` and `error` set its findings' severity.
+    pub levels: Levels,
 }
 
 impl Selection {
@@ -18,6 +20,10 @@ impl Selection {
         Self {
             select: select.unwrap_or_else(|| config.select.clone()),
             ignore: ignore.unwrap_or_else(|| config.ignore.clone()),
+            levels: Levels {
+                config: config.levels.clone(),
+                given: Vec::new(),
+            },
         }
     }
 
@@ -32,5 +38,6 @@ impl Selection {
     pub fn chooses(&self, id: &RuleId, tags: &Tags) -> bool {
         self.select.iter().any(|selector| selector.chooses(id, tags))
             && !self.ignore.iter().any(|selector| selector.chooses(id, tags))
+            && self.levels.of(id, tags) != Some(Level::Ignore)
     }
 }

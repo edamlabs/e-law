@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use law_config::{Config, Loaded, Project, Selection, Source, discover, load};
 use law_engine::{BatchEngine, CaseEngine};
 use law_external::{RuffEngine, TachEngine, TyEngine};
-use law_model::Rooted;
+use law_model::{Level, Rooted};
 
 use crate::builtin::Builtin;
 use crate::cli::ProjectArgs;
@@ -158,7 +158,13 @@ impl ProjectArgs {
         let loaded = load(&project, &Builtin::resolve)
             .map_err(|faults| Exit::faults(faults.into_iter().map(|fault| Opened::rooted(&roots, fault))))?;
         let given = |selectors: &Vec<_>| (!selectors.is_empty()).then(|| selectors.clone());
-        let selection = Selection::new(&project.config, given(&self.select), given(&self.ignore));
+        let mut selection = Selection::new(&project.config, given(&self.select), given(&self.ignore));
+        selection.levels.given = self
+            .warn
+            .iter()
+            .map(|selector| (selector.clone(), Level::Warn))
+            .chain(self.error.iter().map(|selector| (selector.clone(), Level::Error)))
+            .collect();
         Ok(Opened {
             cwd,
             loaded,

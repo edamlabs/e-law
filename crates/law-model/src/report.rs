@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::adopt::Adoption;
 use crate::finding::Finding;
 use crate::id::RuleId;
+use crate::level::Level;
 use crate::selector::Selector;
 use crate::severity::Severity;
 
@@ -59,6 +60,9 @@ pub struct Run {
     /// The adoption the project declares, held or ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adoption: Option<Adoption>,
+    /// The levels the project set on its rules, by selector: its `[rules]` and the command line's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub severity: BTreeMap<String, Level>,
 }
 
 /// The counts of a run's findings: in all, by severity, by tag value and by rule.
@@ -116,6 +120,25 @@ impl<'a> FromIterator<&'a Finding> for Summary {
 }
 
 impl Report {
+    /// What the report says of the levels the project set, when it set any.
+    #[must_use]
+    pub fn levels(&self) -> Option<String> {
+        let listed: Vec<String> = self
+            .run
+            .severity
+            .iter()
+            .map(|(selector, level)| {
+                let word = match level {
+                    Level::Ignore => "ignore",
+                    Level::Warn => "warn",
+                    Level::Error => "error",
+                };
+                format!("{selector} → {word}")
+            })
+            .collect();
+        (!listed.is_empty()).then(|| format!("Severity changed: {}.", listed.join(", ")))
+    }
+
     /// What the report says of the project's adoption, on the day it ran.
     #[must_use]
     pub fn adoption(&self) -> Option<String> {
