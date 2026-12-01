@@ -106,7 +106,11 @@ impl Run {
         }
     }
 
-    fn stamp(catalogue: &Catalogue) -> Result<Stamp, Fault> {
+    /// A catalog's stamp: its name, version and the sha256 of its canonical form, as every report carries it.
+    ///
+    /// # Errors
+    /// When the catalog does not serialize.
+    pub fn stamp(catalogue: &Catalogue) -> Result<Stamp, Fault> {
         let text = serde_json::to_value(catalogue)
             .and_then(|value| serde_json::to_vec(&Self::canonical(value)))
             .map_err(|error| Fault::Digest {

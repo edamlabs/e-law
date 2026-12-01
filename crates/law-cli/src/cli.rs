@@ -40,6 +40,8 @@ pub enum Command {
     Report(ReportArgs),
     /// Count the rules by the values of a tag, and list what stays prose.
     Coverage(CoverageArgs),
+    /// The catalogs: those installed, one's contents, the configuration's verified.
+    Catalog(CatalogArgs),
     /// Scaffold the exceptions a project owes.
     #[command(subcommand)]
     Exceptions(ExceptionsCommand),
@@ -133,6 +135,34 @@ pub struct RuleArgs {
     /// How the rule is written: text or json.
     #[arg(long, default_value_t = Format::Text)]
     pub output_format: Format,
+}
+
+/// The arguments of `law catalog`.
+#[derive(Debug, Args)]
+pub struct CatalogArgs {
+    /// What it does.
+    #[command(subcommand)]
+    pub command: CatalogCommand,
+    /// The project and the selection.
+    #[command(flatten)]
+    pub project: ProjectArgs,
+    /// How it is written: text or json.
+    #[arg(long, global = true, default_value_t = Format::Text)]
+    pub output_format: Format,
+}
+
+/// What `law catalog` does.
+#[derive(Debug, Subcommand)]
+pub enum CatalogCommand {
+    /// Every catalog it can load: built-in, and installed in the project's venv or the tool's environment.
+    List,
+    /// One catalog's contents: its version, rules by set, profiles.
+    Show {
+        /// The catalog's name, or a directory.
+        name: String,
+    },
+    /// The configuration's catalogs, loaded, each with its digest.
+    Verify,
 }
 
 /// What `law exceptions` does.

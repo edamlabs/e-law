@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use law_config::{Bundle, Origin};
 
+/// The catalogs the binary carries, by name.
+pub const NAMES: [&str; 1] = [EAGER];
 const EAGER: &str = "eager";
 const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/eager.rs"));
 
