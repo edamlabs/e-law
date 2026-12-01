@@ -387,3 +387,37 @@ features:
     kind: feature
     since: unknown
     plan: TODO_hooks#4
+
+  - id: catalog.language
+    title: "A catalog declares its language; an engine that cannot read it is refused at load"
+    description: >-
+      `language = "python" | "rust"` in catalog.toml; every rule carries it (`crates/law-cli/tests/rust.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_rust#1
+
+  - id: engine.languages
+    title: "The walk and the parse by language: .py and .rs, each engine on the languages it reads"
+    description: >-
+      Rust files ride beside Python's; the Python-only engines and the import graph see Python only
+      (`crates/law-cli/tests/rust.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_rust#2
+
+  - id: engine.pattern-rust
+    title: "The pattern engine and law test in Rust"
+    description: >-
+      ast-grep with tree-sitter-rust; each rule compiled in its language; a Rust case parsed as Rust
+      (`crates/law-cli/tests/rust.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_rust#3
+
+  - id: catalog.rust-eager
+    title: "rust/eager: the EAGER laws a Rust tree and pattern show"
+    description: >-
+      Nine rules with their cases, built in (`law test --catalog rust/eager`).
+    kind: feature
+    since: unknown
+    plan: TODO_rust#4
