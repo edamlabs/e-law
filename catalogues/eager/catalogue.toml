@@ -1,5 +1,5 @@
 name = "eager"
-version = "0.1.0"
+version = "0.2.0"
 description = "The EAGER law for Python: the house's taxonomy, diction, contracts, banks and natures, as rules"
 require-cases = true
 
@@ -95,7 +95,7 @@ text = "that each typed branch names only modules that exist beside it is read s
 
 [[prose]]
 tags = {law = "23", set = "NATURES", principle = "Rooted"}
-text = "which nature a module is, and whether it copies to another project untouched, is a judgment of its role; only where an entity sits, its name, its lifecycle, its spec, the cycles of its imports, a concretion imported outside the composition root and the third-party packages the house refuses are checked"
+text = "which nature a module is, and whether it copies to another project untouched, is a judgment of its role; only where an entity sits, its name, its lifecycle, its spec, the cycles of its imports, a concretion imported outside the composition root and the third-party packages the house refuses are checked; the third-party packages a project declares are not: tach reads only [project.dependencies], by distribution name, never an extra, a group or the import name against it (yaml for pyyaml), and on five projects 42 of 502 undeclared-import findings and 1 of 35 unused-package findings were true, so both rules were dropped until a check reads the venv's metadata"
 
 [[prose]]
 tags = {law = "24", set = "METRON", principle = "Grounded"}

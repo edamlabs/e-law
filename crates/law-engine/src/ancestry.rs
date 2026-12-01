@@ -20,6 +20,7 @@ const COMPILED: [&str; 2] = [".so", ".pyd"];
 const OBJECT: &str = "object";
 const BUILTINS: &str = "builtins";
 const SRC: &str = "src";
+const SITE: &str = "site-packages";
 
 type Key = (PathBuf, String);
 type Module = Result<Arc<Outline>, Unresolved>;
@@ -268,6 +269,23 @@ impl Ancestry {
             })
     }
 
+    /// The slashed path of the module at `to` where `written` is the module at `from` spelled from a source root, or
+    /// from the project root itself; none when `written` is no such spelling.
+    pub(crate) fn repathed(&self, written: &str, from: &Path, to: &Path) -> Option<String> {
+        self.roots
+            .iter()
+            .map(PathBuf::as_path)
+            .chain([Path::new("")])
+            .find_map(|root| {
+                let spelled = |path: &Path| {
+                    path.strip_prefix(root)
+                        .ok()
+                        .map(|path| path.to_string_lossy().into_owned())
+                };
+                (spelled(from)? == written).then(|| spelled(to)).flatten()
+            })
+    }
+
     fn imported(&self, outline: &Outline, bound: &str, rest: Option<&str>, seen: &mut HashSet<String>) -> Found {
         let bound = Self::absolute(outline, bound)?;
         let next = rest.map_or_else(|| bound.clone(), |rest| format!("{bound}{DOT}{rest}"));
@@ -383,6 +401,21 @@ impl Ancestry {
         }
     }
 
+    /// The dotted name of the class a base names, when it resolves to a class a module under a `site-packages` writes:
+    /// a third-party class, neither the project's nor the standard library's; none for any other, or a base that does
+    /// not resolve.
+    pub(crate) fn third(&self, outline: &Arc<Outline>, base: &Base) -> Option<String> {
+        match self.target(outline, base).ok()? {
+            Target::Class(found, name) if found.path.components().any(|part| part.as_os_str() == SITE) => Some(
+                found
+                    .module
+                    .as_ref()
+                    .map_or(name.clone(), |module| format!("{module}{DOT}{name}")),
+            ),
+            _ => None,
+        }
+    }
+
     /// A base's dotted name as the module writing it spells it, its first part read through the module's imports.
     pub(crate) fn written(outline: &Outline, base: &Base) -> String {
         let (Base::Name(dotted) | Base::Expression(dotted)) = base;
@@ -427,6 +460,7 @@ impl Ancestry {
                 .map(|method| Method {
                     name: method.clone(),
                     span: Sink::origin(),
+                    asynchronous: false,
                     decorators: entry
                         .pending
                         .contains(method)

@@ -106,6 +106,18 @@ impl ExceptionLedger {
         })
     }
 
+    fn named(pragma: &Pragma, roster: &Roster, admitted: &[(RuleId, Tags)]) -> bool {
+        pragma.ids.iter().any(|id| {
+            let renamed = id
+                .parse::<Former>()
+                .ok()
+                .and_then(|old| roster.former.get(&old).cloned());
+            renamed
+                .or_else(|| id.parse::<RuleId>().ok())
+                .is_some_and(|rule| admitted.iter().any(|(admit, _)| *admit == rule))
+        })
+    }
+
     fn names(pragma: &Pragma, finding: &Finding) -> bool {
         pragma.form != Form::Tool
             && pragma.path == finding.path
@@ -177,15 +189,18 @@ impl ExceptionLedger {
     /// One finding, signed by the reserved rule, per id a pragma names that no live `pragma` exception licenses
     /// there, or that no rule has — a former id of a rule, with a safe fix respelling it, in place of both; for a pragma any one id licenses, one for its first id when none does — one
     /// per pragma naming no id, and one per `ast-grep-ignore`, with the safe fix that respells it; each licence that
-    /// held marked in `used`.
+    /// held marked in `used`. A pragma is reported only when the reserved rule is `shown` (selected) or the pragma
+    /// names an `admitted` rule: a run of one rule hears of the pragmas that touch it, not of every pragma of the tree.
     pub fn license(
         &self,
         pragmas: &[Pragma],
         roster: &Roster,
-        rule: &ReservedRule,
+        shown: (&ReservedRule, bool, &[(RuleId, Tags)]),
+
         used: &mut [bool],
         sink: &mut Sink,
     ) {
+        let (rule, selected, admitted) = shown;
         let verdicts: Vec<(&Pragma, (String, Option<Fix>))> = pragmas
             .iter()
             .flat_map(|pragma| {
@@ -204,7 +219,11 @@ impl ExceptionLedger {
                     };
                     judged.into_iter().chain(Self::form(pragma)).collect()
                 };
-                details.into_iter().map(move |detail| (pragma, detail))
+                let heard = selected || Self::named(pragma, roster, admitted);
+                details
+                    .into_iter()
+                    .filter(move |_| heard)
+                    .map(move |detail| (pragma, detail))
             })
             .collect();
         for (pragma, (detail, fix)) in verdicts {

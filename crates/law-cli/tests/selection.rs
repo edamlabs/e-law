@@ -81,6 +81,25 @@ fn selection_select_exact_id_and_repeated_flags_union() -> Outcome {
 }
 
 #[test]
+fn selection_comma_list_is_the_repeated_flag() -> Outcome {
+    let listed = project()?.check(&["--select", "lexis.loop,ost.lambda", "--ignore", "lexis.elif,ost.nope"])?;
+    let repeated = project()?.check(&[
+        "--select",
+        "lexis.loop",
+        "--select",
+        "ost.lambda",
+        "--ignore",
+        "lexis.elif",
+        "--ignore",
+        "ost.nope",
+    ])?;
+    assert_eq!(listed.stdout, repeated.stdout);
+    assert_eq!(listed.code, repeated.code);
+    assert_ne!(listed.stdout, "");
+    Ok(())
+}
+
+#[test]
 fn selection_matching_nothing_passes() -> Outcome {
     assert!(passed(&project()?.check(&["--select", "nope.*"])?));
     Ok(())

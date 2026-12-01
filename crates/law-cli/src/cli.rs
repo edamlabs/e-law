@@ -45,11 +45,11 @@ pub enum Command {
 /// The project a command works on, and the rules it selects.
 #[derive(Debug, Args)]
 pub struct ProjectArgs {
-    /// The rules selected, replacing the configuration's.
-    #[arg(long)]
+    /// The rules selected, replacing the configuration's; a comma list or a repeated flag.
+    #[arg(long, value_delimiter = ',')]
     pub select: Vec<Selector>,
-    /// The rules ignored, replacing the configuration's.
-    #[arg(long)]
+    /// The rules ignored, replacing the configuration's; a comma list or a repeated flag.
+    #[arg(long, value_delimiter = ',')]
     pub ignore: Vec<Selector>,
     /// The configuration file, instead of the one discovered from the working directory.
     #[arg(long)]

@@ -88,6 +88,7 @@ impl Mirroring<'_> {
         };
         entries
             .iter()
+            .filter(|entry| !self.0.exempt.iter().any(|glob| glob.matches(entry)))
             .filter_map(|entry| {
                 let stem = entry.strip_prefix(TEST)?.strip_suffix(PYTHON)?;
                 let told = self

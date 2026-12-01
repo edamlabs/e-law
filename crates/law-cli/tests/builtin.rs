@@ -72,25 +72,26 @@ fn failing(out: &Out, id: &str) -> bool {
 }
 
 #[test]
-fn builtin_eager_has_137_rules_by_engine() -> Outcome {
+fn builtin_eager_has_204_rules_by_engine() -> Outcome {
     let all = eager(&Project::new()?)?;
     let by: BTreeMap<&str, usize> = all.iter().fold(BTreeMap::new(), |mut by, rule| {
         *by.entry(engine_of(rule)).or_default() += 1;
         by
     });
-    assert_eq!(all.len(), 137);
+    assert_eq!(all.len(), 204);
     assert_eq!(
         by,
         BTreeMap::from([
-            ("graph", 3),
+            ("graph", 6),
             ("members", 2),
             ("metric", 5),
-            ("parity", 1),
-            ("pattern", 57),
-            ("profile", 8),
-            ("ruff", 41),
-            ("tach", 12),
-            ("tree", 7),
+            ("parity", 2),
+            ("pattern", 66),
+            ("profile", 14),
+            ("ruff", 42),
+            ("shape", 8),
+            ("tach", 10),
+            ("tree", 48),
             ("ty", 1)
         ])
     );
@@ -122,6 +123,7 @@ fn builtin_eager_profile_rules_follow_the_rulings() -> Outcome {
         profiled,
         BTreeMap::from([
             ("lexis.no-abc-port", ("error", "never", vec!["port"])),
+            ("natures.engine-async", ("warning", "coroutines", vec!["engine"])),
             (
                 "natures.engine-present",
                 ("error", "present", vec!["engine", "processor"])
@@ -130,6 +132,9 @@ fn builtin_eager_profile_rules_follow_the_rulings() -> Outcome {
                 "natures.engine-surname",
                 ("warning", "surname", vec!["engine", "processor"])
             ),
+            ("natures.entity-line", ("error", "line", vec!["engine", "processor"])),
+            ("natures.entity-stem", ("error", "stem", vec!["engine", "processor"])),
+            ("natures.processor-async", ("error", "coroutines", vec!["processor"])),
             (
                 "natures.provider-present",
                 ("error", "present", vec!["driver", "adapter"])
@@ -142,7 +147,9 @@ fn builtin_eager_profile_rules_follow_the_rulings() -> Outcome {
                 "natures.provider-surname",
                 ("warning", "surname", vec!["driver", "adapter"])
             ),
+            ("symbolon.models-protocol", ("error", "barred", vec!["models"])),
             ("symbolon.port-protocol", ("error", "bases", vec!["port"])),
+            ("symbolon.ports-only-protocols", ("error", "bases", vec!["need"])),
             (
                 "symbolon.provider-lifecycle",
                 ("error", "methods", vec!["driver", "adapter"])
@@ -300,7 +307,7 @@ fn builtin_eager_proves_itself_with_no_project_and_the_real_tools() -> Outcome {
         return skip("ruff, ty and tach");
     };
     let out = Project::new()?.run_on(&path, &["test", "--catalogue", "eager"])?;
-    assert_eq!(out.stdout, "Tested 137 rules, 622 cases: 0 failed, 0 untested.\n");
+    assert_eq!(out.stdout, "Tested 204 rules, 1012 cases: 0 failed, 0 untested.\n");
     assert_eq!((out.stderr.as_str(), out.code), ("", 0));
     Ok(())
 }
@@ -444,7 +451,7 @@ fn builtin_flag_takes_a_directory_and_several_sources_in_order() -> Outcome {
         "- id: mine.one\n  message: m\n  check: {engine: pattern, rule: {kind: elif_clause}}\n  fix: {safety: none, reason: x}\n",
     )?;
     let both = rules(&project, &["--catalogue", "eager", "--catalogue", "mine/"])?;
-    assert_eq!(both.len(), 138);
+    assert_eq!(both.len(), 205);
     assert_eq!(both.last().map(|rule| rule["id"].clone()), Some("mine.one".into()));
     let only_mine = rules(&project, &["--catalogue", "./mine"])?;
     assert_eq!(only_mine.len(), 1);
@@ -457,7 +464,7 @@ fn builtin_flag_replaces_the_projects_catalogues() -> Outcome {
     let own = rules(&project, &[])?;
     assert_eq!(own.len(), 1);
     let given = eager(&project)?;
-    assert_eq!(given.len(), 137);
+    assert_eq!(given.len(), 204);
     assert!(given.iter().all(|rule| rule["id"] != "t.elif"));
     Ok(())
 }

@@ -41,13 +41,12 @@ impl Plan {
         let planned = ScopeMatcher::new(rule, profiles)
             .map_err(|fault| vec![fault])
             .and_then(|scope| match &rule.check {
-                Check::Tree(spec) => TreeRule::new(rule, spec, scope)
+                Check::Tree(spec) => TreeRule::new(rule, spec, scope, profiles)
                     .map(|planned| self.tree.push(planned))
                     .map_err(|fault| vec![fault]),
-                Check::Shape(spec) => {
-                    self.shape.push(ShapeRule::new(rule, spec, scope));
-                    Ok(())
-                }
+                Check::Shape(spec) => ShapeRule::new(rule, spec, scope)
+                    .map(|planned| self.shape.push(planned))
+                    .map_err(|fault| vec![fault]),
                 Check::Pattern(spec) => PatternRule::new(rule, spec, scope).map(|planned| self.pattern.push(planned)),
                 Check::Members(spec) => {
                     self.members.push(MembersRule::new(rule, spec, scope));
@@ -136,6 +135,10 @@ impl Plan {
             Box::new(MembersEngine::new(self.members, ancestry)),
             Box::new(ParityEngine::new(self.parity, root.to_owned())),
         ];
-        (files, TreeEngine::new(self.tree), GraphEngine::new(self.graph))
+        (
+            files,
+            TreeEngine::new(self.tree),
+            GraphEngine::new(self.graph, root.to_owned()),
+        )
     }
 }

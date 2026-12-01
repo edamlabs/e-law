@@ -1,0 +1,9 @@
+roots = ["src"]
+catalogues = ["eager"]
+select = ["natures.entity-line", "natures.entity-stem", "symbolon.models-protocol", "symbolon.ports-only-protocols"]
+
+[profiles.processor]
+line = ["shop.ports.base.processor.Processor"]
+
+[profiles.engine]
+line = ["shop.ports.base.engine.Engine"]

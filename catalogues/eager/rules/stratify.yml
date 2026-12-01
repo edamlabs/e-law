@@ -1029,12 +1029,14 @@
   message: "an entity past its measure becomes a package: `<kind>s/<name>/<kind>.py` and its companions in `<kind>s/<name>/models.py`; the unsafe fix splits the module and rewrites every importer by the name it takes, and is not offered when a companion leans on the module's own names, a top-level statement has effects, or no companion would move"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
-    exclude: *reserved
+    exclude: ["**/__init__.py", "**/models.py", "**/enums.py", "**/state.py", "**/nodes.py", "**/nodes/**", "**/ports.py"]
   severity: warning
   check: {engine: metric, kinds: [driver, adapter, engine, processor], measure: companions, over: companions, relocate: package}
   fix: {safety: unsafe}
   cases:
     valid:
+      - path: src/pkg/processors/scan/ports.py
+        code: "class ScanPort(Protocol): ...\n\n\nclass Row0: ...\n\n\nclass Row1: ...\n\n\nclass Row2: ...\n\n\nclass Row3: ...\n"
       - path: src/pkg/engines/cache.py
         code: |
           class C0Engine: ...
@@ -1659,3 +1661,190 @@
           class ReadNode: ...
 
           class WriteNode: ...
+
+- id: stratify.contract-unit
+  message: "a file of the business contract, `models/logic/<path>/`, holds one unit — one class a file — but a parity fold: several units are folded in one file only when it is the twin of the use case it serves (`models/logic/<path>/<stem>.py` beside `logic/<path>/<stem>.py`), the folder one unit a file would pass 16 files, the file stays within 16 units and 500 lines, and each class sits under its own `##### <UNIT> #####` header, named as its strict file would be, with no function beside them"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope: {}
+  severity: warning
+  check:
+    engine: tree
+    dirs: ["src/*/models/logic", "src/*/models/logic/**"]
+    units: {part: 16, lines: 500}
+  fix: {safety: none, reason: "a split into one file a unit, or the sections and the twin a fold needs: the author's to choose"}
+  cases:
+    valid:
+      - files:
+          src/pkg/models/logic/memory/archive/hit.py: "class Hit: ...\n"
+          src/pkg/models/logic/memory/archive/query.py: "class Query: ...\n"
+      - files:
+          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
+          src/pkg/logic/memory/archive/ingest.py: "class IngestRunner: ...\n"
+          src/pkg/models/logic/memory/archive/find.py: |
+            """The contract of find."""
+
+            ##### HIT #####
+
+
+            class Hit: ...
+
+
+            ##### QUERY #####
+
+
+            class Query: ...
+
+
+            ##### RANK ENTRY #####
+
+
+            class RankEntry: ...
+
+
+            ##### PAGE #####
+
+
+            class Page: ...
+
+
+            ##### FILTER #####
+
+
+            class Filter: ...
+
+
+            ##### SORT #####
+
+
+            class Sort: ...
+
+
+            ##### CURSOR #####
+
+
+            class Cursor: ...
+
+
+            ##### SCORE #####
+
+
+            class Score: ...
+
+
+            ##### FACET #####
+
+
+            class Facet: ...
+          src/pkg/models/logic/memory/archive/ingest.py: |
+            ##### SOURCE #####
+
+
+            class Source: ...
+
+
+            ##### CHUNK #####
+
+
+            class Chunk: ...
+
+
+            ##### BATCH #####
+
+
+            class Batch: ...
+
+
+            ##### RECEIPT #####
+
+
+            class Receipt: ...
+
+
+            ##### ERROR #####
+
+
+            class Error: ...
+
+
+            ##### LABEL #####
+
+
+            class Label: ...
+
+
+            ##### SPAN #####
+
+
+            class Span: ...
+
+
+            ##### TENANT #####
+
+
+            class Tenant: ...
+    invalid:
+      - files:
+          src/pkg/models/logic/memory/archive/find.py: "class Hit: ...\n\n\nclass Query: ...\n"
+      - files:
+          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
+          src/pkg/models/logic/memory/archive/find.py: "##### HIT #####\n\n\nclass Hit: ...\n\n\n##### QUERY #####\n\n\nclass Query: ...\n"
+      - files:
+          src/pkg/models/logic/memory/archive/find.py: |
+            ##### HIT #####
+
+
+            class Hit: ...
+
+
+            class Query: ...
+
+
+            ##### RANK ENTRY #####
+
+
+            class RankEntry: ...
+
+
+            ##### PAGE #####
+
+
+            class Page: ...
+
+
+            ##### FILTER #####
+
+
+            class Filter: ...
+
+
+            ##### SORT #####
+
+
+            class Sort: ...
+
+
+            ##### CURSOR #####
+
+
+            class Cursor: ...
+
+
+            ##### SCORE #####
+
+
+            class Score: ...
+
+
+            ##### FACET #####
+
+
+            class Facet: ...
+          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
+          src/pkg/models/logic/memory/archive/ingest.py: "class Source: ...\n"
+          src/pkg/models/logic/memory/archive/chunk.py: "class Chunk: ...\n"
+          src/pkg/models/logic/memory/archive/batch.py: "class Batch: ...\n"
+          src/pkg/models/logic/memory/archive/receipt.py: "class Receipt: ...\n"
+          src/pkg/models/logic/memory/archive/error.py: "class Error: ...\n"
+          src/pkg/models/logic/memory/archive/label.py: "class Label: ...\n"
+          src/pkg/models/logic/memory/archive/span.py: "class Span: ...\n"
+          src/pkg/models/logic/memory/archive/tenant.py: "class Tenant: ...\n"

@@ -1,5 +1,6 @@
 - kind: models
   home: ["src/**/models.py"]
+  never: [typing.Protocol, typing_extensions.Protocol]
   thresholds: {units: 16, lines: 500}
 
 - kind: nodes

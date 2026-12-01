@@ -10,14 +10,14 @@ use serde_json::Value;
 const CAPTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../law-external/tests/fixtures/tach");
 const PRAGMA: &str = "law.pragma silenced inline: register an exception instead";
 const VERSION: &str = "0.35.3";
-const EAGER: &str = "roots = [\"src\"]\ncatalogues = [\"eager\"]\n";
+const EAGER: &str = "roots = [\"src\"]\ncatalogues = [\"eager\"]\n\n[profiles.layer]\ncategories = [\"a\", \"b\", \"core\", \"low\", \"ui\"]\n";
 const LAYERS: &str = "layers = [\"ui\", \"core\", \"low\"]\n";
 const STRICT: &str = "layers_explicit_depends_on = true\n";
 const PYPROJECT: &str = "[project]\nname = \"pkg\"\nversion = \"0\"\ndependencies = [\"httpx\", \"pyyaml\"]\n";
 const CLEAN: &str = "[]";
 const EXTERNAL_OK: &str = "\u{2705} All external dependencies validated!\n";
 
-const KINDS: [(&str, &str, &str, &str); 12] = [
+const KINDS: [(&str, &str, &str, &str); 10] = [
     (
         "undeclared",
         "natures.declared-dependency",
@@ -57,26 +57,14 @@ const KINDS: [(&str, &str, &str, &str); 12] = [
     (
         "ignores",
         "natures.used-ignore",
-        "src/pkg/ui/view.py:1:1",
-        "a tach-ignore that ignores nothing: tach gives no line",
+        "src/pkg/ui/view.py:3:1",
+        "a tach-ignore that ignores nothing",
     ),
     (
         "ignores",
         "natures.ignore-reason",
         "src/pkg/ui/view.py:1:1",
         "a tach-ignore with no reason: tach gives no line",
-    ),
-    (
-        "ext1",
-        "natures.declared-external",
-        "src/pkg/core/model.py:1:1",
-        "requests is imported, undeclared in pkg",
-    ),
-    (
-        "ext1",
-        "natures.no-unused-external",
-        "tach.toml:1:1",
-        "httpx is declared in pkg, never imported",
     ),
     (
         "modext",
@@ -351,7 +339,7 @@ fn tach_each_kind_with_real_tach_goes_to_its_rule() -> Outcome {
 }
 
 #[test]
-fn tach_every_one_of_the_twelve_rules_is_met_by_a_kind_of_the_table() -> Outcome {
+fn tach_every_one_of_the_ten_rules_is_met_by_a_kind_of_the_table() -> Outcome {
     let listed = Project::new()?.run(&["rule", "--catalogue", "eager", "--output-format", "json"])?;
     let rules: Vec<Value> = serde_json::from_str(&listed.stdout)?;
     let mut tach: Vec<&str> = rules
@@ -363,7 +351,7 @@ fn tach_every_one_of_the_twelve_rules_is_met_by_a_kind_of_the_table() -> Outcome
     let mut met: Vec<&str> = KINDS.iter().map(|(_, rule, _, _)| *rule).collect();
     met.sort_unstable();
     assert_eq!(tach, met);
-    assert_eq!(tach.len(), 12);
+    assert_eq!(tach.len(), 10);
     Ok(())
 }
 
@@ -610,7 +598,7 @@ fn tach_unknown_failure_line_of_the_external_text_is_a_fault() -> Outcome {
         ext_code: 1,
         ..Said::default()
     };
-    let out = faulted(&said, "natures.declared-external")?;
+    let out = faulted(&said, "natures.declared-module-external")?;
     assert_eq!(out.code, 2, "{out:?}");
     assert_eq!(
         out.stderr,
@@ -654,7 +642,7 @@ fn tach_abnormal_exit_or_output_that_is_not_the_document_is_a_fault_not_zero_fin
                 ext_code: 2,
                 ..Said::default()
             },
-            "natures.declared-external",
+            "natures.declared-module-external",
             "tach: exited with 2: boom\n",
         ),
         (
@@ -663,7 +651,7 @@ fn tach_abnormal_exit_or_output_that_is_not_the_document_is_a_fault_not_zero_fin
                 ext_code: 1,
                 ..Said::default()
             },
-            "natures.declared-external",
+            "natures.declared-module-external",
             "tach: exited with 1: weird\n",
         ),
     ];
@@ -748,7 +736,7 @@ fn tach_select_decides_which_of_the_two_commands_run() -> Outcome {
             &["--version", "check --output json"],
         ),
         (
-            &["--select", "natures.declared-external"],
+            &["--select", "natures.declared-module-external"],
             &["--version", "check-external"],
         ),
         (
@@ -756,7 +744,7 @@ fn tach_select_decides_which_of_the_two_commands_run() -> Outcome {
                 "--select",
                 "natures.declared-dependency",
                 "--select",
-                "natures.no-unused-external",
+                "natures.no-forbidden-external",
             ],
             &["--version", "check --output json", "check-external"],
         ),
@@ -861,13 +849,20 @@ fn tach_report_stamps_the_real_version() -> Outcome {
 
 #[test]
 fn tach_warning_of_tach_is_a_finding_of_severity_warning_whatever_the_rule_says() -> Outcome {
-    let rule = "natures.no-unused-external";
+    let rule = "t.unused";
     let rendered = "httpx is declared in pkg, never imported";
-    let replayed_project = eager("unusedext")?;
+    let unused = || -> Result<Project, Fault> {
+        let project = custom(&format!(
+            "- id: {rule}\n  message: m\n  scope: {{include: [\"tach.toml\"]}}\n  check: {{engine: tach, code: UnusedExternalDependency}}\n  fix: {{safety: none, reason: ported}}\n"
+        ))?;
+        layout(&project, "unusedext")?;
+        Ok(project)
+    };
+    let replayed_project = unused()?;
     let replayed_path = replay(&replayed_project, "unusedext")?;
     let mut runs = vec![("replayed", replayed_project, replayed_path)];
     if let Some(path) = path_with(&[TACH]) {
-        runs.push(("real", eager("unusedext")?, path));
+        runs.push(("real", unused()?, path));
     }
     for (label, project, path) in runs {
         let out = project.check_on(&path, &["--select", rule])?;
@@ -901,7 +896,7 @@ fn tach_unused_ignore_seen_by_both_commands_is_reported_once_at_the_real_line() 
         "--select",
         "natures.ignore-reason",
         "--select",
-        "natures.declared-external",
+        "natures.declared-module-external",
     ];
     let replayed_project = eager("ignores")?;
     let replayed_path = replay(&replayed_project, "ignores")?;
@@ -1019,15 +1014,21 @@ fn tach_ignore_is_left_alone_when_no_tach_rule_is_loaded() -> Outcome {
 }
 
 #[test]
-fn tach_ignore_with_a_tach_rule_loaded_but_none_selected_is_still_a_pragma() -> Outcome {
+fn tach_ignore_with_a_tach_rule_loaded_but_none_selected_is_a_pragma_only_when_the_pragma_rule_is() -> Outcome {
     let (project, path) = pragma_project("# tach-ignore")?;
     let out = project.check_on(&path, &["--select", "t.elif"])?;
     assert!(
-        out.stdout
-            .contains(&format!("{PRAGMA}: t.a has no registered exception")),
-        "{out:?}"
+        passed(&out),
+        "a run of another rule does not hear of a pragma that names none of it: {out:?}"
     );
     assert_eq!(calls(&project), Vec::<String>::new(), "tach is not started");
+    let pragma = project.check_on(&path, &["--select", "law.pragma"])?;
+    assert!(
+        pragma
+            .stdout
+            .contains(&format!("{PRAGMA}: t.a has no registered exception")),
+        "{pragma:?}"
+    );
     Ok(())
 }
 
@@ -1049,7 +1050,7 @@ fn tach_ignore_against_real_tach_is_silent_to_tach_and_judged_by_law() -> Outcom
         )
     );
     assert_eq!(out.code, 1);
-    project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\nexceptions = \"ex.toml\"\n")?;
+    project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\nexceptions = \"ex.toml\"\n\n[profiles.layer]\ncategories = [\"a\", \"b\", \"core\", \"low\", \"ui\"]\n")?;
     project.file(
         "ex.toml",
         &licence("natures.layer-order", "src/pkg/ui/view.py", "pragma"),

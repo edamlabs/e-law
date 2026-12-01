@@ -423,6 +423,23 @@ fn ty_stub_result_is_signed_by_the_rule_with_the_composed_message() -> Outcome {
 }
 
 #[test]
+fn ty_stub_warning_and_note_are_no_finding_and_an_error_is() -> Outcome {
+    let project = project(ANY)?;
+    project.file("pkg/a.py", "x = 1\n")?;
+    let root = canonical(&project)?;
+    let document = |level: &str| {
+        sarif(&format!("file://{root}/pkg/a.py"), "anything", 1, 1)
+            .replace("{\"ruleId\"", &format!("{{\"level\":\"{level}\",\"ruleId\""))
+    };
+    for (level, count) in [("warning", 0), ("note", 0), ("error", 1)] {
+        logging_stub(&project, "9.9.9", &document(level))?;
+        let out = project.check_on(&stub_path(&project)?, &["--output-format", "json"])?;
+        assert_eq!(findings(&out)?.len(), count, "{level}: {out:?}");
+    }
+    Ok(())
+}
+
+#[test]
 fn ty_stub_uri_with_percent_escapes_resolves_to_the_file() -> Outcome {
     let project = project(ANY)?;
     project.file("pkg/sp ace.py", "x = 1\n")?;

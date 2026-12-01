@@ -1055,28 +1055,16 @@ fn rows(out: &Out) -> Vec<String> {
 }
 
 #[test]
-fn ruff_the_four_tid251_rules_of_eager_each_find_their_own_names_through_real_ruff() -> Outcome {
+fn ruff_the_two_tid251_rules_of_eager_that_ban_a_name_each_find_their_own_through_real_ruff() -> Outcome {
     let Some(path) = real(&[RUFF]) else { return skip(RUFF) };
     let project = eager_project()?;
     let out = project.check_on(
         &path,
-        &[
-            "--select",
-            "banks.no-os-environ",
-            "--select",
-            "banks.no-stdlib-logging",
-            "--select",
-            "elenchos.no-ghost-skip",
-            "--select",
-            "elenchos.mocker-only",
-        ],
+        &["--select", "elenchos.no-ghost-skip", "--select", "elenchos.mocker-only"],
     )?;
     assert_eq!(
         rows(&out),
         [
-            "src/pkg/a.py:2:8 banks.no-stdlib-logging",
-            "src/pkg/a.py:4:5 banks.no-os-environ",
-            "src/pkg/a.py:5:5 banks.no-os-environ",
             "tests/test_a.py:2:22 elenchos.mocker-only",
             "tests/test_a.py:3:8 elenchos.mocker-only",
             "tests/test_a.py:7:5 elenchos.no-ghost-skip",

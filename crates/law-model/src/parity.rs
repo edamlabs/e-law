@@ -57,6 +57,10 @@ pub struct Entered {
     /// The files matching a glob from the project root.
     #[serde(default)]
     pub glob: Option<Glob>,
+    /// With `beside`, the directory the declaring file's `models/` path mirrors stands for its own:
+    /// `src/<pkg>/models/<layer>/<path>/state.py` is judged against `src/<pkg>/<layer>/<path>/`.
+    #[serde(default)]
+    pub mirror: bool,
     /// The entry names left out: stems, a package by its folder name.
     #[serde(default)]
     pub exclude: Vec<String>,
@@ -76,6 +80,9 @@ pub struct Entries {
     /// The files matching a glob from the project root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glob: Option<Glob>,
+    /// With `beside`, the directory the declaring file's `models/` path mirrors stands for its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mirror: bool,
     /// The entry names left out: stems, a package by its folder name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
@@ -225,24 +232,28 @@ impl TryFrom<Entered> for Entries {
             Entered {
                 beside: true,
                 glob: None,
+                mirror,
                 exclude,
             } => Ok(Self {
                 beside: true,
                 glob: None,
+                mirror,
                 exclude,
             }),
             Entered {
                 beside: false,
                 glob: Some(glob),
+                mirror: false,
                 exclude,
             } => Ok(Self {
                 beside: false,
                 glob: Some(glob),
+                mirror: false,
                 exclude,
             }),
             Entered { .. } => Err(Invalid::new(
                 Refusal::BadEntries,
-                "entries set `beside: true` or a `glob`, one and not both",
+                "entries set `beside: true` or a `glob`, one and not both; `mirror` only with `beside`",
             )),
         }
     }

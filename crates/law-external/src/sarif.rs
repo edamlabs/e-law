@@ -19,12 +19,30 @@ pub struct SarifRun {
     pub results: Vec<SarifResult>,
 }
 
+/// How ty rates a result; a result with no level is an error, as SARIF defaults it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SarifLevel {
+    /// It fails the check.
+    #[default]
+    Error,
+    /// A notice that does not: a renamed rule in an ignore, an unused ignore, a deprecated overload.
+    Warning,
+    /// Information.
+    Note,
+    /// SARIF's `none`.
+    None,
+}
+
 /// One result: a diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SarifResult {
     /// The tool's rule.
     pub rule_id: String,
+    /// How the tool rates it.
+    #[serde(default)]
+    pub level: SarifLevel,
     /// What it says.
     pub message: SarifMessage,
     /// Where; ty writes one.

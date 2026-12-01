@@ -35,7 +35,7 @@
   tags: {law: "16", set: BANKS, principle: Expressive}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["src/*/infra/logger.py"]
+    exclude: ["**/infra/logger.py"]
   severity: error
   check:
     engine: pattern
@@ -46,17 +46,19 @@
   cases:
     valid:
       - 'logger.info("graph.built")'
+      - path: src/pkg/systems/kanon/infra/logger.py
+        code: "import structlog\n\nlogger = structlog.get_logger('kanon')\n"
     invalid:
       - 'structlog.get_logger("app").info("graph.built")'
       - "get_logger().warning('x')"
 
 - id: banks.settings-root-only
   formerly: [settings-root-only]
-  message: "settings are read by the doors and the composition root alone (api/, cli/, main); below them a value is handed down, typed"
+  message: "settings are read by the doors and the composition root alone (api/, cli, __main__, main, runtime/, lifespan); below them a value is handed down, typed"
   tags: {law: "16", set: BANKS, principle: Expressive}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["src/*/api/**", "src/*/cli/**", "src/*/main.py", "src/*/infra/settings.py", "src/*/infra/config/**"]
+    exclude: ["src/*/api/**", "src/*/cli/**", "src/*/cli.py", "src/*/main.py", "src/*/__main__.py", "src/**/runtime/**", "src/**/lifespan.py", "src/*/infra/settings.py", "src/*/infra/config/**"]
   severity: error
   check:
     engine: pattern
@@ -73,6 +75,14 @@
     valid:
       - "from pkg.infra.config.base import Env"
       - "from pkg.infra.state import InfraState"
+      - path: src/pkg/cli.py
+        code: "from pkg.infra.settings import settings as st\n"
+      - path: src/pkg/__main__.py
+        code: "from pkg.infra.settings import settings as st\n"
+      - path: src/pkg/harness/runtime/deps.py
+        code: "from pkg.infra.settings import settings as st\n"
+      - path: src/pkg/harness/runtime/lifespan.py
+        code: "from pkg.infra.settings import settings as st\n"
     invalid:
       - "from pkg.infra.settings import settings as st"
       - "from pkg.infra import settings"
@@ -111,7 +121,7 @@
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["**/*.py"]
-    exclude: ["tests/**", "**/tests/**", "**/query.py", "**/queries.py", "**/migrations/**"]
+    exclude: ["tests/**", "**/tests/**", "**/query.py", "**/queries.py", "**/migrations/**", "**/bank.py", "**/bank/**"]
   severity: error
   check:
     engine: pattern
@@ -124,6 +134,8 @@
   fix: {safety: none, reason: "the member's name, description and parameter types are written by hand, and an f-string has to become parameters"}
   cases:
     valid:
+      - path: src/pkg/engines/catalog/bank.py
+        code: "class CatalogStatement(StrEnum):\n    EDITIONS = \"SELECT id FROM editions WHERE active\"\n"
       - "label = 'select a plan'"
       - "x = 'SELECT is a keyword'"
     invalid:
@@ -137,7 +149,7 @@
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["**/*.py"]
-    exclude: ["tests/**", "**/tests/**"]
+    exclude: ["tests/**", "**/tests/**", "**/bank.py", "**/bank/**"]
   severity: error
   check:
     engine: pattern
@@ -145,6 +157,7 @@
       any:
         - pattern: re.$F($PAT)
         - pattern: re.$F($PAT, $$$)
+      not: {regex: '/'}
     constraints:
       F: {regex: '^(compile|search|match|fullmatch|findall|finditer|sub|split)$'}
       PAT: {regex: '(?is).*?([^\W\d_]{4,}[^|]*\|){2,}'}
@@ -152,11 +165,11 @@
   cases:
     valid:
       - "SLOT = re.compile(r'\\{(\\w+)\\}')"
+      - "SKIP = re.compile(r'(?:^|/)(?:tests?/resources|fixtures?|vendor)|node_modules|site-packages')"
     invalid:
       - "HELLO = re.compile(r'hola|buenas|saludos', re.I)"
       - "found = re.search(r'\\bseguro\\s+de\\s+vida|salud|decesos', text)"
       - "ABSOLUTE = re.compile(r'\\b(MUST|NEVER|ALWAYS|FORBIDDEN)\\b')"
-      - "SKIP = re.compile(\n    r'(?:^|/)(?:tests?/resources|fixtures?|vendor)'\n    r'|\\.?venv|\\.tox|site-packages'\n)\n"
 
 - id: banks.no-prose-literal
   formerly: [bank-prose-literal]
@@ -164,7 +177,7 @@
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["**/*.py"]
-    exclude: ["tests/**", "**/tests/**"]
+    exclude: ["tests/**", "**/tests/**", "**/bank.py", "**/bank/**"]
   severity: error
   check:
     engine: pattern
@@ -172,25 +185,32 @@
       kind: assignment
       has:
         field: right
-        regex: '^\(?\s*[rbu]*["''](?:[^\s"'']+[\s"'']+){40,}'
+        regex: '^\(?\s*[rbu]*["''](?:[''"]?[^\s"'']+(?:''\w[^\s"'']*)*[''"]?(?:\s+|\s*["'']\s*[rbu]*["'']\s*)){40,}'
       not:
-        inside: {kind: class_definition, has: {field: superclasses, regex: 'Enum'}, stopBy: end}
+        any:
+          - inside: {kind: class_definition, has: {field: superclasses, regex: 'Enum'}, stopBy: end}
+          - has: {field: right, regex: '^\(?\s*[rbu]*["'']\s*\|'}
   fix: {safety: none, reason: "the bank, its language key and its version are the project's to choose"}
   cases:
     valid:
       - "LABEL = 'a short line'"
       - "class Query(Base, Enum):\n    PROMPT = 'word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word'\n"
+      - "ARGV = ('env', '-i', 'a=b', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word')"
+      - "TABLE = '| Lens | Findings | Candidates | Proposals | Causes | Open | a | b | c | d | e | f | g | h | i | j | k | l | m | n | o | p | q | r | s | t | u | v | w | x | y | z | a | b | c | d | e | f | g | h | i |'"
     invalid:
+      - "PROMPT = 'it\\'s the door\\'s word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word'"
+      - "PROMPT = \"the API's door says 'hello' word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\""
       - "PROMPT = 'word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word'"
+      - "PROMPT = (\n    'word word word word word word word word word word word word word word word word word word word '\n    'word word word word word word word word word word word word word word word word word word word word word word '\n)\n"
 
 - id: banks.port-takes-bank-type
   formerly: [bank-port-takes-text]
-  message: "a port that admits a raw string for a statement or a command: it takes the bank's member type"
+  message: "a need port that admits a raw string for a statement or a command: it takes the bank's member type (a capability port of ports/ carries the generic `query: str`)"
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["**/*.py"]
-    exclude: ["tests/**", "**/tests/**"]
-  severity: error
+    exclude: ["tests/**", "**/tests/**", "**/ports/**"]
+  severity: warning
   check:
     engine: pattern
     rule:
@@ -211,6 +231,8 @@
     valid:
       - "class DatabasePort(Protocol):\n    async def fetch(self, query: Query) -> list[Row]: ...\n"
       - "class Client:\n    def run(self, sql: str) -> None: ...\n"
+      - path: src/pkg/ports/database.py
+        code: "class DatabasePort(Protocol):\n    async def fetch(self, query: str) -> list[Row]: ...\n"
     invalid:
       - "class DatabasePort(Protocol):\n    async def fetch(self, sql: str) -> list[Row]: ...\n"
 
@@ -243,7 +265,7 @@
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["src/*/logic/**/*.py", "src/*/models/**/*.py"]
-    exclude: ["**/query.py", "**/queries.py"]
+    exclude: ["**/query.py", "**/queries.py", "**/bank.py", "**/bank/**"]
   severity: error
   check:
     engine: pattern
@@ -270,6 +292,7 @@
   message: "no regular expressions in the logic: a format's live in ops/, an intent's live nowhere — a model reads intent"
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
+    exclude: ["**/bank.py", "**/bank/**"]
     include: ["src/*/logic/**/*.py"]
   severity: error
   check:
@@ -350,23 +373,31 @@
     include: ["src/**/*.py"]
   severity: error
   check:
-    engine: ruff
-    code: TID251
-    message: '^`os\.(environ|getenv)`'
-    settings:
-      lint.flake8-tidy-imports.banned-api:
-        os.environ: {msg: "read config through pydantic-settings, at the composition root only"}
-        os.getenv: {msg: "read config through pydantic-settings, at the composition root only"}
+    engine: pattern
+    rule:
+      any:
+        - kind: attribute
+          regex: '^os\.(environ|getenv)$'
+          not:
+            inside: {any: [{kind: argument_list}, {kind: keyword_argument}, {kind: dictionary_splat}]}
+        - kind: import_from_statement
+          regex: '^from os import .*\b(environ|getenv)\b'
   fix: {safety: none, reason: "the setting that replaces the environment read, and where it is declared, is the author's"}
   cases:
     valid:
       - path: src/pkg/infra/config.py
         code: "import os\n\nhome = os.path.expanduser('~')\n"
+      - path: src/pkg/runtime/deps.py
+        code: "import os\n\nprovider = HouseProvider(os.environ)\nagent = Agent(environ=os.environ)\nshell = Shell({**os.environ, 'A': '1'})\n"
     invalid:
       - path: src/pkg/api/routes.py
         code: "import os\n\nhome = os.environ['HOME']\n"
       - path: src/pkg/api/routes.py
         code: "import os\n\nhome = os.getenv('HOME')\n"
+      - path: src/pkg/api/routes.py
+        code: "import os\n\nsearch = os.environ.get('PATH', '')\n"
+      - path: src/pkg/api/routes.py
+        code: "from os import environ\n"
 
 - id: banks.no-stdlib-logging
   message: "one logger: `logger` of infra/logger, structlog's; never the standard library's `logging`"
@@ -376,12 +407,15 @@
     exclude: ["src/*/infra/logger.py"]
   severity: error
   check:
-    engine: ruff
-    code: TID251
-    message: '^`logging`'
-    settings:
-      lint.flake8-tidy-imports.banned-api:
-        logging: {msg: "log through `logger` of infra/logger"}
+    engine: pattern
+    rule:
+      any:
+        - kind: attribute
+          regex: '^logging\.(getLogger|basicConfig|handlers|\w*Handler)$'
+        - kind: import_from_statement
+          regex: '^from logging(\.\w+)* import .*\b(getLogger|basicConfig|\w*Handler)\b'
+        - kind: import_statement
+          regex: '^import logging\.\w+'
   fix: {safety: none, reason: "the event name and its fields replace the message string, and only the author knows them"}
   cases:
     valid:
@@ -389,9 +423,19 @@
         code: "from pkg.infra.logger import logger\n\nlogger.info('route.served')\n"
       - path: src/pkg/infra/logger.py
         code: "import logging\n\nroot = logging.getLogger()\n"
+      - path: src/pkg/runtime/lifespan.py
+        code: "import logging\n\nlevel = logging.INFO\nname = logging.getLevelName(level)\n"
+      - path: src/pkg/runtime/lifespan.py
+        code: "from logging import INFO\n"
     invalid:
       - path: src/pkg/api/routes.py
         code: "import logging\n\nlog = logging.getLogger(__name__)\n"
+      - path: src/pkg/api/routes.py
+        code: "import logging\n\nlogging.basicConfig(level=logging.INFO)\n"
+      - path: src/pkg/api/routes.py
+        code: "import logging\n\nsink = logging.StreamHandler()\n"
+      - path: src/pkg/api/routes.py
+        code: "import logging.handlers\n"
       - path: src/pkg/api/routes.py
         code: "from logging import getLogger\n"
 

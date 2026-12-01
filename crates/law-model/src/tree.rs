@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::expression::Expression;
 use crate::glob::Glob;
+use crate::profile::Kind;
 
 /// What a `tree` rule's fix does to the entry it flags; the finding is then at the entry's own path.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -19,6 +20,78 @@ pub enum TreeRemedy {
     /// A folder moved under a sibling folder of that name: `<dir>/<name>/` becomes `<dir>/<under>/<name>/`, every
     /// import of its modules rewritten.
     Nest(String),
+    /// The module holding the only entity of a directory renamed to the entity's kind, `entity` in lowercase, every
+    /// import of it rewritten; needs `entity`.
+    Rename,
+    /// An `enums.py` merged into the `models.py` beside it, under `##### ENUMS #####` ahead of the models, every import
+    /// of it rewritten; refused where it would make an import cycle or bind one name twice. Any other entry is left as
+    /// it is, with no fix.
+    Fold,
+    /// A module beside the brands of a folder moved into the one brand that reads it, every import of it rewritten: a
+    /// brand file `<dir>/<brand>.py` becomes `<dir>/<brand>/<kind>.py` and the module goes beside it, `<kind>` the
+    /// `brand` suffix in lowercase; needs `brand`. A module read by no brand or by several, and one that would
+    /// overwrite a file of the package, are left with no fix.
+    Adopt,
+}
+
+/// What a `companions` check judges in a directory that holds an entity of the kind. A directory named for a declared
+/// companion, or whose parent is, is a companion's folder: no check of the rule judges it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Judge {
+    /// Every entry is the entity's module (`<kind>.py`), a declared companion (`<stem>.py` or `<stem>/`), or a module
+    /// or a folder that holds an entity: a brand, a brand's package, a category.
+    Free,
+    /// No entry but the entity's module and the declared companions holds an entity: the directory is one entity's
+    /// package, never a level of brands.
+    Lone,
+    /// A module that holds an entity and is no companion holds that one class: each other top-level class is a
+    /// finding, routed to the companion it reads as.
+    Single,
+    /// A declared companion beside brand files that fewer than two brands read, directly or through another companion
+    /// of the folder: the one brand that reads it owns it, and none does when no brand reads it.
+    Shared,
+    /// A class ending in the kind's suffix in a declared companion, but the stems named in `allowed` (a family's
+    /// `base`).
+    Entity {
+        /// The companions that may hold an entity class.
+        #[serde(default)]
+        allowed: Vec<String>,
+    },
+    /// A class whose direct base resolves to a third-party class (a module under a `site-packages`), outside the
+    /// companion named `home` and the companions named in `data`, whose classes are declarations bound to a library's
+    /// data base by their nature (a `msgspec.Struct`, a `BaseModel`). A class ending in the kind's suffix is the
+    /// entity and may inherit a library base; a base that does not resolve proves nothing.
+    Vendor {
+        /// The companion that holds the corrected classes.
+        home: String,
+        /// The companions whose classes are declarations.
+        #[serde(default)]
+        data: Vec<String>,
+    },
+}
+
+/// The companions a kind declares, judged one way.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Companions {
+    /// The kind whose profile declares the companions and the suffix of the entity class.
+    pub kind: Kind,
+    /// What is judged.
+    pub judge: Judge,
+}
+
+/// When a module of a contract may hold several units — the strict tree folded: it is the twin of a module of the
+/// tree it mirrors (`models/<layer>/<path>/<stem>.py` beside `<layer>/<path>/<stem>.py`), its folder one unit a file
+/// would pass `part` files, it stays within `part` units and `lines` code lines, and each class sits under its own
+/// `##### <UNIT> #####` header, named as the strict file would be, with no function beside them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Fold {
+    /// The units a part holds at most, and the files a folder holds before it folds.
+    pub part: u32,
+    /// The code lines a folded module holds at most.
+    pub lines: u32,
 }
 
 /// A tree that mirrors another: every `test_<name>.py` a directory of a tier holds is owed a module of the same path
@@ -30,6 +103,9 @@ pub struct Mirror {
     pub tiers: Vec<PathBuf>,
     /// The source roots the tiers mirror, from the project root; a module under any of them answers.
     pub sources: Vec<PathBuf>,
+    /// The test files owed no module, by name: a parity or a gate test checks the tree, not a module.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exempt: Vec<Glob>,
 }
 
 /// What each directory matching `dirs` may hold, must not hold and must hold; an entry is a name, a subdirectory's with a trailing `/`.
@@ -56,6 +132,36 @@ pub struct TreeSpec {
     /// The test files of the tiers named, each owed a module under the sources; a finding is at the test file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirror: Option<Mirror>,
+    /// The suffix of an entity class: a directory whose modules hold exactly one class ending in it holds one entity,
+    /// and the module that holds it is named by the suffix in lowercase (`Processor` in `processor.py`); a directory
+    /// holding several such classes is a family and is not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<String>,
+    /// The suffix of a provider class: a module of a directory holding a class ending in it that opens with the module's
+    /// own name (`ground.py` holding `GroundCommandDriver`) is a brand's file, and a subdirectory holding the kind's
+    /// module (`ground/driver.py`) a brand's package. A brand file is never asked to be named by its kind unless its
+    /// name is its directory's, and every check but `entity`'s is narrowed to the directories that hold a brand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand: Option<String>,
+    /// The kinds whose declared categories (`[profiles.<kind>] categories = [...]`) the names `only` looks at must be
+    /// among, a name outside every one a finding; a project that declares none for any of them is not judged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<Kind>,
+    /// The companions a kind's profile declares, and how a directory holding one of its entities is judged by them;
+    /// a directory named for a companion, or inside one, is then judged by no check of the rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companions: Option<Companions>,
+    /// The suffix of an entity class that a directory may hold once: a directory under which two classes end in it is
+    /// a family, a finding at the directory — one entity a package, and an entity a sibling alone uses is its node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alone: Option<String>,
+    /// Whether a module `<x>.py` beside a folder `<x>/` is a finding, at the module: the folder is shadowed by it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub twins: bool,
+    /// One unit a file in each Python module of the directory, but a parity fold: a module holding several units passes
+    /// only when every condition of the fold holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<Fold>,
     /// The fix of the rule, at the path of each entry it flags; a rule that names one promises a `safe` or `unsafe`
     /// fix, one that does not promises none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

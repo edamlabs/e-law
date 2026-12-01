@@ -15,6 +15,7 @@ const HOME: &str = "- kind: unit\n  home: [\"app/pkg/u/*.py\"]\n  suffix: Unit\n
 const METHODS: &str = "  methods: [go]\n";
 const TWO_METHODS: &str = "  methods: [go, stop]\n";
 const ATTRIBUTES: &str = "  attributes: [spec]\n";
+const COROUTINES: &str = "  coroutines: [go]\n";
 const LINE: &str = "  line: [typing.Protocol]\n";
 const BASES: &str = "  bases: [typing.Protocol]\n";
 const BASES_BOTH: &str = "  bases: [typing.Protocol, typing_extensions.Protocol]\n";
@@ -218,6 +219,52 @@ fn profile_surname_each_stray_class_of_a_module_with_several_is_found_at_its_nam
 fn profile_surname_a_nested_class_is_not_judged() -> Outcome {
     let code = "class AUnit:\n    class Row: ...\n";
     assert_eq!(solo(&profile(""), "surname", code)?, Vec::<String>::new());
+    Ok(())
+}
+
+///// coroutines /////
+
+#[test]
+fn profile_coroutines_a_sync_method_of_the_name_is_found_at_its_name() -> Outcome {
+    let code = "class AUnit:\n    async def go(self): ...\n\n\nclass BUnit:\n    def go(self): ...\n";
+    let seen = scene(&profile(COROUTINES), "coroutines", &[(MODULE, code)])?;
+    assert_eq!(seen.found, [here(5, "BUnit.go is not async")]);
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_a_class_without_the_method_is_not_asked_for_it() -> Outcome {
+    let code = "class AUnit:\n    def stop(self): ...\n";
+    assert_eq!(solo(&profile(COROUTINES), "coroutines", code)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_a_decorated_sync_method_is_found_too() -> Outcome {
+    let code = "class AUnit:\n    @staticmethod\n    def go(): ...\n";
+    assert_eq!(solo(&profile(COROUTINES), "coroutines", code)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_the_nearest_definition_decides_through_a_same_file_base() -> Outcome {
+    let code = "class ABase:\n    def go(self): ...\n\n\nclass AUnit(ABase):\n    async def go(self): ...\n\n\nclass BUnit(ABase): ...\n";
+    let seen = scene(&profile(COROUTINES), "coroutines", &[(MODULE, code)])?;
+    assert_eq!(seen.found, [here(9, "BUnit.go is not async")]);
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_a_method_inherited_from_a_base_that_does_not_resolve_is_not_judged() -> Outcome {
+    let code = "from nowhere import Base\n\n\nclass AUnit(Base): ...\n";
+    assert_eq!(solo(&profile(COROUTINES), "coroutines", code)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn profile_coroutines_an_own_sync_method_is_found_though_the_line_is_broken() -> Outcome {
+    let code = "from nowhere import Base\n\n\nclass AUnit(Base):\n    def go(self): ...\n";
+    assert_eq!(solo(&profile(COROUTINES), "coroutines", code)?.len(), 1);
     Ok(())
 }
 
@@ -1480,5 +1527,118 @@ fn profile_bank_enum_and_dataclass_bases_resolve_with_no_environment() -> Outcom
         seen.census.as_deref(),
         Some("profile: 1 classes judged, 0 skipped (unresolved base)")
     );
+    Ok(())
+}
+
+///// stem, barred and the port a project names /////
+
+const NEVER_PROTOCOL: &str = "  never: [typing.Protocol, typing_extensions.Protocol]\n";
+
+#[test]
+fn profile_stem_a_module_holds_the_class_named_for_it() -> Outcome {
+    let seen = scene(&profile(""), "stem", &[(MODULE, "class MUnit: ...\n")])?;
+    assert_eq!(seen.found, Vec::<String>::new());
+    let seen = scene(&profile(""), "stem", &[(MODULE, "class AUnit: ...\n")])?;
+    assert_eq!(seen.found, [here(1, "m.py holds no class named for it: <m>Unit")]);
+    let seen = scene(&profile(""), "stem", &[(MODULE, "class Reader(Unit): ...\n")])?;
+    assert_eq!(seen.found, [here(1, "m.py holds no class named for it: <m>Unit")]);
+    Ok(())
+}
+
+#[test]
+fn profile_stem_an_acronym_keeps_its_capitals_and_a_second_class_may_follow() -> Outcome {
+    let path = "app/pkg/u/http.py";
+    let both = "class HTTPUnit: ...\n\n\nclass TieredHTTPUnit(HTTPUnit): ...\n";
+    assert_eq!(
+        scene(&profile(""), "stem", &[(path, both)])?.found,
+        Vec::<String>::new()
+    );
+    let camel = "class HttpUnit: ...\n";
+    assert_eq!(
+        scene(&profile(""), "stem", &[(path, camel)])?.found,
+        Vec::<String>::new()
+    );
+    let underscored = "app/pkg/u/http_cache.py";
+    assert_eq!(
+        scene(&profile(""), "stem", &[(underscored, "class HTTPCacheUnit: ...\n")])?.found,
+        Vec::<String>::new()
+    );
+    Ok(())
+}
+
+#[test]
+fn profile_stem_the_suffix_alone_is_not_a_name() -> Outcome {
+    let seen = scene(&profile(""), "stem", &[(MODULE, "class Unit: ...\n")])?;
+    assert_eq!(seen.found, [here(1, "m.py holds no class named for it: <m>Unit")]);
+    Ok(())
+}
+
+#[test]
+fn profile_barred_a_class_writing_a_forbidden_name_among_its_direct_bases_is_found() -> Outcome {
+    let code = "from typing import Protocol\nimport typing_extensions as te\n\n\nclass AUnit(Protocol): ...\n\n\nclass BUnit(te.Protocol[int]): ...\n\n\nclass CUnit: ...\n\n\nclass DUnit(AUnit): ...\n";
+    let seen = scene(&profile(NEVER_PROTOCOL), "barred", &[(MODULE, code)])?;
+    assert_eq!(
+        seen.found,
+        [
+            here(5, "AUnit writes typing.Protocol among its bases"),
+            here(8, "BUnit writes typing_extensions.Protocol among its bases"),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn profile_barred_a_local_class_named_protocol_is_not_typings() -> Outcome {
+    let code = "class Protocol: ...\n\n\nclass AUnit(Protocol): ...\n";
+    assert_eq!(
+        scene(&profile(NEVER_PROTOCOL), "barred", &[(MODULE, code)])?.found,
+        Vec::<String>::new()
+    );
+    Ok(())
+}
+
+fn optional(aspect: &str) -> String {
+    format!(
+        "- id: t.p\n  message: m\n  check: {{engine: profile, kinds: [unit], aspect: {aspect}, optional: true}}\n  fix: {{safety: none, reason: x}}\n"
+    )
+}
+
+#[test]
+fn profile_optional_rule_on_an_unfed_profile_loads_and_is_silent() -> Outcome {
+    let project = world(HOME, &optional("line"))?;
+    project.file(MODULE, "class AUnit: ...\n")?;
+    let out = project.check(&[])?;
+    assert_eq!((out.stdout.as_str(), out.code), ("All checks passed.\n", 0), "{out:?}");
+    Ok(())
+}
+
+#[test]
+fn profile_optional_rule_judges_once_the_project_names_the_line() -> Outcome {
+    let project = world(HOME, &optional("line"))?;
+    project.config("roots = [\"app\"]\ncatalogues = [\"cat/\"]\n[profiles.unit]\nline = [\"pkg.base.Root\"]\n")?;
+    project.file("app/pkg/base.py", "class Root: ...\n")?;
+    project.file(
+        MODULE,
+        "from pkg.base import Root\n\n\nclass AUnit(Root): ...\n\n\nclass BUnit: ...\n",
+    )?;
+    let seen = read(project.check(&[])?);
+    assert_eq!(seen.found, [here(7, "BUnit is not a pkg.base.Root")]);
+    Ok(())
+}
+
+#[test]
+fn profile_override_line_replaces_the_profiles_own() -> Outcome {
+    let project = world(&profile(LINE), &rule("unit", "line", "{}"))?;
+    project.config("roots = [\"app\"]\ncatalogues = [\"cat/\"]\n[profiles.unit]\nline = [\"pkg.base.Root\"]\n")?;
+    project.file(MODULE, "from typing import Protocol\n\n\nclass AUnit(Protocol): ...\n")?;
+    let seen = read(project.check(&[])?);
+    assert_eq!(seen.found, [here(4, "AUnit is not a pkg.base.Root")]);
+    Ok(())
+}
+
+#[test]
+fn profile_required_rule_on_an_unfed_profile_is_still_a_load_fault() -> Outcome {
+    let out = refused(HOME, &rule("unit", "line", "{}"))?;
+    assert!(out.stderr.contains("judges `line`"), "{}", out.stderr);
     Ok(())
 }

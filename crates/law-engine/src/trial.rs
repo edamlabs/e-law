@@ -8,8 +8,8 @@ use std::sync::Arc;
 use ast_grep_language::{LanguageExt, SupportLang};
 use law_config::{Loaded, Selection};
 use law_model::{
-    Case, CaseKind, Check, Finding, FixPolicy, FixedCase, Glob, Kind, MetricSpec, Profile, ProfileSpec, Rule, Safety,
-    Snippet, Trial, Trials,
+    Case, CaseKind, Check, Finding, FixPolicy, FixedCase, Glob, Kind, MetricSpec, Overrides, Profile, ProfileSpec,
+    Rule, Safety, Snippet, Trial, Trials,
 };
 use tempfile::TempDir;
 
@@ -174,7 +174,11 @@ impl Proven {
     fn walked(engine: &TreeEngine, root: &Path, sink: &mut Sink) {
         let walk = Walk::new(root, &[PathBuf::from(HERE)]);
         sink.faults.extend(walk.faults);
-        walk.dirs.iter().for_each(|dir| engine.check(root, dir, sink));
+        let roots: Vec<PathBuf> = ROOTS.iter().map(PathBuf::from).collect();
+        let ancestry = Ancestry::new(root, &roots, &Environment::discover(root));
+        walk.dirs
+            .iter()
+            .for_each(|dir| engine.check(root, dir, &ancestry, sink));
     }
 
     fn batched(&self, engine: &dyn BatchEngine, scope: &ScopeMatcher, root: &Path, sink: &mut Sink) {
@@ -210,8 +214,12 @@ impl Proven {
             Prover::Tree(..) | Prover::Batch(..) => self.projected(files, faults),
             Prover::Graph(engine, ancestry) => {
                 let mut sink = Sink::default();
-                let files = files.iter().map(|(path, text)| (path.as_path(), text.as_str()));
-                Self::graphed(engine, ancestry, files, &mut sink);
+                let outlines: Vec<Arc<Outline>> = files
+                    .iter()
+                    .map(|(path, text)| Arc::new(Outline::new(path, &SupportLang::Python.ast_grep(text).root())))
+                    .collect();
+                let read = |path: &Path| files.get(path).cloned();
+                engine.judge(&Graph::new(ancestry, &outlines), None, &read, &mut sink);
                 faults.extend(sink.faults);
                 sink.findings
             }
@@ -396,6 +404,21 @@ impl Proven {
 }
 
 impl TrialRunner {
+    /// The profiles as a rule's cases stand in for a project that overrides them.
+    fn tuned(profiles: &BTreeMap<Kind, Profile>, overrides: &BTreeMap<Kind, Overrides>) -> BTreeMap<Kind, Profile> {
+        profiles
+            .iter()
+            .map(|(kind, profile)| {
+                (
+                    kind.clone(),
+                    overrides
+                        .get(kind)
+                        .map_or_else(|| profile.clone(), |over| profile.clone().tuned(over)),
+                )
+            })
+            .collect()
+    }
+
     fn homes(rule: &Rule, profiles: &BTreeMap<Kind, Profile>) -> Option<Vec<Glob>> {
         match &rule.check {
             Check::Profile(ProfileSpec { kinds, .. }) | Check::Metric(MetricSpec { kinds, .. }) => Some(
@@ -495,11 +518,12 @@ impl TrialRunner {
             .flat_map(|catalogue| &catalogue.rules)
             .filter(|rule| selection.admits(rule))
             .filter_map(|rule| {
-                Self::prover(rule, Plan::default().take(rule, &profiles), &cases, &batch)
+                let tuned = Self::tuned(&profiles, &rule.cases.profiles);
+                Self::prover(rule, Plan::default().take(rule, &tuned), &cases, &batch)
                     .map(|prover| Proven {
                         rule: rule.clone(),
                         prover,
-                        homes: Self::homes(rule, &profiles),
+                        homes: Self::homes(rule, &tuned),
                     })
                     .map_err(|errors| faults.extend(errors))
                     .ok()

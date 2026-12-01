@@ -89,14 +89,24 @@
         field: consequence
         has: {nthChild: {position: 2, ofRule: {not: {kind: comment}}}}
       not:
-        has: {field: condition, regex: '^(TYPE_CHECKING|__name__ == "__main__")$'}
+        any:
+          - has: {field: condition, regex: '^(TYPE_CHECKING|__name__ == "__main__")$'}
+          - has:
+              field: consequence
+              all:
+                - has: {kind: raise_statement}
+                - not: {has: {nthChild: {position: 3, ofRule: {not: {kind: comment}}}}}
   fix: {safety: none, reason: "the block becomes a method or a handler whose name and home the author has to give"}
   cases:
     valid:
       - "if not ok:\n    # why\n    raise Error\n"
       - "if TYPE_CHECKING:\n    from a import b\n    from c import d\n"
+      - "if not ok:\n    msg = f'bad {ok}'\n    raise Error(msg)\n"
+      - "if unknown := a - b:\n    msg = ', '.join(unknown)\n    raise Error(msg)\n"
     invalid:
       - "if ok:\n    a = 1\n    b = 2\n"
+      - "if ok:\n    a = 1\n    b = 2\n    raise Error(a)\n"
+      - "if ok:\n    a = 1\n    log(a)\n"
 
 - id: lexis.no-nested-ternary
   formerly: [ternary-nested]
@@ -109,11 +119,19 @@
     engine: pattern
     rule:
       kind: conditional_expression
-      inside: {kind: conditional_expression, stopBy: end}
+      inside:
+        any:
+          - kind: conditional_expression
+          - kind: parenthesized_expression
+            inside: {kind: conditional_expression}
   fix: {safety: none, reason: "the cascade's keys and its table's home are a design, not a rewrite"}
   cases:
     valid:
       - "x = a if b else c"
+      - "x = f(a if b else c, d) if e else g"
+      - "x = {'k': a if b else c} if e else g"
+      - "x = f'{a if b else c}' if e else g"
+      - "x = (lambda: a if b else c) if e else g"
     invalid:
       - "x = a if b else c if d else e"
       - "x = (a if b else c) if d else e"
@@ -128,14 +146,22 @@
   check:
     engine: pattern
     rule:
-      pattern: isinstance($X, $A) or isinstance($X, $B)
+      any:
+        - pattern: isinstance($X, $A) or isinstance($X, $B)
+        - kind: if_statement
+          all:
+            - has: {field: condition, regex: '^isinstance\('}
+            - has: {kind: elif_clause, has: {field: condition, regex: '^isinstance\('}}
   fix: {safety: none, reason: "folding into a tuple keeps the chain; the dispatch that replaces it splits the code that follows"}
   cases:
     valid:
       - "ok = isinstance(x, (A, B))"
       - "ok = isinstance(node, Constant) and isinstance(node.value, str)"
+      - "if isinstance(x, A):\n    run()\nelif other:\n    run()\n"
     invalid:
       - "ok = isinstance(x, A) or isinstance(x, B)"
+      - "if isinstance(x, A):\n    return 1\nelif isinstance(x, B):\n    return 2\n"
+
 
 - id: lexis.no-loop
   formerly: [loop]

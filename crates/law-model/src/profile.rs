@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fmt;
+use std::path::Path;
 use std::str::FromStr;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
@@ -29,6 +31,9 @@ pub struct Profile {
     /// The methods each entity class has, its own or inherited.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<String>,
+    /// The methods an entity class writes `async def` when it has them, its own or inherited: one it lacks is not asked for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coroutines: Vec<String>,
     /// The names each entity class binds in its body, its own or inherited.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attributes: Vec<String>,
@@ -44,6 +49,35 @@ pub struct Profile {
     /// The numbers a metric reads, by name; a project overrides only these.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub thresholds: BTreeMap<String, u32>,
+    /// The folders its entities are cut into, directly under the kind's layer: the house's default, a project adds
+    /// its own (`[profiles.<kind>] categories = [...]`); empty and undeclared, the kind is not judged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
+    /// The stems of the companions an entity package of the kind admits beside `<kind>.py`, each meaning `<stem>.py` or
+    /// `<stem>/`: a closed list, a project extends it (`[profiles.<kind>] companions = [...]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub companions: Vec<String>,
+}
+
+/// The values a project overrides in a profile: its thresholds, and the names its entity classes descend from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Overrides {
+    /// Thresholds, by the name the profile declares.
+    #[serde(default)]
+    pub thresholds: BTreeMap<String, u32>,
+    /// The dotted names one of which an entity class descends from, in place of the profile's own `line`: the port a
+    /// project names for a kind. Empty, the profile's own stands.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub line: Vec<String>,
+    /// The categories the project adds to the profile's own under the kind's layer: a folder outside both is a
+    /// finding. The default list is only ever extended, never replaced.
+    #[serde(default, alias = "layers", skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
+    /// The companions the project declares beside the profile's own: the list is closed, and a new member is a
+    /// decision of the project's owner, written here. Distinct from the `companions` threshold, a count.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub companions: Vec<String>,
 }
 
 /// What a `profile` rule judges of the entity classes of its kinds.
@@ -56,6 +90,8 @@ pub enum Aspect {
     Surname,
     /// Each entity class has every method of the profile.
     Methods,
+    /// Each method of the profile's `coroutines` an entity class has is `async def`.
+    Coroutines,
     /// Each entity class binds every attribute of the profile.
     Attributes,
     /// Each entity class descends from one name of the profile's `line`.
@@ -64,6 +100,11 @@ pub enum Aspect {
     Bases,
     /// No entity class descends from a name of the profile's `never`.
     Never,
+    /// No entity class writes a name of the profile's `never` among its own direct bases.
+    Barred,
+    /// A module holds a class named for it: the module's name in `CapWords`, then the suffix. Case is not judged, so an
+    /// acronym keeps its capitals (`http.py` holds `HTTPDriver`).
+    Stem,
 }
 
 /// A `profile` check as written: the spec before it is checked.
@@ -75,6 +116,9 @@ pub struct Profiled {
     pub kinds: Vec<Kind>,
     /// What is judged.
     pub aspect: Aspect,
+    /// A profile that gives no data for the aspect is not a fault: the rule is silent for it, until a project feeds it.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 /// What a `profile` rule judges: one aspect of the entity classes of one or more kinds.
@@ -86,6 +130,10 @@ pub struct ProfileSpec {
     pub kinds: Vec<Kind>,
     /// What is judged.
     pub aspect: Aspect,
+    /// A profile that gives no data for the aspect is not a fault: the rule is silent for it, until a project feeds it
+    /// (`[profiles.<kind>] line = [...]` in `law.toml`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
 }
 
 impl Aspect {
@@ -96,10 +144,13 @@ impl Aspect {
             Self::Present => "present",
             Self::Surname => "surname",
             Self::Methods => "methods",
+            Self::Coroutines => "coroutines",
             Self::Attributes => "attributes",
             Self::Line => "line",
             Self::Bases => "bases",
             Self::Never => "never",
+            Self::Barred => "barred",
+            Self::Stem => "stem",
         }
     }
 }
@@ -111,28 +162,61 @@ impl fmt::Display for Aspect {
 }
 
 impl Profile {
+    /// Whether a module, by its path from the project root, is one of the kind's: its home holds it, and it is no
+    /// declared companion — neither `<stem>.py` nor a module of a `<stem>/` folder.
+    #[must_use]
+    pub fn houses(&self, path: &Path) -> bool {
+        let companion = |part: Option<&OsStr>| {
+            part.and_then(OsStr::to_str)
+                .is_some_and(|name| self.companions.iter().any(|stem| stem == name))
+        };
+        self.home.iter().any(|glob| glob.matches(path))
+            && !companion(path.file_stem())
+            && !companion(path.parent().and_then(Path::file_name))
+    }
+
     /// Whether it gives the data an aspect judges: a suffix for `present` and `surname`, a non-empty list otherwise.
     #[must_use]
     pub fn feeds(&self, aspect: Aspect) -> bool {
         match aspect {
-            Aspect::Present | Aspect::Surname => self.suffix.is_some(),
+            Aspect::Present | Aspect::Surname | Aspect::Stem => self.suffix.is_some(),
             Aspect::Methods => !self.methods.is_empty(),
+            Aspect::Coroutines => !self.coroutines.is_empty(),
             Aspect::Attributes => !self.attributes.is_empty(),
             Aspect::Line => !self.line.is_empty(),
             Aspect::Bases => !self.bases.is_empty(),
-            Aspect::Never => !self.never.is_empty(),
+            Aspect::Never | Aspect::Barred => !self.never.is_empty(),
         }
     }
 }
 
 impl Profile {
-    /// The profile with the thresholds a project overrides in place of its own; a name it does not declare is left.
+    /// The profile with the thresholds a project overrides in place of its own, a name it does not declare left, its
+    /// `line` in place of the profile's when it names one, and its `categories` and `companions` added to the
+    /// profile's: a default list is only ever extended.
     #[must_use]
-    pub fn tuned(mut self, overrides: &BTreeMap<String, u32>) -> Self {
+    pub fn tuned(mut self, overrides: &Overrides) -> Self {
         self.thresholds
             .iter_mut()
-            .filter_map(|(name, number)| overrides.get(name).map(|over| (number, over)))
+            .filter_map(|(name, number)| overrides.thresholds.get(name).map(|over| (number, over)))
             .for_each(|(number, over)| *number = *over);
+        if !overrides.line.is_empty() {
+            self.line.clone_from(&overrides.line);
+        }
+        let added: Vec<String> = overrides
+            .categories
+            .iter()
+            .filter(|name| !self.categories.contains(name))
+            .cloned()
+            .collect();
+        self.categories.extend(added);
+        let declared: Vec<String> = overrides
+            .companions
+            .iter()
+            .filter(|stem| !self.companions.contains(stem))
+            .cloned()
+            .collect();
+        self.companions.extend(declared);
         self
     }
 }
@@ -146,7 +230,15 @@ impl TryFrom<Profiled> for ProfileSpec {
                 Refusal::EmptyKinds,
                 "a profile check names at least one kind",
             )),
-            Profiled { kinds, aspect } => Ok(Self { kinds, aspect }),
+            Profiled {
+                kinds,
+                aspect,
+                optional,
+            } => Ok(Self {
+                kinds,
+                aspect,
+                optional,
+            }),
         }
     }
 }

@@ -36,6 +36,7 @@ const TEXT: [(&str, &str); 6] = [
     ("UnusedIgnoreDirective", "Ignore directive is unused."),
     ("MissingIgnoreDirectiveReason", "Ignore directive is missing a reason."),
 ];
+const IGNORES: [&str; 2] = ["UnusedIgnoreDirective", "MissingIgnoreDirectiveReason"];
 const CODES: [(&str, TachCommand, &str); 16] = [
     (
         "UndeclaredDependency",
@@ -229,13 +230,17 @@ enum Fields {
 }
 
 impl TachCommand {
-    /// The command that reports a kind tach names; none for a kind e-law does not know.
+    /// The commands that report a kind tach names, none for a kind e-law does not know: an ignore directive is
+    /// reported by `check-external` too, which is the only one that sees it in a project `check` skips for want of
+    /// a first-party import.
     #[must_use]
-    pub fn of(kind: &str) -> Option<Self> {
-        CODES
-            .iter()
-            .find(|(name, _, _)| *name == kind)
-            .map(|(_, command, _)| *command)
+    pub fn reporters(kind: &str) -> &'static [Self] {
+        match CODES.iter().find(|(name, _, _)| *name == kind) {
+            Some((name, _, _)) if IGNORES.contains(name) => &[Self::Check, Self::External],
+            Some((_, Self::Check, _)) => &[Self::Check],
+            Some((_, Self::External, _)) => &[Self::External],
+            None => &[],
+        }
     }
 }
 

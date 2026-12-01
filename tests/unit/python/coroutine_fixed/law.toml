@@ -1,0 +1,3 @@
+roots = ["src"]
+catalogues = ["eager"]
+select = ["natures.engine-async", "natures.processor-async"]

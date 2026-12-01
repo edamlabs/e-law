@@ -23,6 +23,14 @@ pub struct ProfileRule {
     profiles: Vec<Profile>,
 }
 
+/// A name as one word to compare: no underscores, no capitals.
+fn flat(text: &str) -> String {
+    text.chars()
+        .filter(|letter| *letter != '_')
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// The `profile` engine: each kind's entity classes judged for one aspect, their bases walked as `members` walks them.
 pub struct ProfileEngine {
     rules: Vec<ProfileRule>,
@@ -30,12 +38,13 @@ pub struct ProfileEngine {
 }
 
 /// What a class is known to hold and descend from, its own and through every base that resolved — the part of a
-/// broken line that did resolve included: its methods, the names its line binds with a value (or by annotation alone
+/// broken line that did resolve included: its methods, each one's nearest definition `async` or not, the names its line binds with a value (or by annotation alone
 /// too, when the class declares a base: a protocol class, one naming `abc.ABC`, or one its line leaves a method abstract), the dotted
 /// names written among the bases of every class of that line and of its ancestors; and whether its whole line
 /// resolved, without which an absence proves nothing.
 struct Known<'a> {
     methods: BTreeSet<&'a str>,
+    coroutines: BTreeMap<&'a str, bool>,
     attributes: BTreeSet<&'a str>,
     names: BTreeSet<String>,
     whole: bool,
@@ -90,7 +99,15 @@ impl<'a> Known<'a> {
         });
         let missing = line.as_ref().err().map(|missing| missing.name.clone());
         let declared = Self::abstracted(outline, class, &members);
+        let mut coroutines = BTreeMap::new();
+        members
+            .iter()
+            .flat_map(|(_, class)| class.methods.iter())
+            .for_each(|method| {
+                coroutines.entry(method.name.as_str()).or_insert(method.asynchronous);
+            });
         Self {
+            coroutines,
             methods: members
                 .iter()
                 .flat_map(|(_, class)| class.methods.iter().map(|method| method.name.as_str()))
@@ -109,9 +126,7 @@ impl<'a> Known<'a> {
 
 impl ProfileRule {
     fn homed<'a>(&'a self, path: &'a Path) -> impl Iterator<Item = &'a Profile> {
-        self.profiles
-            .iter()
-            .filter(move |profile| profile.home.iter().any(|glob| glob.matches(path)))
+        self.profiles.iter().filter(move |profile| profile.houses(path))
     }
 
     fn entity(profile: &Profile, class: &Class) -> bool {
@@ -124,7 +139,7 @@ impl ProfileRule {
     fn lineal(&self) -> bool {
         matches!(
             self.aspect,
-            Aspect::Methods | Aspect::Attributes | Aspect::Line | Aspect::Never
+            Aspect::Methods | Aspect::Coroutines | Aspect::Attributes | Aspect::Line | Aspect::Never
         )
     }
 
@@ -143,6 +158,15 @@ impl ProfileRule {
             .bases
             .iter()
             .any(|base| profile.bases.contains(&Ancestry::written(outline, base)))
+    }
+
+    fn barred<'p>(outline: &Outline, profile: &'p Profile, class: &Class) -> Option<&'p String> {
+        class.bases.iter().find_map(|base| {
+            profile
+                .never
+                .iter()
+                .find(|name| **name == Ancestry::written(outline, base))
+        })
     }
 
     fn entities(
@@ -171,6 +195,26 @@ impl ProfileRule {
                     let detail = format!("{} does not end in {suffix}", class.name);
                     sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
                 }),
+            Aspect::Barred => entities
+                .filter_map(|(class, _)| Self::barred(outline, profile, class).map(|name| (class, name)))
+                .for_each(|(class, name)| {
+                    let detail = format!("{} writes {name} among its bases", class.name);
+                    sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
+                }),
+            Aspect::Stem => {
+                let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+                let wanted = flat(stem);
+                let held = classes.iter().any(|(class, _)| {
+                    class
+                        .name
+                        .strip_suffix(suffix)
+                        .is_some_and(|name| !name.is_empty() && flat(name) == wanted)
+                });
+                if !held {
+                    let detail = format!("{stem}.py holds no class named for it: <{stem}>{suffix}");
+                    sink.report(&self.rule, path, Sink::origin(), Some(&detail), None);
+                }
+            }
             Aspect::Bases => entities
                 .filter(|(class, _)| !Self::named(outline, profile, class))
                 .for_each(|(class, _)| {
@@ -178,7 +222,7 @@ impl ProfileRule {
                     let detail = format!("{} does not name {names} among its bases", class.name);
                     sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
                 }),
-            Aspect::Methods | Aspect::Attributes | Aspect::Line | Aspect::Never => entities
+            Aspect::Methods | Aspect::Coroutines | Aspect::Attributes | Aspect::Line | Aspect::Never => entities
                 .filter_map(|(class, known)| known.as_ref().map(|known| (class, known)))
                 .for_each(|(class, known)| self.judge(path, profile, class, known, sink)),
         }
@@ -188,6 +232,14 @@ impl ProfileRule {
         let span = class.span.clone();
         match self.aspect {
             Aspect::Methods if known.whole => self.lacks(path, class, &profile.methods, &known.methods, sink),
+            Aspect::Coroutines => profile
+                .coroutines
+                .iter()
+                .filter(|name| known.coroutines.get(name.as_str()) == Some(&false))
+                .for_each(|name| {
+                    let detail = format!("{}.{name} is not async", class.name);
+                    sink.report(&self.rule, path, span.clone(), Some(&detail), None);
+                }),
             Aspect::Attributes if known.whole => {
                 self.lacks(path, class, &profile.attributes, &known.attributes, sink);
             }
@@ -220,6 +272,7 @@ impl ProfileRule {
                 .kinds
                 .iter()
                 .filter_map(|kind| profiles.get(kind))
+                .filter(|profile| profile.feeds(spec.aspect))
                 .cloned()
                 .collect(),
         }

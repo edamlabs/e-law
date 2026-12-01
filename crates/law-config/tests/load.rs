@@ -672,7 +672,16 @@ fn profiled(id: &str, kinds: &str, aspect: &str) -> String {
     )
 }
 
-const ASPECTS: [&str; 7] = ["present", "surname", "methods", "attributes", "line", "bases", "never"];
+const ASPECTS: [&str; 8] = [
+    "present",
+    "surname",
+    "methods",
+    "coroutines",
+    "attributes",
+    "line",
+    "bases",
+    "never",
+];
 
 #[test]
 fn load_profile_rule_judging_an_aspect_its_profile_gives_no_data_for_is_unfed() -> Outcome {
@@ -698,7 +707,7 @@ fn load_profile_rule_over_a_profile_that_feeds_its_aspect_loads() -> Outcome {
     write(
         tmp.path(),
         "c/profiles/p.yml",
-        "- kind: unit\n  home: [\"a/*.py\"]\n  suffix: Unit\n  methods: [go]\n  attributes: [spec]\n  line: [typing.Protocol]\n  bases: [typing.Protocol]\n  never: [abc.ABC]\n",
+        "- kind: unit\n  home: [\"a/*.py\"]\n  suffix: Unit\n  methods: [go]\n  coroutines: [go]\n  attributes: [spec]\n  line: [typing.Protocol]\n  bases: [typing.Protocol]\n  never: [abc.ABC]\n",
     )?;
     for (index, aspect) in ASPECTS.iter().enumerate() {
         write(
@@ -709,7 +718,7 @@ fn load_profile_rule_over_a_profile_that_feeds_its_aspect_loads() -> Outcome {
     }
     let project = project(tmp.path(), "catalogues = [\"c/\"]\n")?;
     let loaded = load(&project, &|_| None).map_err(|faults| format!("{faults:?}"))?;
-    assert_eq!(loaded.catalogues[0].rules.len(), 7);
+    assert_eq!(loaded.catalogues[0].rules.len(), 8);
     Ok(())
 }
 

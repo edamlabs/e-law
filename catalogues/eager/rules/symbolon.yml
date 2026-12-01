@@ -36,17 +36,18 @@
 
 - id: symbolon.no-object
   formerly: [object-annotation]
-  message: "object is avoidable: a generic that hides the type — name it, bind a type parameter or a Protocol; where anything at all is the contract: register an exception"
+  message: "object is avoidable: a return or a field that hides the type — name it, bind a type parameter or a Protocol; where anything at all is the contract of a return or a field: register an exception (a parameter that takes anything is let through)"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   scope:
     include: ["src/**/*.py", "scripts/**/*.py"]
-  severity: error
+  severity: warning
   check:
     engine: pattern
     rule:
       all:
         - {kind: identifier, regex: '^object$'}
         - inside: {kind: type, stopBy: end}
+        - not: {inside: {any: [{kind: typed_parameter}, {kind: typed_default_parameter}], stopBy: end}}
         - not:
             inside:
               kind: function_definition
@@ -58,11 +59,13 @@
       - "def __eq__(self, other: object) -> bool: ..."
       - "async def __aexit__(self, *exc: object) -> None: ..."
       - "def f[T](x: T) -> T: ..."
-    invalid:
       - "def f(x: object) -> None: ..."
+      - "def f(state: Mapping[str, object], *args: object, flag: object = None) -> None: ..."
+    invalid:
       - "x: Mapping[str, object]"
       - "def f() -> object: ..."
-      - "def f(*args: object) -> None: ..."
+      - "def f(x: int) -> Mapping[str, object]: ..."
+      - "class Box:\n    held: object\n"
 
 - id: symbolon.no-object-base
   message: "no `object` among the bases: every class inherits from it already — name the base you mean or write none"
@@ -94,7 +97,7 @@
     engine: pattern
     rule:
       kind: call
-      has: {field: function, regex: '^(typing\.)?cast$'}
+      has: {field: function, regex: '^((typing|typing_extensions|t|tp)\.)?cast$'}
       not:
         has: {field: arguments, regex: '^\(\s*"?LiteralString"?\s*,'}
   fix: {safety: none, reason: "removing the cast turns a silenced claim into a checker error that only narrowing or a typed source resolves"}
@@ -105,6 +108,7 @@
     invalid:
       - 'x = cast("Any", state)'
       - "x = typing.cast(int, y)"
+      - "import typing as t\n\nx = t.cast('int', 1)\n"
 
 - id: symbolon.no-type-ignore
   formerly: [type-ignore]
@@ -228,11 +232,18 @@
       kind: call
       all:
         - has: {field: function, regex: '^(getattr|hasattr|setattr|delattr)$'}
-        - has: {field: arguments, has: {kind: string, nthChild: 2}}
+        - has:
+            field: arguments
+            has:
+              kind: string
+              nthChild: 2
+              not: {regex: '^[rbu]*["'']__\w+__["'']$'}
   fix: {safety: none, reason: "a default or a hasattr test means the attribute may be missing, which plain access would turn into a raise"}
   cases:
     valid:
       - "getattr(state, str(slot))"
+      - "name = getattr(fn, '__name__', '')"
+      - "ok = hasattr(kind, '__qualname__')"
     invalid:
       - 'getattr(cls, "run", None)'
       - 'hasattr(kind, "_is_protocol")'
@@ -447,6 +458,20 @@
     invalid:
       - "class Box:\n    items: list[int] = []\n"
 
+- id: symbolon.no-mutable-argument
+  message: "a function default is never mutable: `None` and the value built inside, or a frozen one"
+  tags: {law: "13", set: SYMBOLON, principle: Grounded}
+  severity: error
+  check: {engine: ruff, code: B006}
+  fix: {safety: none, reason: "None-and-build or a frozen value is the author's choice, and the body that builds it is theirs"}
+  cases:
+    valid:
+      - "def f(items: tuple[int, ...] = ()) -> None: ...\n"
+      - "def f(items: list[int] | None = None) -> None: ...\n"
+    invalid:
+      - "def f(items: list[int] = []) -> None: ...\n"
+      - "class Box:\n    def f(self, seen: dict[str, int] = {}) -> None: ...\n"
+
 - id: symbolon.typed
   message: "the types hold: ty finds no error"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
@@ -507,6 +532,44 @@
       - path: src/pkg/ports/database.py
         code: "from abc import ABC\n\n\nclass DatabasePort(ABC): ...\n"
 
+- id: symbolon.models-protocol
+  message: "a Protocol lives in a ports module, never in `models.py`: `ports.py` of the package, or the project's `ports/` when shared; the models hold values, the ports hold the shapes a consumer asks of them"
+  tags: {law: "9", set: SYMBOLON, principle: Expressive}
+  severity: error
+  check: {engine: profile, kinds: [models], aspect: barred}
+  fix: {safety: none, reason: "the class moves to a ports module and its importers follow, and a value its signature names then needs a Protocol view of its own, which is the author's design"}
+  cases:
+    valid:
+      - path: src/pkg/processors/ingest/models.py
+        code: "from dataclasses import dataclass\n\n\n@dataclass\nclass IngestRead:\n    text: str\n"
+      - path: src/pkg/processors/ingest/models.py
+        code: "class Protocol: ...\n\n\nclass IngestFile(Protocol): ...\n"
+      - path: src/pkg/processors/ingest/models.py
+        code: "from pkg.ports.file import FilePort\n\n\nclass IngestFile(FilePort): ...\n"
+    invalid:
+      - path: src/pkg/engines/agents/models.py
+        code: "from typing import Protocol\n\n\nclass SummaryFile(Protocol):\n    text: str\n"
+      - path: src/pkg/engines/agents/models.py
+        code: "import typing_extensions as te\n\n\nclass SummaryFile(te.Protocol[int]): ...\n"
+
+- id: symbolon.ports-only-protocols
+  message: "`ports.py` holds only Protocols: a class of it names `typing.Protocol` among its own bases; a value a port names sits in `models.py`"
+  tags: {law: "9", set: SYMBOLON, principle: Expressive}
+  severity: error
+  check: {engine: profile, kinds: [need], aspect: bases}
+  fix: {safety: none, reason: "the value moves to the package's models.py and its importers follow, unless a signature of the ports module names it, which a Protocol view of the value answers and only its author designs"}
+  cases:
+    valid:
+      - path: src/pkg/processors/ingest/ports.py
+        code: "from typing import Protocol\n\n\nclass IngestFile(Protocol):\n    text: str\n"
+      - path: src/pkg/logic/middlewares/ports.py
+        code: "import typing\n\nfrom pkg.ports.base import Provider\n\n\nclass AttachedFile(Provider, typing.Protocol): ...\n"
+    invalid:
+      - path: src/pkg/processors/ingest/ports.py
+        code: "from dataclasses import dataclass\n\n\n@dataclass\nclass IngestRead:\n    text: str\n"
+      - path: src/pkg/processors/ingest/ports.py
+        code: "from enum import StrEnum\n\n\nclass Kind(StrEnum):\n    A = \"a\"\n"
+
 - id: symbolon.no-finalizer
   message: "no `__del__`: non-deterministic and not run at shutdown; a scope (`with`) owns the resource, `weakref.finalize` is the net"
   tags: {law: "4", set: SYMBOLON, principle: Asynchronous}
@@ -557,3 +620,25 @@
         code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
       - path: src/pkg/ports/database.py
         code: "import typing\n\n\nclass PostgresDriver(Provider, typing.Protocol): ...\n"
+
+- id: symbolon.isdecimal
+  message: "`str.isdigit()` accepts what `int()` refuses — superscripts and other digit marks (`'²'.isdigit()` is true, `int('²')` raises): a test that guards a number reads `isdecimal()`, the exact set `int()` parses"
+  tags: {law: "13", set: SYMBOLON, principle: Grounded}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      pattern: $X.isdigit()
+    fix: '$X.isdecimal()'
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - "ok = text.isdecimal()\n"
+    invalid:
+      - "month = int(text) if text.isdigit() else None\n"
+      - "digits = [c for c in text if c.isdigit()]\n"
+    fixed:
+      - code: "month = int(text) if text.isdigit() else None\n"
+        expect: "month = int(text) if text.isdecimal() else None\n"
