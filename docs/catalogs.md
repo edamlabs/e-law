@@ -14,8 +14,8 @@ catalog = ["eager", "findr", "mine/"]   # built-in, installed, a directory of th
 Install the catalog where `law` runs:
 
 ```sh
-uv tool install e-law --with findr-lib      # the global tool, with the catalog beside it
-uv add --dev e-law findr-lib                # or pinned in the project: uv.lock holds both, `uv sync` in CI
+uv tool install 'e-law[python]' --with findr-lib   # the global tool, with the catalog beside it
+uv add --dev 'e-law[python]' findr-lib             # or pinned in the project: uv.lock holds both, `uv sync` in CI
 ```
 
 `law` resolves a name in this order: the built-in catalogs, then the catalogs installed in the project's `.venv`, then
