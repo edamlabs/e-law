@@ -1868,13 +1868,13 @@
         code: "class Offers: ...\n\n\nclass Phase: ...\n\n\nclass OfferCause: ...\n\n\nclass Assumption: ...\n\n\nclass Offer: ...\n\n\nclass OfferLeft: ...\n\n\nclass OfferPricing: ...\n"
 
 - id: stratify.folder-kinds
-  message: "a folder holding 7 or more flat modules is cut into kinds: group them by what they are, one subfolder a kind, until fewer than 7 stand flat — at every level, logic/ included — but the trees cut by a closed list (ops/, infra/, infra/config/, the providers' mirrors in models/ and ports/) and by the layers (models/, ports/, api/lifespan/); its companions (models, ports, bank, wires, base, vendor, auth, handle, nodes, state) and its subfolders are not counted"
+  message: "a folder holds at most 7 flat modules («7 es lo máximo»): past them it is cut into kinds, one subfolder a kind, until 7 or fewer stand flat — at every level, logic/ and the layer roots of entities (engines/, processors/) included — but the trees cut by a closed list (ops/, infra/, infra/config/, the providers' mirrors in models/ and ports/) and by the layers (models/, ports/, api/lifespan/); its companions (models, ports, bank, wires, base, vendor, auth, handle, nodes, state) and its subfolders are not counted"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["src/*/**"]
-    crowd: {most: 6, beside: [models, ports, bank, wires, base, vendor, auth, handle, nodes, state]}
+    crowd: {most: 7, beside: [models, ports, bank, wires, base, vendor, auth, handle, nodes, state]}
   scope:
     include: ["src/**"]
     exclude: ["src/*/ops", "src/*/ops/**", "src/*/models", "src/*/ports", "src/*/infra", "src/*/infra/config", "src/*/ports/providers", "src/*/models/providers", "src/*/api/lifespan"]
@@ -1906,4 +1906,5 @@
           src/pkg/logic/state/closed.py: "x = 1\n"
           src/pkg/logic/state/contract.py: "x = 1\n"
           src/pkg/logic/state/draft.py: "x = 1\n"
+          src/pkg/logic/state/held.py: "x = 1\n"
           src/pkg/logic/state/base.py: "x = 1\n"
