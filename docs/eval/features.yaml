@@ -353,3 +353,37 @@ features:
     kind: feature
     since: unknown
     plan: TODO_catalog#3
+
+  - id: install.extras
+    title: "External engines come as install extras by language: e-law[python], e-law[git]"
+    description: >-
+      The core depends on nothing; a missing engine's fault names its extra (`crates/law-cli/tests/{ruff,ty,tach}.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_hooks#1
+
+  - id: cli.check-fast
+    title: "law check --fast runs the per-file engines and the tree only"
+    description: >-
+      Graph, ty and tach rules are left out, so an edit hook answers in milliseconds (`crates/law-cli/tests/hook.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_hooks#2
+
+  - id: cli.hook
+    title: "law hook edit | stop speaks Claude Code's hook protocol"
+    description: >-
+      JSON on stdin; an error exits 2 with the findings on stderr; a stop hook lets a reopened turn end
+      (`crates/law-cli/tests/hook.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_hooks#3
+
+  - id: cli.hooks-install
+    title: "law hooks install | uninstall | status for Claude Code and OpenCode, user or project"
+    description: >-
+      Idempotent, the settings' keys and order kept, uninstall byte-identical; the OpenCode plugin is embedded
+      (`crates/law-cli/tests/hooks.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_hooks#4

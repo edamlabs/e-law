@@ -9,6 +9,8 @@ mod commit;
 mod coverage;
 mod exceptions;
 mod exit;
+mod hook;
+mod hooks;
 mod installed;
 mod mirror;
 mod profile;
@@ -35,6 +37,8 @@ fn main() -> ExitCode {
         Command::Coverage(args) => args.run().into(),
         Command::Profile(args) => args.run().into(),
         Command::Catalog(args) => args.run().into(),
+        Command::Hook(args) => args.run().into(),
+        Command::Hooks(args) => args.run().into(),
         Command::Exceptions(ExceptionsCommand::Init(args)) => args.run().into(),
     }
 }

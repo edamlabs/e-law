@@ -141,19 +141,7 @@ fn eager_folder_vocabulary_flags_the_banned_folders_and_modules_only() -> Outcom
     )?;
     let mut names: Vec<&str> = bad.iter().filter_map(|line| line.split(' ').next()).collect();
     names.sort_unstable();
-    assert_eq!(
-        names,
-        [
-            "backends/",
-            "clients/",
-            "common/",
-            "core/",
-            "gateways/",
-            "helpers.py",
-            "utils.py"
-        ],
-        "{bad:?}"
-    );
+    assert_eq!(names, ["backends/", "clients/", "core/", "gateways/"], "{bad:?}");
     Ok(())
 }
 
@@ -192,5 +180,23 @@ fn eager_toplevel_adapters_is_banned_under_the_package_and_legal_under_providers
     assert_eq!(bad.len(), 1, "{bad:?}");
     assert!(bad.iter().all(|line| line.starts_with("adapters/ ")), "{bad:?}");
     assert!(found(&["src/e_pkg/providers/adapters/speech/piper.py"], id)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn eager_shared_word_flags_the_drawers_at_every_level() -> Outcome {
+    let bad = found(
+        &[
+            "src/e_pkg/logic/common/run.py",
+            "src/e_pkg/engines/utils.py",
+            "src/e_pkg/engines/helpers.py",
+            "src/e_pkg/misc/x.py",
+            "src/e_pkg/logic/domains/shared/basic.py",
+        ],
+        "ost.shared-word",
+    )?;
+    let mut names: Vec<&str> = bad.iter().filter_map(|line| line.split(' ').next()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["common/", "helpers.py", "misc/", "utils.py"], "{bad:?}");
     Ok(())
 }

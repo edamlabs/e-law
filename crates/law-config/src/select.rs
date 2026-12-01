@@ -1,4 +1,4 @@
-use law_model::{Level, Levels, Rule, RuleId, Selector, Tags};
+use law_model::{Check, Level, Levels, Rule, RuleId, Selector, Tags};
 
 use crate::config::Config;
 
@@ -11,6 +11,9 @@ pub struct Selection {
     pub ignore: Vec<Selector>,
     /// The level each rule is set to: `ignore` keeps it from running, `warn` and `error` set its findings' severity.
     pub levels: Levels,
+    /// Only the rules an edit is checked by in milliseconds: none whose engine reads the whole project (graph, ty,
+    /// tach).
+    pub fast: bool,
 }
 
 impl Selection {
@@ -24,13 +27,15 @@ impl Selection {
                 config: config.levels.clone(),
                 given: Vec::new(),
             },
+            fast: false,
         }
     }
 
     /// Whether a rule is checked: some selector chooses it and no ignored one does.
     #[must_use]
     pub fn admits(&self, rule: &Rule) -> bool {
-        self.chooses(&rule.id, &rule.tags)
+        let whole = matches!(rule.check, Check::Graph(_) | Check::Ty(_) | Check::Tach(_));
+        self.chooses(&rule.id, &rule.tags) && !(self.fast && whole)
     }
 
     /// Whether a rule of this id and these tags is checked; the engine's reserved rules have no catalogue entry.
