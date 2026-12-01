@@ -7,9 +7,6 @@ use law_model::{Aspect, Former, Invalid, Kind, Measure, Rooted, RuleId};
 /// What a profile gives no data for, when a `metric` rule needs it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Lacking {
-    /// The suffix that tells an entity class from a companion.
-    #[error("suffix")]
-    Suffix,
     /// A threshold, by its name.
     #[error("threshold `{0}`")]
     Threshold(String),

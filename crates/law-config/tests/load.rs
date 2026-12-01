@@ -822,7 +822,7 @@ fn load_metric_rule_over_a_threshold_its_profile_does_not_declare_is_unfed() -> 
 }
 
 #[test]
-fn load_metric_companions_over_a_profile_without_a_suffix_is_unfed_and_other_measures_are_not() -> Outcome {
+fn load_metric_any_measure_over_a_profile_without_a_suffix_loads() -> Outcome {
     let tmp = tempfile::tempdir()?;
     manifest(tmp.path(), "c")?;
     write(
@@ -835,13 +835,7 @@ fn load_metric_companions_over_a_profile_without_a_suffix_is_unfed_and_other_mea
         "c/rules/a.yml",
         &metered("a.one", "unit", "companions", "size"),
     )?;
-    let faults = faults_of(tmp.path(), "catalogues = [\"c/\"]\n", &[])?;
-    assert!(
-        matches!(faults.as_slice(), [Fault::UnfedMeasure { rule, kind, lacking: Lacking::Suffix, .. }]
-            if rule.as_str() == "a.one" && kind.as_str() == "unit"),
-        "{faults:?}"
-    );
-    for measure in ["lines", "classes", "functions", "methods"] {
+    for measure in ["companions", "lines", "classes", "functions", "methods"] {
         write(tmp.path(), "c/rules/a.yml", &metered("a.one", "unit", measure, "size"))?;
         let project = project(tmp.path(), "catalogues = [\"c/\"]\n")?;
         assert!(load(&project, &|_| None).is_ok(), "{measure}");

@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use law_model::{
-    Catalogue, Check, Exception, FixPolicy, Former, Kind, Measure, MetricSpec, Profile, ProfileSpec, RuffSpec, Rule,
-    RuleId, Scope, Snippet, TachSpec, Tags, TySpec,
+    Catalogue, Check, Exception, FixPolicy, Former, Kind, MetricSpec, Profile, ProfileSpec, RuffSpec, Rule, RuleId,
+    Scope, Snippet, TachSpec, Tags, TySpec,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -451,15 +451,6 @@ fn measured(rule: &Rule, file: &Path, declared: &BTreeMap<&Kind, &Profile>) -> V
                 kind: kind.clone(),
             });
             let profile = declared.get(kind);
-            let suffix = profile
-                .filter(|profile| *measure == Measure::Companions && profile.suffix.is_none())
-                .map(|_| Fault::UnfedMeasure {
-                    path: file.to_owned(),
-                    rule: rule.id.clone(),
-                    kind: kind.clone(),
-                    measure: *measure,
-                    lacking: Lacking::Suffix,
-                });
             let threshold = profile
                 .filter(|profile| !profile.thresholds.contains_key(over))
                 .map(|_| Fault::UnfedMeasure {
@@ -469,7 +460,7 @@ fn measured(rule: &Rule, file: &Path, declared: &BTreeMap<&Kind, &Profile>) -> V
                     measure: *measure,
                     lacking: Lacking::Threshold(over.clone()),
                 });
-            unknown.into_iter().chain(suffix).chain(threshold)
+            unknown.into_iter().chain(threshold)
         })
         .collect()
 }

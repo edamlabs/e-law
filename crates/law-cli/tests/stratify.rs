@@ -160,6 +160,7 @@ fn stratify_only_the_entity_rules_carry_a_fix_and_it_is_an_unsafe_move() -> Outc
             ("stratify.part-lines", "none", false),
             ("stratify.one-unit", "none", false),
             ("stratify.contract-unit", "none", false),
+            ("stratify.logic-companions", "none", false),
         ]
         .map(|(id, safety, moves)| (id.to_owned(), safety.to_owned(), moves))
     );
