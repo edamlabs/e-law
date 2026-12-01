@@ -1732,7 +1732,7 @@
           src/pkg/providers/adapters/insurer/azs/issue/car/adapter.py: "class AZSCarIssueAdapter: ...\n"
 
 - id: natures.driver-category
-  message: "the folders directly under `providers/drivers/` are the house's provider categories (store, model, speech, document, search, queue, observe, door, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category (an `insurer`) is the project's own, added in `[tool.law.profiles.driver] categories = [...]` in pyproject.toml (`[profiles.driver]` in law.toml) before its folder appears; the declared list extends the default"
+  message: "the folders directly under `providers/drivers/` are the house's provider categories (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category (an `insurer`) is the project's own, added in `[tool.law.profiles.driver] categories = [...]` in pyproject.toml (`[profiles.driver]` in law.toml) before its folder appears; the declared list extends the default"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
@@ -1753,7 +1753,7 @@
           src/pkg/providers/drivers/service/web.py: "class WebDriver: ...\n"
 
 - id: natures.adapter-category
-  message: "the folders directly under `providers/adapters/` are the house's provider categories (store, model, speech, document, search, queue, observe, door, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category is the project's own, added in `[tool.law.profiles.adapter] categories = [...]` in pyproject.toml (`[profiles.adapter]` in law.toml) before its folder appears; the declared list extends the default"
+  message: "the folders directly under `providers/adapters/` are the house's provider categories (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category is the project's own, added in `[tool.law.profiles.adapter] categories = [...]` in pyproject.toml (`[profiles.adapter]` in law.toml) before its folder appears; the declared list extends the default"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
@@ -1771,7 +1771,7 @@
           src/pkg/providers/adapters/watch/kafka.py: "class KafkaAdapter: ...\n"
 
 - id: natures.ports-category
-  message: "the folders of `ports/providers/` mirror the provider categories (store, model, speech, document, search, queue, observe, door, notify, secret, compute, media, http, peer, and those the project adds): a port folder no category bears is a capability nothing provides, or a category left undeclared; the other direction is not asked, a category may offer no port of its own (an `http` base)"
+  message: "the folders of `ports/providers/` mirror the provider categories (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds): a port folder no category bears is a capability nothing provides, or a category left undeclared; the other direction is not asked, a category may offer no port of its own (an `http` base)"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: warning
   check:

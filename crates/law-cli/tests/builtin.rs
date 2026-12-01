@@ -307,7 +307,7 @@ fn builtin_eager_proves_itself_with_no_project_and_the_real_tools() -> Outcome {
         return skip("ruff, ty and tach");
     };
     let out = Project::new()?.run_on(&path, &["test", "--catalogue", "eager"])?;
-    assert_eq!(out.stdout, "Tested 202 rules, 1000 cases: 0 failed, 0 untested.\n");
+    assert_eq!(out.stdout, "Tested 202 rules, 1001 cases: 0 failed, 0 untested.\n");
     assert_eq!((out.stderr.as_str(), out.code), ("", 0));
     Ok(())
 }

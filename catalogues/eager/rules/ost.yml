@@ -582,6 +582,8 @@
         expect: "from typing import Final\n\nX: Final = 1\ntype Y = int\n\n##### WIRES #####\n\n\nclass A: ...\n\n\nclass B: ...\n"
       - code: "class A: ...\n\n\nX = 1\n"
         expect: "X = 1\n\n\nclass A: ...\n"
+      - code: "\"\"\"Doc.\"\"\"\n\nfrom typing import Final\n\n##### SOURCES #####\n\n\nclass DocumentSource: ...\n\n\n##### PRODUCTS #####\n\n### the prefix of a product key.\nPRODUCT: Final[str] = \"product:\"\n\n\nclass CatalogSource: ...\n"
+        expect: "\"\"\"Doc.\"\"\"\n\nfrom typing import Final\n\n### the prefix of a product key.\nPRODUCT: Final[str] = \"product:\"\n\n##### SOURCES #####\n\n\nclass DocumentSource: ...\n\n\n##### PRODUCTS #####\n\n\nclass CatalogSource: ...\n"
 
 - id: ost.attributes-on-top
   message: "a class's attributes sit above its first method, but one whose value reads a method above it"

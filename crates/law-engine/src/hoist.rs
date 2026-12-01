@@ -32,6 +32,7 @@ const PARAMETERS: &str = "type_parameters";
 const PATTERNS: [&str; 4] = ["pattern_list", "tuple_pattern", "list_pattern", "list_splat_pattern"];
 const DOT: char = '.';
 const HASH: char = '#';
+const SECTION: &str = "#####";
 
 /// Where a hoist looks: the top level of a module, whose constants sit above its first class or function, or the
 /// body of a class, whose attributes sit above its first method.
@@ -251,12 +252,21 @@ impl<'a, 'b> Hoist<'a, 'b> {
 
     /// The edits that hoist the movable strays: each cut from below the node before it to its own end, all set down
     /// together after the last statement above the first definition, or at the head of the container.
+    /// The row a stray's block starts at: the row below the node before it, or below the last section header between
+    /// them — a header heads what follows the stray, and stays with it.
+    fn head(&self, at: usize) -> usize {
+        let after = Lines::last(&self.nodes[at - 1]) + 1;
+        (after..Lines::first(&self.nodes[at]))
+            .rev()
+            .find(|row| self.lines.row(*row).trim_start().starts_with(SECTION))
+            .map_or(after, |row| row + 1)
+    }
+
     fn edits(&self, path: &Path, first: usize, moved: &[usize]) -> Vec<Edit> {
         let lines = self.lines;
-        let after = |at: usize| Lines::last(&self.nodes[at - 1]);
         let blocks: Vec<String> = moved
             .iter()
-            .map(|&at| lines.block(after(at) + 1, Lines::last(&self.nodes[at]), |_| true))
+            .map(|&at| lines.block(self.head(at), Lines::last(&self.nodes[at]), |_| true))
             .collect();
         let anchor = first.checked_sub(1).map(|at| &self.nodes[at]);
         let (bytes, text) = if let Some(node) = anchor {
@@ -275,7 +285,7 @@ impl<'a, 'b> Hoist<'a, 'b> {
         };
         let cuts = moved.iter().map(|&at| Edit::Replace {
             path: path.to_owned(),
-            bytes: lines.end(after(at))..lines.end(Lines::last(&self.nodes[at])),
+            bytes: lines.end(self.head(at) - 1)..lines.end(Lines::last(&self.nodes[at])),
             text: String::new(),
         });
         std::iter::once(Edit::Replace {
