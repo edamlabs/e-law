@@ -53,5 +53,4 @@
 
 - kind: op
   home: ["src/*/ops/**/*.py"]
-  suffix: Operator
   categories: [algorithm, compose, crypto, file, hash, image, lexical, parser, pattern, registry, snap, tui, wrappers]
