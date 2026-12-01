@@ -210,7 +210,9 @@ impl<'a, 'b> Hoist<'a, 'b> {
         }
     }
 
-    /// The constants below the first definition that read no definition above them, nor a constant that stays.
+    /// The constants below the first definition whose value and annotation read no definition above them, nor a
+    /// constant that stays: an annotation is evaluated at assignment by a runtime checker (beartype's claw), so a
+    /// constant annotated by a class below stays below it.
     fn strays(&self, first: usize) -> Vec<usize> {
         let mut above = BTreeSet::new();
         let mut moved = Vec::new();
@@ -218,7 +220,7 @@ impl<'a, 'b> Hoist<'a, 'b> {
             let stays = Level::definition(node)
                 || at > first
                     && Level::constant(node)
-                    && Names::reads(node, false).iter().any(|name| above.contains(name));
+                    && Names::reads(node, true).iter().any(|name| above.contains(name));
             match (stays, at > first && Level::constant(node)) {
                 (true, _) => above.extend(self.binds[at].iter().cloned()),
                 (false, true) => moved.push(at),

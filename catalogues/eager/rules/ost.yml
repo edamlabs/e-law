@@ -546,7 +546,7 @@
             def _size_raw(self): ...
 
 - id: ost.constants-on-top
-  message: "constants sit on top: no module-level assignment or `type` alias below the first class or function, but one whose value reads a definition above it"
+  message: "constants sit on top: no module-level assignment or `type` alias below the first class or function, but one whose value or annotation reads a definition above it (a runtime checker evaluates the annotation at assignment)"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**/*.py", "scripts/**/*.py"]
@@ -571,6 +571,7 @@
       - "class ELogger: ...\n\n\nELogger = beartype(ELogger)\n"
       - "class A: ...\n\n\ntype Alias = list[A]\n"
       - "class A: ...\n\n\nif TYPE_CHECKING:\n    X = 1\n"
+      - "class TurnContext: ...\n\n\nTURN: Final[ContextVar[TurnContext | None]] = ContextVar('turn', default=None)\n"
     invalid:
       - "class A: ...\nX: Final = 1\n"
       - "def run(): ...\n\n\ntype Alias = int\n"
