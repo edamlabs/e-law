@@ -134,6 +134,16 @@ impl Scope {
         "**/*.py".parse().into_iter().collect()
     }
 
+    /// The default scope of a rule of a language: every file of it.
+    #[must_use]
+    pub fn of(language: crate::language::Language) -> Self {
+        Self {
+            include: format!("**/*.{}", language.extension()).parse().into_iter().collect(),
+            exclude: Vec::new(),
+            kind: None,
+        }
+    }
+
     /// A path synthesised from the first `include` glob, matched by it, where a case with no path of its own is placed.
     #[must_use]
     pub fn sample(&self) -> PathBuf {

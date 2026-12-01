@@ -7,9 +7,6 @@ use law_model::{Aspect, Former, Invalid, Kind, Measure, Rooted, RuleId};
 /// What a profile gives no data for, when a `metric` rule needs it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Lacking {
-    /// The suffix that tells an entity class from a companion.
-    #[error("suffix")]
-    Suffix,
     /// A threshold, by its name.
     #[error("threshold `{0}`")]
     Threshold(String),
@@ -135,6 +132,18 @@ pub enum Fault {
         rule: RuleId,
         /// What it lacks, in words.
         lacking: String,
+    },
+    /// A rule whose engine cannot read its catalog's language.
+    #[error("{}: rule `{rule}` runs on {engine}, which reads Python only; a {language} catalog holds pattern and tree rules", path.display())]
+    UnreadLanguage {
+        /// Where the rule is declared.
+        path: PathBuf,
+        /// The rule.
+        rule: RuleId,
+        /// Its engine.
+        engine: String,
+        /// The catalog's language.
+        language: String,
     },
     /// One field of a kind declared both under `[profiles.<kind>]` and under its set's section (`genos`,
     /// `katoptron`): one source only.
@@ -302,6 +311,17 @@ impl Fault {
                 field,
                 section,
             },
+            Self::UnreadLanguage {
+                path,
+                rule,
+                engine,
+                language,
+            } => Self::UnreadLanguage {
+                path: path.rooted(root),
+                rule,
+                engine,
+                language,
+            },
             untouched @ (Self::DuplicateRule { .. }
             | Self::DuplicateFormer { .. }
             | Self::DuplicateProfile { .. }
@@ -391,7 +411,8 @@ impl Rooted for Fault {
             | Self::CodeCase { .. }
             | Self::Unproven { .. }
             | Self::UnknownSet { .. }
-            | Self::TwoSources { .. }) => case.rooted_case(root),
+            | Self::TwoSources { .. }
+            | Self::UnreadLanguage { .. }) => case.rooted_case(root),
             Self::UnknownCatalogue { path, name } => Self::UnknownCatalogue {
                 path: path.rooted(root),
                 name,

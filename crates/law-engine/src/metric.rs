@@ -62,10 +62,10 @@ impl MetricRule {
         match self.measure {
             Measure::Lines => Self::lines(source),
             Measure::Classes => outline.classes.len(),
-            Measure::Companions => {
-                let suffix = profile.suffix.as_deref().unwrap_or_default();
-                outline.classes.keys().filter(|name| !name.ends_with(suffix)).count()
-            }
+            Measure::Companions => match profile.suffix.as_deref() {
+                Some(suffix) => outline.classes.keys().filter(|name| !name.ends_with(suffix)).count(),
+                None => outline.classes.len().saturating_sub(1),
+            },
             Measure::Functions => outline.defined,
             Measure::Methods => outline
                 .classes

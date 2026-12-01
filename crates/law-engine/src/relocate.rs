@@ -769,13 +769,13 @@ impl Moving<'_> {
                 line: Self::line(text, node.range().start),
             });
         }
-        if whole {
-            found.edits.push((module.range(), self.rename(&base)?));
-            Ok(())
-        } else if moved.is_empty() {
-            Ok(())
-        } else {
-            self.split(path, text, node, &moved, found)
+        match (whole, moved.is_empty()) {
+            (true, _) => {
+                found.edits.push((module.range(), self.rename(&base)?));
+                Ok(())
+            }
+            (false, true) => Ok(()),
+            (false, false) => self.split(path, text, node, &moved, found),
         }
     }
 

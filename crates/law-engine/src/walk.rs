@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use ignore::{DirEntry, WalkBuilder};
+use law_model::Language;
 
 use crate::fault::Fault;
 use crate::tree::SKIPPED;
@@ -13,6 +14,8 @@ pub(crate) const PYTHON: &str = "py";
 pub struct Walk {
     /// The Python files.
     pub files: Vec<PathBuf>,
+    /// The files of the other languages e-law reads (Rust): the per-file engines see them, the import graph does not.
+    pub others: Vec<PathBuf>,
     /// The directories, the root itself left out.
     pub dirs: Vec<PathBuf>,
     /// The paths that could not be walked.
@@ -32,6 +35,9 @@ impl Walk {
                 }
                 (Ok(relative), Some(kind)) if kind.is_file() && relative.extension() == Some(OsStr::new(PYTHON)) => {
                     self.files.push(relative.to_owned());
+                }
+                (Ok(relative), Some(kind)) if kind.is_file() && Language::of(relative).is_some() => {
+                    self.others.push(relative.to_owned());
                 }
                 (Ok(_), _) => {}
                 (Err(_), _) => self.faults.push(Fault::Outside {
@@ -64,6 +70,8 @@ impl Walk {
             .for_each(|entry| walk.take(root, entry));
         walk.files.sort();
         walk.files.dedup();
+        walk.others.sort();
+        walk.others.dedup();
         walk.dirs.sort();
         walk.dirs.dedup();
         walk

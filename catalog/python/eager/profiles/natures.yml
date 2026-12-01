@@ -83,3 +83,7 @@
 - kind: joint
   home: ["src/**/base.py", "src/**/state.py", "src/**/ports.py"]
   categories: [base, state, ports]
+
+- kind: logic
+  home: ["src/*/logic/**/*.py"]
+  thresholds: {companions: 3}

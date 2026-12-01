@@ -267,7 +267,10 @@ impl Default for Config {
 
 impl From<String> for Source {
     fn from(text: String) -> Self {
-        if RuleId::word(&text) {
+        let languaged = text.split_once('/').is_some_and(|(language, name)| {
+            law_model::Language::ALL.iter().any(|known| known.name() == language) && RuleId::word(name)
+        });
+        if RuleId::word(&text) || languaged {
             Self::Builtin(text)
         } else {
             Self::Dir(PathBuf::from(text))

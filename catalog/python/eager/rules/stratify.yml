@@ -1848,3 +1848,21 @@
           src/pkg/models/logic/memory/archive/label.py: "class Label: ...\n"
           src/pkg/models/logic/memory/archive/span.py: "class Span: ...\n"
           src/pkg/models/logic/memory/archive/tenant.py: "class Tenant: ...\n"
+
+- id: stratify.logic-companions
+  message: "an entity module of `logic/` holds its entity and at most 3 companions: past them it becomes a package, `<name>/` with the entity's file and its companions in `models.py` (and `bank.py`), as every entity does"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    exclude: ["**/__init__.py", "**/models.py", "**/models/**", "**/enums.py", "**/state.py", "**/nodes.py", "**/nodes/**", "**/ports.py", "**/bank.py", "**/wires.py", "**/base.py", "**/vendor.py"]
+  severity: warning
+  check: {engine: metric, kinds: [logic], measure: companions, over: companions}
+  fix: {safety: none, reason: "which class is the entity, and so which move the split makes, is the author's to say"}
+  cases:
+    valid:
+      - path: src/pkg/logic/state/offers/offer.py
+        code: "class Offers: ...\n\n\nclass Phase: ...\n\n\nclass OfferCause: ...\n\n\nclass Assumption: ...\n"
+      - path: src/pkg/logic/state/offers/models.py
+        code: "class A: ...\n\n\nclass B: ...\n\n\nclass C: ...\n\n\nclass D: ...\n\n\nclass E: ...\n"
+    invalid:
+      - path: src/pkg/logic/state/offer.py
+        code: "class Offers: ...\n\n\nclass Phase: ...\n\n\nclass OfferCause: ...\n\n\nclass Assumption: ...\n\n\nclass Offer: ...\n\n\nclass OfferLeft: ...\n\n\nclass OfferPricing: ...\n"

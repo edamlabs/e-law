@@ -184,21 +184,19 @@ fn metric_a_threshold_the_profile_does_not_declare_is_a_load_fault() -> Outcome 
 }
 
 #[test]
-fn metric_companions_over_a_profile_without_a_suffix_is_a_load_fault() -> Outcome {
+fn metric_companions_over_a_profile_without_a_suffix_count_every_class_but_one() -> Outcome {
     let profiles = format!("{BARE}  thresholds: {{size: 1}}\n");
     let project = world(&profiles, &rule("companions", "size", "{}"))?;
+    project.file(MODULE, "class A: ...\n\n\nclass B: ...\n")?;
+    assert_eq!(project.check(&[])?.code, 0);
+    project.file(MODULE, "class A: ...\n\n\nclass B: ...\n\n\nclass C: ...\n")?;
     let out = project.check(&[])?;
-    assert_eq!(
-        (out.stdout.as_str(), out.stderr.as_str(), out.code),
-        (
-            "",
-            "cat/rules/r.yml: rule `t.m` measures `companions`, which profile `unit` gives no suffix for\n",
-            2
-        )
+    assert!(
+        out.stdout.contains("2 companions, over 1"),
+        "{}{}",
+        out.stdout,
+        out.stderr
     );
-    let lines = world(&profiles, &rule("lines", "size", "{}"))?;
-    lines.file(MODULE, "a = 1\n")?;
-    assert_eq!(lines.check(&[])?.code, 0);
     Ok(())
 }
 
