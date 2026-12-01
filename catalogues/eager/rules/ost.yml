@@ -914,7 +914,7 @@
           tests/unit/pkg/a/test_c.py: "async def test_c() -> None: ...\n"
 
 - id: ost.ops-names
-  message: "a function of `ops/` carries its category as its first word, the module's stem: `ops/mask.py` holds `mask_text`, `mask_card`, never `redact`; a function that belongs to another category moves to that category's module"
+  message: "a function of `ops/<category>.py` carries the category's own word as prefix, never its verb: `ops/lexical.py` holds `lexical_fold`, `ops/parser.py` `parser_date`, `ops/file.py` `file_scan`, never `fold`, `parse_date`; a function that belongs to another category moves to that category's module"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/*/ops/*.py"]
@@ -934,6 +934,28 @@
         code: "def redact(text: str) -> str: ...\n"
       - path: src/pkg/ops/mask.py
         code: "def mask(text: str) -> str: ...\n"
+      - path: src/pkg/ops/parser.py
+        code: "def parse_date(text: str) -> Date: ...\n"
+
+- id: ost.ops-names-nested
+  message: "a function of a stratified category, `ops/<category>/<what>.py`, carries the category then the module: `ops/pattern/date.py` holds `pattern_date`, `pattern_date_years`, never `date_years` nor `parse_date`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/*/ops/*/*.py"]
+  severity: error
+  check:
+    engine: shape
+    functions: {name: "{dir}_{stem}*"}
+  fix: {safety: none, reason: "the scope word after the module is the author's to choose, and a function of another category moves module"}
+  cases:
+    valid:
+      - path: src/pkg/ops/pattern/date.py
+        code: "def pattern_date(text: str) -> Date: ...\n\n\ndef pattern_date_years(start: Date, end: Date) -> int: ...\n"
+    invalid:
+      - path: src/pkg/ops/pattern/date.py
+        code: "def date_years(start: Date, end: Date) -> int: ...\n"
+      - path: src/pkg/ops/pattern/date.py
+        code: "def parse_date(text: str) -> Date: ...\n"
 
 - id: ost.ops-category
   message: "a module or a folder of `ops/` names a category of the house's closed registry (algorithm, compose, crypto, file, hash, image, lexical, parser, pattern, registry, snap, tui, wrappers — e-arkhetypo common, docs/index.md): `ops/parser.py`, `ops/pattern/`, never `ops/net.py`, `ops/money.py` or `ops/text.py`; what a module holds joins the category it is, and a new category is a decision recorded in the registry first, then declared in `[tool.law.profiles.op] categories` (`[profiles.op]` in law.toml)"
