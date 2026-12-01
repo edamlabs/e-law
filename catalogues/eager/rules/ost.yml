@@ -816,6 +816,36 @@
     invalid:
       - "class A:\n    \"\"\"An A.\"\"\"\n\n    def run(self) -> None: ...\n"
 
+- id: ost.model-state-mirrors-tree
+  message: "a layer's state branch in `models/` names only what exists in the tree it mirrors: each attribute of `<Dir>State` in `models/<layer>/<path>/state.py` is a module or a folder of `<layer>/<path>/`, never a ghost branch"
+  tags: {law: "22", set: OST, principle: Rooted}
+  scope:
+    include: ["src/*/models/*/state.py", "src/*/models/*/**/state.py"]
+    exclude: ["src/*/models/infra/state.py", "src/*/models/api/state.py", "src/*/models/providers/state.py", "src/*/models/logic/infra/state.py"]
+  severity: warning
+  check:
+    engine: parity
+    names: {class: "{Dir}State", of: attributes}
+    entries: {beside: true, mirror: true, exclude: [ports, models, infra, state]}
+    relation: names-in-entries
+  fix: {safety: none, reason: "a ghost branch is a module not yet written or a name gone stale, and only its author knows which"}
+  cases:
+    valid:
+      - files:
+          src/pkg/models/logic/memory/state.py: "class MemoryState:\n    archive: ArchiveState\n"
+          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
+      - files:
+          src/pkg/models/logic/memory/archive/state.py: "class ArchiveState:\n    find: FindRunner\n    ingest: IngestRunner\n"
+          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
+          src/pkg/logic/memory/archive/ingest.py: "class IngestRunner: ...\n"
+    invalid:
+      - files:
+          src/pkg/models/logic/memory/archive/state.py: "class ArchiveState:\n    find: FindRunner\n    ghost: GhostRunner\n"
+          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
+      - files:
+          src/pkg/models/logic/memory/archive/state.py: "class ArchiveState:\n    find: FindRunner\n"
+          src/pkg/models/logic/memory/archive/find.py: "class FindRunner: ...\n"
+
 - id: ost.state-mirrors-tree
   message: "a typed branch names only what exists: each attribute of `<Layer>State` is a module or a folder beside it, never a ghost branch"
   tags: {law: "22", set: OST, principle: Rooted}

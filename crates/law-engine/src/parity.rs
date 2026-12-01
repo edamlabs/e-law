@@ -16,6 +16,8 @@ use crate::walk::PYTHON;
 const DUNDER: &str = "__";
 const INIT: &str = "__init__";
 const BESIDE: &str = "module beside it";
+const MIRRORED: &str = "module of the tree it mirrors";
+const MODELS: &str = "models";
 
 /// A `parity` rule with its scope: the files that declare names.
 pub struct ParityRule {
@@ -47,9 +49,20 @@ impl ParityRule {
         path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default()
     }
 
-    fn named(path: &Path, files: &[PathBuf]) -> BTreeSet<String> {
-        let dir = Self::here(path);
-        let own = path.file_stem();
+    /// The directory a file under `src/<pkg>/models/` mirrors: the same path with `models` taken out; a file
+    /// elsewhere mirrors its own directory.
+    fn mirrored(path: &Path) -> PathBuf {
+        let parts: Vec<_> = Self::here(path).components().collect();
+        parts
+            .iter()
+            .enumerate()
+            .filter(|(at, part)| !(*at == 2 && part.as_os_str() == MODELS))
+            .map(|(_, part)| part.as_os_str())
+            .collect()
+    }
+
+    fn named(dir: &Path, path: &Path, files: &[PathBuf], own: bool) -> BTreeSet<String> {
+        let own = own.then(|| path.file_stem()).flatten();
         files
             .iter()
             .filter(|file| file.extension().is_some_and(|extension| extension == PYTHON))
@@ -76,7 +89,11 @@ impl ParityRule {
                 .filter(|file| glob.matches(file))
                 .filter_map(|file| file.file_stem().and_then(|stem| stem.to_str()).map(str::to_owned))
                 .collect(),
-            None => Self::named(path, &listing.files(Self::here(path), faults)),
+            None if spec.mirror => {
+                let dir = Self::mirrored(path);
+                Self::named(&dir, path, &listing.files(&dir, faults), false)
+            }
+            None => Self::named(Self::here(path), path, &listing.files(Self::here(path), faults), true),
         };
         found.retain(|entry| !spec.exclude.contains(entry));
         found
@@ -109,7 +126,10 @@ impl ParityRule {
             .entries
             .glob
             .as_ref()
-            .map_or_else(|| BESIDE.to_owned(), |glob| format!("file of {}", glob.as_str()));
+            .map_or_else(
+                || if self.spec.entries.mirror { MIRRORED } else { BESIDE }.to_owned(),
+                |glob| format!("file of {}", glob.as_str()),
+            );
         if relation.names() {
             names
                 .iter()
