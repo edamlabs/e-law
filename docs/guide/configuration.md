@@ -1,0 +1,50 @@
+# Configuration
+
+`[tool.law]` in `pyproject.toml`, or `law.toml` — the same keys, never both in one directory. `law` looks for it from
+the working directory up.
+
+```toml
+[tool.law]
+roots = ["src", "tests"]               # what is walked
+catalog = ["eager", "findr", "mine/"]  # built-in, installed, or a directory; a later one extends the earlier
+select = ["ALL"]                       # the rules run: ALL, an id, a glob (lexis.*), a tag (law=5)
+ignore = ["kairos.*"]                  # never run; ignoring wins
+
+[tool.law.rules]                       # each rule's level, as ty does it
+"natures.*" = "warn"
+
+[tool.law.per-file-ignores]            # as ruff spells it
+"src/shop/__init__.py" = ["ost.no-init"]
+
+[[tool.law.exception]]                 # a place a rule may break, with its reason and its approver
+rule = "lexis.no-elif"
+path = "src/shop/stores.py"
+reach = "pragma"
+reason = "two stores differ: a table would hide it"
+approved = "Damien, 2026-12-01"
+
+[tool.law.profiles.driver]             # a kind's profile, tuned: what the project adds to the catalog's
+categories = ["insurer"]
+line = ["shop.ports.providers.base.ProviderPort"]
+
+[tool.law.genos.drivers]               # the same, seen as a tree cut by categories
+cap = 20
+
+[tool.law.katoptron.lifespan]          # a tree cut by the entity it serves
+extra = ["base", "root"]
+```
+
+In `law.toml` the same tables drop the `tool.law.` prefix: `[rules]`, `[per-file-ignores]`, `[[exception]]`,
+`[profiles.driver]`.
+
+## What a project sees
+
+```bash
+law rule                     # every selected rule, one line each
+law profile driver           # a kind's effective profile: the catalog's defaults, then the project's own
+law catalog list             # every catalog it can load, and where it comes from
+```
+
+## The command line wins
+
+`--select`, `--ignore`, `--error`, `--warn` and `--catalog` replace or override the configuration for one run.

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use law_model::{Adoption, Exception, Kind, Level, Overrides, RuleId, Selector};
+use law_model::{Adoption, Exception, Glob, Ignores, Kind, Level, Overrides, RuleId, Selector};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +61,14 @@ pub struct Config {
     #[serde(skip)]
     #[schemars(skip)]
     pub levels: Vec<(Selector, Level)>,
+    /// The rules silenced file by file, as ruff's `per-file-ignores`: a glob from the project root, and the selectors
+    /// of the rules none of whose findings there is reported.
+    #[serde(default, rename = "per-file-ignores", skip_serializing_if = "BTreeMap::is_empty")]
+    pub per_file_ignores: BTreeMap<String, Vec<String>>,
+    /// `per-file-ignores` read: each glob and selector parsed, at load.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub ignores: Ignores,
     /// A declared, dated adoption: until its day, `law.pragma` and the rules it names report as warnings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adopt: Option<Adoption>,
@@ -195,6 +203,24 @@ impl Config {
     /// The sets' sections folded into the profiles they view: a GENOS tree's categories and cap, a KATOPTRON tree's
     /// extra names; a field the kind's own `[profiles.<kind>]` names too is refused.
     fn folded(mut self, path: &Path) -> Result<Self, Fault> {
+        let invalid = |invalid| Fault::Invalid {
+            path: path.to_owned(),
+            line: None,
+            invalid,
+        };
+        self.ignores = Ignores(
+            self.per_file_ignores
+                .iter()
+                .map(|(glob, selectors)| {
+                    let glob = glob.parse::<Glob>().map_err(invalid)?;
+                    let selectors = selectors
+                        .iter()
+                        .map(|selector| selector.parse::<Selector>().map_err(invalid))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok((glob, selectors))
+                })
+                .collect::<Result<_, Fault>>()?,
+        );
         self.levels = self
             .rules
             .iter()
@@ -264,6 +290,8 @@ impl Default for Config {
             profiles: BTreeMap::new(),
             adopt: None,
             rules: BTreeMap::new(),
+            per_file_ignores: BTreeMap::new(),
+            ignores: Ignores::default(),
             levels: Vec::new(),
             genos: BTreeMap::new(),
             katoptron: BTreeMap::new(),

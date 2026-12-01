@@ -51,39 +51,11 @@ findr = "findrlib.catalog.python.findr"
 The first level under `catalog/` is the language the catalog judges; `eager` is `catalog/python/eager/` in this
 repository.
 
-## Set the strictness
+## Proving a catalog
 
-```toml
-[tool.law.rules]              # as ty's [tool.ty.rules]
-"ALL" = "warn"                # adopt gently: every finding a warning
-"natures.*" = "error"         # the most specific selector wins
-"lexis.no-loop" = "ignore"    # not run
+```bash
+law test --catalog eager          # every rule against its cases
+law coverage --catalog eager --by set
 ```
 
-```sh
-law check --warn 'natures.*' --error ost.no-init     # over the configuration
-law check --exit-zero                                # report, never fail (an advisory hook)
-law check --error-on-warning                         # fail on any finding
-```
-
-A dated adoption (`adopt = { until = "2026-12-31" }`) softens `law.pragma` and the rules it names until its day.
-
-## Declare an exception
-
-Exceptions live in the configuration itself — no file of their own — with one syntax in both homes:
-
-```toml
-# pyproject.toml                         # law.toml: the same table, as [[exception]]
-[[tool.law.exception]]
-rule = "lexis.no-elif"                   # a selector: an id, a glob, a tag
-path = "src/pkg/stores.py"
-reach = "pragma"                         # licenses `# law: ignore[...]` there; "file" silences the rule there
-reason = "two stores differ: a table would hide it"
-approved = "Damien, 2026-12-01"
-expires = "2026-12-31"                   # optional: past it, the exception is a finding
-```
-
-`law exceptions init` prints one per unlicensed pragma, in the configuration's own form, its reason read from the
-`###` line above the pragma, `approved` left empty for the owner to sign. A separate exceptions file
-(`exceptions = "…"`) is the former form: still read, and `law exceptions init` prints its entries in the new form to
-move them.
+A catalog with `require-cases = true` refuses to load a rule without a passing and a breaking case. → [A rule, whole](../authoring/rules.md)

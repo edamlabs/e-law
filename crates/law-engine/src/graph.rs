@@ -9,6 +9,7 @@ use crate::engine::{ProjectEngine, Sink};
 use crate::scope::ScopeMatcher;
 
 const MODELS: &str = "models";
+const DUNDER: &str = "__";
 const ARROW: &str = " \u{2192} ";
 const ORPHAN: &str = "nothing imports it";
 const QUOTES: &str = "\"\"\"";
@@ -98,7 +99,7 @@ impl GraphRule {
     }
 
     /// The entity of a module: the folders, or the module without its extension, right under `src/<package>`, `depth`
-    /// of them.
+    /// of them; the package's own `__init__.py` (a library's facade) and `__main__.py` are none.
     fn entity(&self, path: &Path) -> Option<String> {
         let first = path
             .components()
@@ -117,7 +118,8 @@ impl GraphRule {
                     .into_owned()
             })
             .collect();
-        (!parts.is_empty()).then(|| parts.join("/"))
+        let root = parts.first().is_some_and(|first| first.starts_with(DUNDER));
+        (!parts.is_empty() && !root).then(|| parts.join("/"))
     }
 
     /// The layer a model belongs to: the folder or module right under its tree (`src/<package>/models/<layer>`).

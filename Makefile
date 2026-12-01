@@ -12,7 +12,7 @@ SHELL := bash
 MAKEFLAGS += --no-print-directory
 
 ##### TARGETS #####
-.PHONY: help install fmt lint test deny check build run install-bin wheel sdist clean
+.PHONY: help install fmt lint test deny check build run install-bin wheel sdist clean docs docs-serve
 
 help:
 	@printf "$(BOLD)$(CYAN)$$(cargo pkgid -p law-cli 2>/dev/null | sed 's|.*/||; s|#.*||')$(RESET) $(GRAY)· cargo · rustfmt · clippy · cargo-deny · prek$(RESET)\n\n"
@@ -58,3 +58,10 @@ clean: ## remove build artifacts
 
 %:
 	@:
+
+docs: ## the documentation, strict: the rule reference written from the catalogs, then the site into site/
+	@python3 -I scripts/docs_rules.py target/debug/law docs
+	@uvx zensical@0.1.4 build --strict --clean
+
+docs-serve: ## serve the documentation at 127.0.0.1:45180
+	@uvx zensical@0.1.4 serve -a 127.0.0.1:45180

@@ -71,6 +71,7 @@ pub struct Run {
     metered: bool,
     adoption: Option<Adoption>,
     today: Date,
+    ignores: law_model::Ignores,
 }
 
 /// What a run produced: its report, the faults of the paths it could not check, the classes it judged, how big the
@@ -431,6 +432,7 @@ impl Run {
                     metered,
                     adoption: config.adopt.clone(),
                     today,
+                    ignores: config.ignores.clone(),
                 })
             }
             _ => Err(plan.faults),
@@ -450,6 +452,29 @@ impl Run {
         if let Some(adoption) = &self.adoption {
             adoption.soften(self.today, self.pragma.id(), finding);
         }
+    }
+
+    /// The report of a run: its findings at the levels the project set, those its `per-file-ignores` silence left
+    /// out, with the message of every rule that fired.
+    fn reported(&self, run: law_model::Run, findings: impl Iterator<Item = law_model::Finding>) -> Report {
+        let kept = findings
+            .map(|mut finding| {
+                self.leveled(&mut finding);
+                finding
+            })
+            .filter(|finding| !self.ignores.silences(finding))
+            .collect();
+        let mut report = Report::new(run, kept);
+        report.rules = report
+            .findings
+            .iter()
+            .filter_map(|finding| {
+                self.messages
+                    .get(&finding.rule)
+                    .map(|message| (finding.rule.clone(), message.clone()))
+            })
+            .collect();
+        report
     }
 
     /// What the run was: the tool, the moment, the catalogues, the selection, the paths, the tools, the adoption.
@@ -534,7 +559,7 @@ impl Run {
         }
         let mut used = self.ledger.unmarked();
         let findings = self.ledger.apply(sink.findings, &mut used);
-        let mut findings = self.ledger.silence(
+        let findings = self.ledger.silence(
             &sink.pragmas,
             &self.roster.native,
             findings,
@@ -560,25 +585,11 @@ impl Run {
                 .unused(&self.unused, &used, &self.roster.known, &self.admitted, &mut reserved);
         }
         faults.extend(sink.faults);
-        let run = self.stamped(at, starts);
-        findings
-            .iter_mut()
-            .chain(reserved.findings.iter_mut())
-            .for_each(|finding| self.leveled(finding));
         let mut census = sink.census;
         (census.project, census.foreign) = self.ancestry.read();
         census.profile = self.profiled.then(|| census.profile.unwrap_or_default());
         census.metric = self.metered.then(|| census.metric.unwrap_or_default());
-        let mut report = Report::new(run, findings.into_iter().chain(reserved.findings).collect());
-        report.rules = report
-            .findings
-            .iter()
-            .filter_map(|finding| {
-                self.messages
-                    .get(&finding.rule)
-                    .map(|message| (finding.rule.clone(), message.clone()))
-            })
-            .collect();
+        let report = self.reported(self.stamped(at, starts), findings.into_iter().chain(reserved.findings));
         Outcome {
             report,
             faults,
