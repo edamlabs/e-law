@@ -28,7 +28,7 @@ fn refused(text: &str) -> bool {
 fn check_sample(config: &Config) -> Outcome {
     assert_eq!(config.roots, [PathBuf::from("src"), PathBuf::from("tests")]);
     assert_eq!(
-        config.catalogues,
+        config.catalog,
         [Source::Builtin("eager".into()), Source::Dir(PathBuf::from("law/"))]
     );
     assert_eq!(config.select, selectors(&["ALL"])?);
@@ -83,7 +83,7 @@ fn config_empty_takes_defaults() -> Outcome {
     assert_eq!(config, Config::default());
     assert_eq!(config.roots, [PathBuf::from(".")]);
     assert_eq!(config.select, [Selector::All]);
-    assert!(config.ignore.is_empty() && config.catalogues.is_empty() && config.exceptions.is_none());
+    assert!(config.ignore.is_empty() && config.catalog.is_empty() && config.exceptions.is_none());
     Ok(())
 }
 
@@ -106,7 +106,7 @@ fn config_default_round_trips_through_toml() -> Outcome {
 fn config_source_directory_without_slash_is_a_builtin_name() -> Outcome {
     let config = parse("catalogues = [\"eager\", \"./law\", \"law/\", \"vendor/rules\"]\n")?;
     assert_eq!(
-        config.catalogues,
+        config.catalog,
         [
             Source::Builtin("eager".into()),
             Source::Dir(PathBuf::from("./law")),

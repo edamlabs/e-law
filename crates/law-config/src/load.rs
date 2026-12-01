@@ -11,14 +11,14 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::catalogue::{MANIFEST, Manifest, PROFILES, RULES, YAML};
+use crate::catalogue::{LEGACY, MANIFEST, Manifest, PROFILES, RULES, YAML};
 use crate::config::{Config, LAW, PYPROJECT, Source};
 use crate::exceptions::Exceptions;
 use crate::fault::{Fault, Lacking};
 use crate::origin::{Origin, Set};
 
 const SET: &str = "set";
-const MISSING: &str = "missing: a catalogue declares itself in its catalogue.toml";
+const MISSING: &str = "missing: a catalog declares itself in its catalog.toml";
 
 /// How the composition root resolves a built-in catalogue's name to where it is read from.
 pub type Builtins<'a> = &'a dyn Fn(&str) -> Option<Origin>;
@@ -142,8 +142,13 @@ fn lists<T: DeserializeOwned>(set: &Set, under: &str, faults: &mut Vec<Fault>) -
 }
 
 fn manifest(set: &Set, faults: &mut Vec<Fault>) -> Option<Manifest> {
-    let path = set.place.of(Path::new(MANIFEST));
-    let found = set.files.iter().find(|(relative, _)| relative == Path::new(MANIFEST));
+    let named = set
+        .files
+        .iter()
+        .find(|(relative, _)| relative == Path::new(LEGACY))
+        .map_or(MANIFEST, |_| LEGACY);
+    let path = set.place.of(Path::new(named));
+    let found = set.files.iter().find(|(relative, _)| relative == Path::new(named));
     let Some((_, text)) = found else {
         let read = faults
             .iter()
@@ -528,7 +533,7 @@ pub fn load(project: &Project, builtins: Builtins<'_>) -> Result<Loaded, Vec<Fau
     let mut faults = Vec::new();
     let layered: Vec<Layer> = project
         .config
-        .catalogues
+        .catalog
         .iter()
         .filter_map(|source| {
             resolve(project, source, builtins)

@@ -3,7 +3,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The file name of a catalogue's manifest.
-pub(crate) const MANIFEST: &str = "catalogue.toml";
+pub(crate) const MANIFEST: &str = "catalog.toml";
+/// The manifest's former name, read when a catalog directory has no `catalog.toml`.
+pub(crate) const LEGACY: &str = "catalogue.toml";
 /// The directory of a catalogue's rule files.
 pub(crate) const RULES: &str = "rules";
 /// The directory of a catalogue's profile files.

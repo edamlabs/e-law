@@ -7,7 +7,7 @@ use std::path::Path;
 use common::{Out, Outcome, Project, RUFF, TACH, TY, only, path_with, skip, stub};
 use serde_json::Value;
 
-const DIGEST: &str = "catalogues/eager";
+const DIGEST: &str = "catalog/python/eager";
 const NATIVE: [&str; 6] = [
     "--select",
     "ost.private-lineage",
@@ -485,7 +485,7 @@ fn builtin_unknown_name_or_missing_directory_through_the_flag_is_a_fault() -> Ou
     assert!(unknown.stderr.contains("nowhere"), "{}", unknown.stderr);
     let missing = project.run(&["test", "--catalogue", "./absent"])?;
     assert_eq!((missing.stdout.as_str(), missing.code), ("", 2));
-    assert!(missing.stderr.contains("catalogue.toml"), "{}", missing.stderr);
+    assert!(missing.stderr.contains("catalog.toml"), "{}", missing.stderr);
     Ok(())
 }
 

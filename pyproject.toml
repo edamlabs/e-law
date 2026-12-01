@@ -17,4 +17,4 @@ manifest-path = "crates/law-cli/Cargo.toml"
 module-name = "e_law"
 python-source = "python"
 strip = true
-include = [{ path = "catalogues/**/*", format = "sdist" }]
+include = [{ path = "catalog/**/*", format = "sdist" }]

@@ -92,7 +92,7 @@ pub struct TestArgs {
     #[command(flatten)]
     pub project: ProjectArgs,
     /// The catalogues tested, built-in names or directories, replacing the configuration's; no configuration needed.
-    #[arg(long = "catalogue")]
+    #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the trials are written: text or json.
     #[arg(long, default_value_t = Format::Text)]
@@ -108,7 +108,7 @@ pub struct RuleArgs {
     #[command(flatten)]
     pub project: ProjectArgs,
     /// The catalogues read, built-in names or directories, replacing the configuration's; no configuration needed.
-    #[arg(long = "catalogue")]
+    #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the rule is written: text or json.
     #[arg(long, default_value_t = Format::Text)]
@@ -139,7 +139,7 @@ pub struct ProfileArgs {
     #[command(flatten)]
     pub project: ProjectArgs,
     /// The catalogues read, built-in names or directories, replacing the configuration's; no configuration needed.
-    #[arg(long = "catalogue")]
+    #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the profiles are written: text or json.
     #[arg(long, default_value_t = Format::Text)]
@@ -166,7 +166,7 @@ pub struct CoverageArgs {
     #[command(flatten)]
     pub project: ProjectArgs,
     /// The catalogues counted, built-in names or directories, replacing the configuration's; no configuration needed.
-    #[arg(long = "catalogue")]
+    #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the table is written: text, md or json.
     #[arg(long, default_value_t = Table::Text)]

@@ -4,7 +4,7 @@ version = "0.1.0"
 
 [tool.law]
 roots = ["src", "tests"]
-catalogues = ["eager", "law/"]
+catalog = ["eager", "law/"]
 select = ["ALL"]
 ignore = ["law=prompts", "lexis.loop"]
 exceptions = "law.exceptions.toml"

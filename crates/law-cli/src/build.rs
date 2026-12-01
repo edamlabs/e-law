@@ -1,12 +1,12 @@
-//! Embeds the built-in catalogue: every file of `catalogues/eager/` the loader reads, by its path from there.
+//! Embeds the built-in catalog: every file of `catalog/python/eager/` the loader reads, by its path from there.
 
 use std::env;
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-const CATALOGUE: &str = "../../catalogues/eager";
-const MANIFEST: &str = "catalogue.toml";
+const CATALOGUE: &str = "../../catalog/python/eager";
+const MANIFEST: &str = "catalog.toml";
 const DIRS: [&str; 2] = ["rules", "profiles"];
 const YAML: &str = "yml";
 const OUT: &str = "eager.rs";

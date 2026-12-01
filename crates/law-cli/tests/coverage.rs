@@ -7,7 +7,7 @@ use common::{Out, Outcome, Project};
 use serde_json::Value;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/coverage");
-const EAGER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalogues/eager/catalogue.toml");
+const EAGER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog/python/eager/catalog.toml");
 const UNTAGGED: &str = "(untagged)";
 const LAWS: usize = 26;
 

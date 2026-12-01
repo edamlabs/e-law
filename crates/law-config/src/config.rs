@@ -33,9 +33,9 @@ pub struct Config {
     /// The directories checked, from the project root.
     #[serde(default = "Config::here")]
     pub roots: Vec<PathBuf>,
-    /// The catalogues loaded, in order; a later one extends the earlier.
-    #[serde(default)]
-    pub catalogues: Vec<Source>,
+    /// The catalogs loaded, in order; a later one extends the earlier. `catalogues` is its former name.
+    #[serde(default, alias = "catalogues")]
+    pub catalog: Vec<Source>,
     /// The rules selected.
     #[serde(default = "Config::all")]
     pub select: Vec<Selector>,
@@ -230,7 +230,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             roots: Self::here(),
-            catalogues: Vec::new(),
+            catalog: Vec::new(),
             select: Self::all(),
             ignore: Vec::new(),
             exceptions: None,

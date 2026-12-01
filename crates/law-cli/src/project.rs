@@ -117,7 +117,7 @@ impl ProjectArgs {
         });
         match (found, given) {
             (Ok(Some(mut project)), Some(given)) => {
-                project.config.catalogues = given;
+                project.config.catalog = given;
                 Ok(project)
             }
             (Ok(Some(project)), None) => Ok(project),
@@ -125,7 +125,7 @@ impl ProjectArgs {
                 root: cwd.to_owned(),
                 path: cwd.to_owned(),
                 config: Config {
-                    catalogues: given,
+                    catalog: given,
                     ..Config::default()
                 },
             }),
