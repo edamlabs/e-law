@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use law_model::{Adoption, Kind, Level, Overrides, RuleId, Selector};
+use law_model::{Adoption, Exception, Kind, Level, Overrides, RuleId, Selector};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
@@ -42,9 +42,14 @@ pub struct Config {
     /// The rules ignored; ignoring wins over selecting.
     #[serde(default)]
     pub ignore: Vec<Selector>,
-    /// The exceptions file, from the project root.
+    /// A separate exceptions file, from the project root: the former form, still read; the exceptions live in the
+    /// configuration itself (`exception`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exceptions: Option<PathBuf>,
+    /// The places a rule may break, declared in the configuration itself: `[[exception]]` in `law.toml`,
+    /// `[[tool.law.exception]]` in `pyproject.toml` — one syntax for both.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exception: Vec<Exception>,
     /// Per profile kind, the values overridden.
     #[serde(default)]
     pub profiles: BTreeMap<Kind, Overrides>,
@@ -255,6 +260,7 @@ impl Default for Config {
             select: Self::all(),
             ignore: Vec::new(),
             exceptions: None,
+            exception: Vec::new(),
             profiles: BTreeMap::new(),
             adopt: None,
             rules: BTreeMap::new(),

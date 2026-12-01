@@ -17,6 +17,9 @@ const RENAMED: &str = " is now ";
 const REASON: &str = "###";
 const TODO: &str = "TODO";
 const LOOKBACK: usize = 3;
+const PYPROJECT: &str = "pyproject.toml";
+const TOOL: &str = "[[tool.law.exception]]";
+const TABLE: &str = "[[exception]]";
 
 /// One unlicensed pragma: the rule it names, or none, where it sits, and the reason written above it.
 struct Unlicensed {
@@ -68,11 +71,11 @@ impl Unlicensed {
         serde_json::to_string(text).unwrap_or_default()
     }
 
-    fn write(&self, out: &mut dyn Write) -> io::Result<()> {
+    fn write(&self, header: &str, out: &mut dyn Write) -> io::Result<()> {
         let path = Self::quoted(&self.path.display().to_string());
         match &self.rule {
             Some(rule) => {
-                writeln!(out, "[[exception]]")?;
+                writeln!(out, "{header}")?;
                 writeln!(out, "rule = {}", Self::quoted(rule))?;
                 writeln!(out, "path = {path}")?;
                 writeln!(out, "reach = \"pragma\"")?;
@@ -109,12 +112,30 @@ impl ExceptionsInitArgs {
             .filter_map(|finding| Unlicensed::of(finding, root))
             .filter(|pragma| seen.insert((pragma.rule.clone(), pragma.path.clone(), pragma.line)))
             .collect();
+        let project = &opened.loaded.project;
+        let header = if project.path.file_name().is_some_and(|name| name == PYPROJECT) {
+            TOOL
+        } else {
+            TABLE
+        };
+        let inline = project.config.exception.len();
+        let former: Vec<String> = opened.loaded.exceptions[inline.min(opened.loaded.exceptions.len())..]
+            .iter()
+            .filter_map(|exception| toml::to_string(exception).ok())
+            .collect();
         Exit::emit(|out| {
+            if !former.is_empty() {
+                writeln!(
+                    out,
+                    "### The separate exceptions file is the former form: these move into the configuration, then the file and `exceptions = …` go.\n"
+                )?;
+                former.iter().try_for_each(|body| writeln!(out, "{header}\n{body}"))?;
+            }
             writeln!(
                 out,
                 "### One exception per unlicensed pragma: sign `approved` for each before it loads, or delete it.\n"
             )?;
-            pragmas.iter().try_for_each(|pragma| pragma.write(out))
+            pragmas.iter().try_for_each(|pragma| pragma.write(header, out))
         })?;
         Ok(Exit::Clean)
     }
