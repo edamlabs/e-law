@@ -168,3 +168,24 @@
       - "def run(items):\n    seen = list(items)\n    for n in items:\n        if n in seen:\n            pass\n"
       - "def run(items):\n    seen = []\n    for n in items:\n        if n not in seen:\n            seen.append(n)\n"
       - "def run(items, other):\n    seen = []\n    return [n for n in items if n in seen]\n"
+
+- id: metron.regex-boundary-run
+  message: "a regex that opens on `\\b` and then a quantified class holding non-word characters (`\\b[\\w.+-]+@`) backtracks quadratically on a long run of those characters: every start inside the run is a word boundary again (1.3 s on 32 kB of dots); anchor the start with a lookbehind on the same class, `(?<![\\w.+-])[\\w.+-]+@`, linear"
+  tags: {law: "2", set: METRON, principle: Economical}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: string
+      regex: '\\b\[[^\]]*([.+%''/][^\]]*|-)\][+*]'
+  fix: {safety: none, reason: "the lookbehind repeats the class the author wrote, and whether the boundary meant more than the class is theirs to say"}
+  cases:
+    valid:
+      - "EMAIL = r'(?<![\\w.+-])[\\w.+-]+@[\\w-]+\\.[\\w.-]+'\n"
+      - "WORD = r'\\b\\w+\\b'\n"
+      - "IBAN = r'\\b[A-Z]{2}\\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}\\b'\n"
+    invalid:
+      - "EMAIL = r'\\b[\\w.+-]+@[\\w-]+\\.[\\w.-]+'\n"
+      - "HANDLE = r'\\b[\\w-]+@\\w+'\n"

@@ -620,3 +620,25 @@
         code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
       - path: src/pkg/ports/database.py
         code: "import typing\n\n\nclass PostgresDriver(Provider, typing.Protocol): ...\n"
+
+- id: symbolon.isdecimal
+  message: "`str.isdigit()` accepts what `int()` refuses — superscripts and other digit marks (`'²'.isdigit()` is true, `int('²')` raises): a test that guards a number reads `isdecimal()`, the exact set `int()` parses"
+  tags: {law: "13", set: SYMBOLON, principle: Grounded}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      pattern: $X.isdigit()
+    fix: '$X.isdecimal()'
+  fix: {safety: unsafe}
+  cases:
+    valid:
+      - "ok = text.isdecimal()\n"
+    invalid:
+      - "month = int(text) if text.isdigit() else None\n"
+      - "digits = [c for c in text if c.isdigit()]\n"
+    fixed:
+      - code: "month = int(text) if text.isdigit() else None\n"
+        expect: "month = int(text) if text.isdecimal() else None\n"

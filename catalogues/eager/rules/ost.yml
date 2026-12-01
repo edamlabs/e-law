@@ -868,13 +868,13 @@
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
 
 - id: ost.tests-mirror-src
-  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, mirrors nothing)"
+  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, mirrors nothing)"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["tests/unit/**", "tests/integration/**"]
-    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py"]}
+    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py", "test_purity*.py"]}
   fix: {safety: none, reason: "whether the test moves, is renamed or tests a module that was never written is the author's"}
   cases:
     valid:
