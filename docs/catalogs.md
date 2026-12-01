@@ -68,6 +68,17 @@ law check --error-on-warning                         # fail on any finding
 
 A dated adoption (`adopt = { until = "2026-12-31" }`) softens `law.pragma` and the rules it names until its day.
 
+## Silence a rule file by file
+
+As ruff's `per-file-ignores`, a glob from the project root and the rules none of whose findings there is reported — a
+library's root `__init__.py`, which its public surface needs:
+
+```toml
+[tool.law.per-file-ignores]          # law.toml: [per-file-ignores]
+"src/findrlib/__init__.py" = ["ost.no-init"]
+"src/*/generated/**" = ["lexis.*", "ost.*"]
+```
+
 ## Declare an exception
 
 Exceptions live in the configuration itself — no file of their own — with one syntax in both homes:
