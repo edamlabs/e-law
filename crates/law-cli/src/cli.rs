@@ -40,6 +40,8 @@ pub enum Command {
     Report(ReportArgs),
     /// Count the rules by the values of a tag, and list what stays prose.
     Coverage(CoverageArgs),
+    /// Install, remove or look for e-law's hooks in a harness (Claude Code, `OpenCode`), for the user or the project.
+    Hooks(HooksArgs),
     /// The hook a harness runs: `edit` after a tool touched a file, `stop` when the turn ends.
     Hook(HookArgs),
     /// The catalogs: those installed, one's contents, the configuration's verified.
@@ -140,6 +142,52 @@ pub struct RuleArgs {
     /// How the rule is written: text or json.
     #[arg(long, default_value_t = Format::Text)]
     pub output_format: Format,
+}
+
+/// The arguments of `law hooks`.
+#[derive(Debug, Args)]
+pub struct HooksArgs {
+    /// What it does.
+    #[command(subcommand)]
+    pub command: HooksCommand,
+    /// The harnesses; none, both.
+    #[arg(long, global = true, value_delimiter = ',')]
+    pub harness: Vec<Harness>,
+    /// Where: the user's own configuration, or the project's.
+    #[arg(long, global = true, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+    /// The command the hooks call `law` by: on PATH by default, `uv run law` for a project's pinned one.
+    #[arg(long, global = true, default_value = "law")]
+    pub law: String,
+}
+
+/// What `law hooks` does.
+#[derive(Debug, Clone, Copy, Subcommand)]
+pub enum HooksCommand {
+    /// Write e-law's hooks: Claude Code's settings, or `OpenCode`'s plugin.
+    Install,
+    /// Remove e-law's hooks, and only them.
+    Uninstall,
+    /// Say where e-law's hooks are installed.
+    Status,
+}
+
+/// A harness e-law installs its hooks in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Harness {
+    /// Claude Code: `PostToolUse` and `Stop` in `settings.json`.
+    Claude,
+    /// `OpenCode`: a server plugin, `e-law.js`.
+    Opencode,
+}
+
+/// Where hooks are installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Scope {
+    /// The user's: `~/.claude/settings.json`, `~/.config/opencode/plugins/`.
+    User,
+    /// The project's: `.claude/settings.json`, `.opencode/plugins/`.
+    Project,
 }
 
 /// The arguments of `law hook`.
