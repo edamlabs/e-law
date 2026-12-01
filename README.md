@@ -59,7 +59,7 @@ law hooks install --scope user         # every project of this user
 ```
 
 After an edit, `law check --fast` on the file; at the end of a turn, the whole check. An error goes back to the model;
-a warning never blocks. → [docs/hooks.md](docs/hooks.md)
+a warning never blocks. → [docs/guide/agents.md](docs/guide/agents.md)
 
 ### Strictness, as ty does it
 
@@ -86,7 +86,7 @@ law catalog list | show <name> | verify
 ```
 
 A package ships a catalog under `catalog/<language>/<name>/` and declares it in `[project.entry-points."e_law.catalog"]`.
-→ [docs/catalogs.md](docs/catalogs.md)
+→ [docs/guide/catalogs.md](docs/guide/catalogs.md)
 
 ## Engines
 
