@@ -2059,6 +2059,9 @@
   cases:
     valid:
       - files:
+          src/pkg/providers/drivers/store/auth/postgres/driver.py: "class PostgresAuthDriver: ...\n"
+          src/pkg/providers/drivers/store/auth/postgres/handle.py: "class PostgresTransaction: ...\n"
+      - files:
           src/pkg/providers/drivers/model/decide/gemini/driver.py: "class GeminiDecideDriver: ...\n"
           src/pkg/providers/drivers/model/decide/gemini/base.py: "class BaseDriver: ...\n"
           src/pkg/providers/drivers/model/decide/gemini/models.py: "class Row: ...\n"

@@ -63,9 +63,30 @@ impl Company {
             .is_some_and(|name| self.stems.iter().any(|stem| stem == name))
     }
 
-    /// Whether a directory is a companion's folder, or a folder inside one: judged by no check of the rule.
-    pub(crate) fn skips(&self, dir: &Path) -> bool {
-        self.named(dir) || dir.parent().is_some_and(|parent| self.named(parent))
+    /// Whether a directory holds entities beside which a companion stands: the kind's module (`driver.py`, an entity's
+    /// package) or a module holding an entity (a brand's file, a family's). A directory of folders alone is a category
+    /// or a capability.
+    fn packaged(&self, root: &Path, dir: &Path) -> bool {
+        root.join(dir).join(self.module()).is_file()
+            || fs::read_dir(root.join(dir))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|entry| {
+                    let name = entry.file_name();
+                    let module = dir.join(&name);
+                    name.to_str().is_some_and(|name| name.ends_with(PYTHON))
+                        && self.declared(&name.to_string_lossy()).is_none()
+                        && self.holds(root, &module).is_some()
+                })
+    }
+
+    /// Whether a directory is a companion's folder, or a folder inside one: judged by no check of the rule. A folder
+    /// named like a companion is one only inside an entity's package; beside no `<kind>.py` it is a category or a
+    /// capability (`store/auth/`), judged as any other.
+    pub(crate) fn skips(&self, root: &Path, dir: &Path) -> bool {
+        let companion = |dir: &Path| self.named(dir) && dir.parent().is_some_and(|parent| self.packaged(root, parent));
+        companion(dir) || dir.parent().is_some_and(companion)
     }
 
     /// The Python modules an entry is made of: itself, or every module below the folder.
@@ -153,8 +174,10 @@ impl Company {
         entries: &'a BTreeSet<String>,
         but: &'a [String],
     ) -> impl Iterator<Item = (String, PathBuf)> + 'a {
+        let packaged = self.packaged(root, dir);
         entries
             .iter()
+            .filter(move |entry| packaged || !entry.ends_with(SLASH))
             .filter_map(|entry| self.declared(entry).map(|stem| (stem, entry)))
             .filter(|(stem, _)| !but.iter().any(|kept| kept == stem))
             .flat_map(move |(stem, entry)| {
