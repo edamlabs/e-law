@@ -2436,7 +2436,7 @@
           src/pkg/infra/cache/store.py: "class Store: ...\n"
 
 - id: natures.infra-config
-  message: "`infra/config/` holds one settings cluster per layer that has knobs, each module named after its layer (`base`, `providers`, `logic`, `infra`…); a cluster named for anything else is a layer nobody has"
+  message: "`infra/config/` holds the settings clusters: one per layer that has knobs (`base`, `providers`, `logic`, `infra`…), and any other cluster named by the subject it configures (`theme`, `agent`) once the project declares it in `[tool.law.profiles.config] categories`; an undeclared cluster is a piece of configuration nobody can find"
   tags: {law: "16", set: BANKS, principle: Expressive}
   severity: error
   check:
