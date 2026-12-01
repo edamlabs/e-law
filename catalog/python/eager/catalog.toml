@@ -98,7 +98,7 @@ text = "turning every checkable law into a gate is the meta-law this catalogue s
 
 [[prose]]
 tags = {law = "22", set = "OST", principle = "Rooted"}
-text = "that each typed branch names only modules that exist beside it is read statically (ost.state-mirrors-tree); that one object is held at one path, that no node sits outside the package its path names and that the root is sealed need the program running; a module with no attribute is no finding, for a module is no singleton by being there"
+text = "that each typed branch names only modules that exist beside it is read statically (ost.state-mirrors-tree); that one object is held at one path, that no node sits outside the package its path names and that the root is sealed need the program running; a module with no attribute is no finding, for a module is no singleton by being there; a domain's display order lives on its model, an `order` ClassVar checked at class creation, never in a separate form declaration — which declaration orders a domain is design"
 
 [[prose]]
 tags = {law = "23", set = "NATURES", principle = "Rooted"}
@@ -114,12 +114,4 @@ text = "a hand-written CHANGELOG.md is a fact of the diff, held by the prek gate
 
 [[prose]]
 tags = {law = "26", set = "BANKS", principle = "Expressive"}
-text = "whether a literal means something is semantic; only literals of known shapes are caught inline, and a key assembled in an f-string is read by the name it is bound to (key, cache_key)"
-
-[[prose]]
-tags = {law = "26", set = "BANKS", principle = "Expressive"}
-text = "a docstring that reaches a model's tool schema is text a model reads, living in code: a StrEnum or a model used as a tool argument takes its description from the harness (a bank), never from its docstring; whether a class reaches a tool's schema is read from its use across files, which no rule follows yet"
-
-[[prose]]
-tags = {law = "22", set = "OST", principle = "Rooted"}
-text = "a domain's display order lives on the model, an `order` ClassVar checked at class creation, never in a separate form declaration; which declaration orders a domain is design, read by the author"
+text = "whether a literal means something is semantic; only literals of known shapes are caught inline, and a key assembled in an f-string is read by the name it is bound to (key, cache_key); a docstring that reaches a model's tool schema is text a model reads living in code — a StrEnum or a model used as a tool argument takes its description from a bank, never from its docstring — and whether a class reaches a tool's schema is read from its use across files, which no rule follows yet"
