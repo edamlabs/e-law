@@ -11,9 +11,12 @@ use crate::invalid::{Invalid, Refusal};
 
 const DIR: &str = "{Dir}";
 const STEM: &str = "{Stem}";
-const PLACEHOLDERS: [&str; 2] = ["Dir", "Stem"];
+const RAW_DIR: &str = "{dir}";
+const RAW_STEM: &str = "{stem}";
+const PLACEHOLDERS: [&str; 4] = ["Dir", "Stem", "dir", "stem"];
 
-/// A class-name glob where `{Dir}` and `{Stem}` stand for the module's directory and stem in `PascalCase`.
+/// A name glob where `{Dir}` and `{Stem}` stand for the module's directory and stem in `PascalCase`, and `{dir}` and
+/// `{stem}` for them as they are named on disk.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Template(String);
@@ -43,6 +46,9 @@ pub struct Functions {
     /// Whether every one must be `async`.
     #[serde(default)]
     pub asynchronous: bool,
+    /// How each is named.
+    #[serde(default = "Template::any")]
+    pub name: Template,
 }
 
 /// The top-level assignments a module may hold.
@@ -168,6 +174,8 @@ impl Template {
     #[must_use]
     pub fn spelled(&self, dir: &str, stem: &str) -> String {
         self.0
+            .replace(RAW_DIR, dir)
+            .replace(RAW_STEM, stem)
             .replace(DIR, &Self::pascal(dir))
             .replace(STEM, &Self::pascal(stem))
     }
@@ -185,7 +193,7 @@ impl Template {
     /// # Errors
     /// When the directory or the stem breaks the glob.
     pub fn of(&self, dir: &str, stem: &str) -> Result<Glob, Invalid> {
-        self.fill(&Self::pascal(dir), &Self::pascal(stem))
+        Self(self.0.replace(RAW_DIR, dir).replace(RAW_STEM, stem)).fill(&Self::pascal(dir), &Self::pascal(stem))
     }
 
     /// The template as written.
@@ -205,13 +213,19 @@ impl FromStr for Template {
         if let Some(word) = Self::unknown(text) {
             return Err(Invalid::new(
                 Refusal::BadTemplate,
-                format!("`{text}`: unknown placeholder `{{{word}}}`, only {DIR} and {STEM}"),
+                format!("`{text}`: unknown placeholder `{{{word}}}`, only {DIR}, {STEM}, {RAW_DIR} and {RAW_STEM}"),
             ));
         }
-        Self(text.to_owned())
+        Self(text.replace(RAW_DIR, "dir").replace(RAW_STEM, "stem"))
             .fill("Dir", "Stem")
             .map(|_| Self(text.to_owned()))
             .map_err(|invalid| Invalid::new(Refusal::BadTemplate, invalid.detail))
+    }
+}
+
+impl Default for Template {
+    fn default() -> Self {
+        Self::any()
     }
 }
 
@@ -244,7 +258,7 @@ impl JsonSchema for Template {
         json_schema!({
             "type": "string",
             "minLength": 1,
-            "description": "A class-name glob; {Dir} and {Stem} stand for the module's directory and stem.",
+            "description": "A name glob; {Dir} and {Stem} stand for the module's directory and stem in PascalCase, {dir} and {stem} for them as named on disk.",
         })
     }
 }

@@ -89,6 +89,17 @@ impl ShapeRule {
         bare.rsplit('.').next().unwrap_or_default().trim().to_owned()
     }
 
+    /// The directory and the stem of a module, as they are named on disk.
+    fn place(path: &Path) -> (&str, &str) {
+        let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+        let dir = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|dir| dir.to_str())
+            .unwrap_or_default();
+        (dir, stem)
+    }
+
     fn literal(node: &Syntax<'_>) -> bool {
         node.kind() == STRING && {
             let text = node.text();
@@ -99,12 +110,7 @@ impl ShapeRule {
 
     fn classes(&self, spec: &Classes, source: &Source<'_>, module: &Module<'_>, sink: &mut Sink) {
         let path = source.path;
-        let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
-        let dir = path
-            .parent()
-            .and_then(Path::file_name)
-            .and_then(|dir| dir.to_str())
-            .unwrap_or_default();
+        let (dir, stem) = Self::place(path);
         let count = module.classes.len();
         spec.count
             .filter(|&allowed| usize::try_from(allowed).ok() != Some(count))
@@ -149,6 +155,23 @@ impl ShapeRule {
 
     fn functions(&self, spec: &Functions, source: &Source<'_>, module: &Module<'_>, sink: &mut Sink) {
         let path = source.path;
+        let (dir, stem) = Self::place(path);
+        match spec.name.of(dir, stem) {
+            Ok(glob) => module
+                .functions
+                .iter()
+                .map(|node| (node, Self::name(node)))
+                .filter(|(_, name)| !glob.matches(name))
+                .for_each(|(node, name)| {
+                    let detail = format!("function {name} is not named {glob}");
+                    sink.report(&self.rule, path, Source::span(node), Some(&detail), None);
+                }),
+            Err(invalid) => sink.faults.push(Fault::BadTemplate {
+                rule: self.rule.id.clone(),
+                path: path.to_owned(),
+                message: invalid.to_string(),
+            }),
+        }
         spec.max
             .and_then(|max| usize::try_from(max).ok().map(|skip| (max, skip)))
             .into_iter()

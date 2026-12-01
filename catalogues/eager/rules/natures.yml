@@ -2138,3 +2138,80 @@
         code: "class EnvelopeWire: ..."
       - path: src/pkg/providers/drivers/model/decide/gemini/driver.py
         code: "class AskWire(msgspec.Struct): ...\n\n\nclass GeminiDecideDriver: ..."
+
+- id: natures.door-tree
+  message: "a door's tree is built by one function in its own layer, `<door>/app.py` (`def build() -> App`), as `api/app.py` builds the server: a framework app constructed anywhere else (the entry `main.py`, a command module's `catalog = App(...)`) is a tree built by import side effect, out of its layer; build it in `<door>/app.py` and register a group's commands there"
+  tags: {law: "16", set: NATURES, principle: Expressive}
+  scope:
+    include: ["src/**/*.py"]
+    exclude: ["src/*/*/app.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: call
+      has: {field: function, regex: '^(\w+\.)*(App|Typer|FastAPI|Litestar|Starlette)$'}
+  fix: {safety: none, reason: "moving a tree into its builder reaches every command registered on it and every entry that runs it: a design move"}
+  cases:
+    valid:
+      - path: src/pkg/cli/app.py
+        code: "from cyclopts import App\n\nfrom pkg.cli.commands.serve import serve\n\n\ndef build() -> App:\n    app = App(name='pkg')\n    app.command(serve)\n    return app\n"
+      - path: src/pkg/main.py
+        code: "from pkg.cli.app import build\n\n\ndef main() -> None:\n    build()()\n"
+      - path: src/pkg/api/app.py
+        code: "from fastapi import FastAPI\n\napp = FastAPI()\n"
+    invalid:
+      - path: src/pkg/main.py
+        code: "from cyclopts import App\n\n\ndef main() -> None:\n    app = App(name='pkg')\n    app()\n"
+      - path: src/pkg/cli/commands/catalog.py
+        code: "import cyclopts\n\ncatalog = cyclopts.App(name='catalog')\n"
+
+- id: natures.door-decorator
+  message: "a command is registered where the tree is built, never by decorator: a handler is a plain function and `<door>/app.py` calls `app.command(handler)`; `@<app>.command` registers by import side effect, on a module-level app (law 16, explicit registration over decorators)"
+  tags: {law: "16", set: NATURES, principle: Expressive}
+  scope:
+    include: ["src/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: decorator
+      regex: '^@\w+(\.\w+)*\.(command|default|meta)\b'
+  fix: {safety: none, reason: "the registration moves to the builder, and which tree and which group the handler joins is the author's to say"}
+  cases:
+    valid:
+      - path: src/pkg/cli/commands/serve.py
+        code: "def serve() -> None: ...\n"
+      - "@render.register\ndef text(node: Text) -> str: ...\n"
+    invalid:
+      - path: src/pkg/cli/commands/catalog.py
+        code: "@catalog.command\ndef show() -> None: ...\n"
+      - path: src/pkg/cli/commands/catalog.py
+        code: "@catalog.command(name='list')\ndef items() -> None: ...\n"
+      - path: src/pkg/cli/app.py
+        code: "@app.default\ndef run() -> None: ...\n"
+
+- id: natures.entry-alone
+  message: "the entry module holds the entry function and nothing else: `src/<pkg>/main.py` is `def main()`, which runs what its door's `app.py` builds; a builder, a handler or a class there is logic out of its layer"
+  tags: {law: "1", set: NATURES, principle: Rooted}
+  scope:
+    include: ["src/*/main.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      any:
+        - {kind: class_definition, inside: {kind: module}}
+        - {kind: class_definition, inside: {kind: decorated_definition, inside: {kind: module}}}
+        - {kind: function_definition, inside: {kind: module}, not: {has: {field: name, regex: '^main$'}}}
+        - {kind: function_definition, inside: {kind: decorated_definition, inside: {kind: module}}, not: {has: {field: name, regex: '^main$'}}}
+  fix: {safety: none, reason: "where the builder or the handler goes (`<door>/app.py`, `<door>/commands/`) is the author's to say"}
+  cases:
+    valid:
+      - path: src/pkg/main.py
+        code: "from pkg.cli.app import build\n\n\ndef main() -> None:\n    build()()\n"
+    invalid:
+      - path: src/pkg/main.py
+        code: "def build() -> App: ...\n\n\ndef main() -> None:\n    build()()\n"
+      - path: src/pkg/main.py
+        code: "class Door: ...\n\n\ndef main() -> None: ...\n"

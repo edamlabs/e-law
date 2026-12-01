@@ -40,7 +40,7 @@
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["**/ops/**", "**/operational/**", "**/api/**", "**/cli/**", "**/cli.py", "**/commands/**", "**/transforms/**", "**/nodes/**", "**/runners/**", "**/lifespan/**", "**/state.py", "**/state/**"]
+    exclude: ["**/ops/**", "**/operational/**", "src/*/main.py", "**/api/**", "**/cli/**", "**/cli.py", "**/commands/**", "**/transforms/**", "**/nodes/**", "**/runners/**", "**/lifespan/**", "**/state.py", "**/state/**"]
   severity: warning
   check:
     engine: pattern
@@ -912,3 +912,45 @@
       - files:
           src/pkg/a/c/d.py: "x = 1\n"
           tests/unit/pkg/a/test_c.py: "async def test_c() -> None: ...\n"
+
+- id: ost.ops-names
+  message: "a function of `ops/` carries its category as its first word, the module's stem: `ops/mask.py` holds `mask_text`, `mask_card`, never `redact`; a function that belongs to another category moves to that category's module"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/*/ops/*.py"]
+  severity: error
+  check:
+    engine: shape
+    functions: {name: "{stem}_*"}
+  fix: {safety: none, reason: "the scope word after the category is the author's to choose, and a function of another category moves module"}
+  cases:
+    valid:
+      - path: src/pkg/ops/mask.py
+        code: "def mask_text(text: str) -> str: ...\n\n\ndef mask_card(card: str) -> str: ...\n"
+      - path: src/pkg/ops/date.py
+        code: "def date_years(start: Date, end: Date) -> int: ...\n"
+    invalid:
+      - path: src/pkg/ops/mask.py
+        code: "def redact(text: str) -> str: ...\n"
+      - path: src/pkg/ops/mask.py
+        code: "def mask(text: str) -> str: ...\n"
+
+- id: ost.ops-flat
+  message: "`ops/` is flat: one module per category, `ops/<category>.py`; a category that grows is two categories, never a folder"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**"]
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/ops"]
+    deny: ["*/"]
+  fix: {safety: none, reason: "how a grown category splits into two is the author's to name"}
+  cases:
+    valid:
+      - files:
+          src/pkg/ops/mask.py: "def mask_text(text: str) -> str: ...\n"
+          src/pkg/ops/date.py: "def date_years() -> int: ...\n"
+    invalid:
+      - files:
+          src/pkg/ops/text/fold.py: "def fold_text(text: str) -> str: ...\n"
