@@ -179,14 +179,14 @@ impl TreeRule {
                     .as_ref()
                     .is_none_or(|only| only.iter().any(|glob| glob.matches(entry.as_str())))
             })
-            .map(|entry| entry.trim_end_matches('/'))
-            .filter(|name| !self.declared.contains(*name))
-            .for_each(|name| {
+            .map(|entry| (entry, entry.trim_end_matches('/')))
+            .filter(|(_, name)| !self.declared.contains(name.trim_end_matches(PYTHON)))
+            .for_each(|(entry, name)| {
                 sink.report(
                     &self.rule,
                     &dir.join(name),
                     Sink::origin(),
-                    Some(&format!("{name}/ is not a declared category")),
+                    Some(&format!("{entry} is not a declared category")),
                     None,
                 );
             });

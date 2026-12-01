@@ -935,8 +935,8 @@
       - path: src/pkg/ops/mask.py
         code: "def mask(text: str) -> str: ...\n"
 
-- id: ost.ops-flat
-  message: "`ops/` is flat: one module per category, `ops/<category>.py`; a category that grows is two categories, never a folder"
+- id: ost.ops-category
+  message: "a module or a folder of `ops/` names a category of the house's closed registry (algorithm, compose, crypto, file, hash, image, lexical, parser, pattern, registry, snap, tui, wrappers — e-arkhetypo common, docs/index.md): `ops/parser.py`, `ops/pattern/`, never `ops/net.py`, `ops/money.py` or `ops/text.py`; what a module holds joins the category it is, and a new category is a decision recorded in the registry first, then declared in `[tool.law.profiles.op] categories` (`[profiles.op]` in law.toml)"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**"]
@@ -944,13 +944,74 @@
   check:
     engine: tree
     dirs: ["src/*/ops"]
-    deny: ["*/"]
-  fix: {safety: none, reason: "how a grown category splits into two is the author's to name"}
+    only: ["*/", "*.py"]
+    categories: [op]
+  fix: {safety: none, reason: "which category a module's tools belong to, or whether they are agnostic at all, is read from what they do"}
   cases:
     valid:
       - files:
-          src/pkg/ops/mask.py: "def mask_text(text: str) -> str: ...\n"
-          src/pkg/ops/date.py: "def date_years() -> int: ...\n"
+          src/pkg/ops/parser.py: "def parser_date(text: str) -> Date: ...\n"
+          src/pkg/ops/pattern/money.py: "def money_amount(text: str) -> Decimal: ...\n"
     invalid:
       - files:
+          src/pkg/ops/money.py: "def money_amount(text: str) -> Decimal: ...\n"
+      - files:
           src/pkg/ops/text/fold.py: "def fold_text(text: str) -> str: ...\n"
+
+- id: ost.ops-operator
+  message: "a class of `ops/<category>.py` is `<Category>Operator`, its methods async (sync where a large subset is): the category's tools gathered where an atomic function does not fit, atomic functions kept where they do; an enum (a bank of patterns or kinds) is not judged"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/*/ops/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: class_definition
+      has: {field: name, regex: '^\w+$', not: {regex: 'Operator$'}}
+      not:
+        has:
+          field: superclasses
+          has: {regex: '^(\w+\.)*(Enum|StrEnum|IntEnum|Flag|IntFlag)$'}
+  fix: {safety: none, reason: "renaming a class reaches every importer, and a class that is no tool moves out of ops/: the author's call"}
+  cases:
+    valid:
+      - path: src/pkg/ops/file.py
+        code: "class FileOperator:\n    async def run(self, path: Path) -> Kind: ...\n"
+      - path: src/pkg/ops/pattern/date.py
+        code: "class DateOperator: ...\n"
+      - path: src/pkg/ops/pattern/money.py
+        code: "class MoneyPattern(StrEnum):\n    AMOUNT = 'x'\n"
+    invalid:
+      - path: src/pkg/ops/file.py
+        code: "class FileFinder: ...\n"
+      - path: src/pkg/ops/parser.py
+        code: "class DateParser: ...\n"
+
+- id: ost.agnostic-outside-ops
+  message: "agnostic logic lives in `ops/`: hashing, encoding, Unicode folding and keyed digests read no domain, and written in the business they are written twice, a text fold here and a digest there, each a little different; move the tool to its category, `ops/hash.py`, `ops/crypto.py`, `ops/lexical.py`, and call it — but a digest or a key already persisted, sent or checkpointed must not change a byte when it moves"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py"]
+    exclude: ["src/*/ops/**", "**/bank.py", "**/bank/**"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      any:
+        - kind: import_statement
+          has: {kind: dotted_name, regex: '^(hashlib|hmac|base64|binascii|unicodedata|zlib)$'}
+        - kind: import_from_statement
+          has: {field: module_name, regex: '^(hashlib|hmac|base64|binascii|unicodedata|zlib)$'}
+  fix: {safety: none, reason: "some digests are persisted, sent or checkpointed and must not change a byte; which tool joins which category is read from what it does"}
+  cases:
+    valid:
+      - path: src/pkg/ops/hash.py
+        code: "import hashlib\n\n\ndef hash_content(data: bytes) -> str: ...\n"
+      - path: src/pkg/logic/forms/fold.py
+        code: "from pkg.ops.lexical import lexical_fold\n"
+    invalid:
+      - path: src/pkg/logic/forms/fold.py
+        code: "import unicodedata\n"
+      - path: src/pkg/engines/cache/engine.py
+        code: "from hashlib import sha256\n"

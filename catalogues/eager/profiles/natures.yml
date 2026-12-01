@@ -50,3 +50,8 @@
 - kind: need
   home: ["src/**/ports.py"]
   bases: [typing.Protocol, typing_extensions.Protocol]
+
+- kind: op
+  home: ["src/*/ops/**/*.py"]
+  suffix: Operator
+  categories: [algorithm, compose, crypto, file, hash, image, lexical, parser, pattern, registry, snap, tui, wrappers]
