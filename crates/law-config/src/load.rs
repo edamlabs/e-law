@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use law_model::{
     Catalogue, Check, Exception, FixPolicy, Former, Kind, Measure, MetricSpec, Profile, ProfileSpec, RuffSpec, Rule,
-    RuleId, Snippet, TachSpec, Tags, TySpec,
+    RuleId, Scope, Snippet, TachSpec, Tags, TySpec,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -262,6 +262,17 @@ fn unproven(path: &Path, rule: &Rule) -> Option<Fault> {
     })
 }
 
+/// A rule of a catalog in a language its engine cannot read: only the pattern and tree engines read past Python.
+fn unread(path: &Path, rule: &Rule) -> Option<Fault> {
+    let reads = rule.language.is_python() || matches!(rule.check, Check::Pattern(_) | Check::Tree(_));
+    (!reads).then(|| Fault::UnreadLanguage {
+        path: path.to_owned(),
+        rule: rule.id.clone(),
+        engine: rule.check.name().to_owned(),
+        language: rule.language.name().to_owned(),
+    })
+}
+
 /// The `set` tags of a catalogue's rules and prose its registry does not hold; none when it registers no set.
 fn unregistered(set: &Set, manifest: &Manifest, rules: &[(PathBuf, Rule)]) -> Vec<Fault> {
     if manifest.sets.is_empty() {
@@ -338,6 +349,18 @@ fn read(mut set: Set, mut faults: Vec<Fault>) -> Result<(Catalogue, Vec<PathBuf>
             .iter()
             .flat_map(|manifest| unregistered(&set, manifest, &rules)),
     );
+    let language = manifest.as_ref().map(|manifest| manifest.language).unwrap_or_default();
+    let rules: Vec<(PathBuf, Rule)> = rules
+        .into_iter()
+        .map(|(path, mut rule)| {
+            rule.language = language;
+            if !language.is_python() && rule.scope == Scope::default() {
+                rule.scope = Scope::of(language);
+            }
+            (path, rule)
+        })
+        .collect();
+    faults.extend(rules.iter().filter_map(|(path, rule)| unread(path, rule)));
     match manifest {
         Some(Manifest {
             name, version, prose, ..

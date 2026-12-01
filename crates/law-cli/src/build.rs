@@ -1,15 +1,17 @@
-//! Embeds the built-in catalog: every file of `catalog/python/eager/` the loader reads, by its path from there.
+//! Embeds the built-in catalogs: every file of `catalog/<language>/<name>/` the loader reads, by its path from there.
 
 use std::env;
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-const CATALOGUE: &str = "../../catalog/python/eager";
+const CATALOGS: [(&str, &str); 2] = [
+    ("../../catalog/python/eager", "eager.rs"),
+    ("../../catalog/rust/eager", "rust_eager.rs"),
+];
 const MANIFEST: &str = "catalog.toml";
 const DIRS: [&str; 2] = ["rules", "profiles"];
 const YAML: &str = "yml";
-const OUT: &str = "eager.rs";
 const MANIFEST_DIR: &str = "CARGO_MANIFEST_DIR";
 const OUT_DIR: &str = "OUT_DIR";
 
@@ -42,7 +44,11 @@ fn yaml(dir: &Path, found: &mut Vec<PathBuf>) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
-    let root = var(MANIFEST_DIR)?.join(CATALOGUE);
+    CATALOGS.iter().try_for_each(|(dir, out)| embed(dir, out))
+}
+
+fn embed(dir: &str, out: &str) -> io::Result<()> {
+    let root = var(MANIFEST_DIR)?.join(dir);
     let mut files = vec![root.join(MANIFEST)];
     DIRS.iter().try_for_each(|dir| yaml(&root.join(dir), &mut files))?;
     files.sort();
@@ -59,6 +65,6 @@ fn main() -> io::Result<()> {
             ))
         })
         .collect::<io::Result<String>>()?;
-    fs::write(var(OUT_DIR)?.join(OUT), format!("&[\n{entries}]\n"))?;
+    fs::write(var(OUT_DIR)?.join(out), format!("&[\n{entries}]\n"))?;
     writeln!(io::stdout(), "cargo::rerun-if-changed={}", root.display())
 }

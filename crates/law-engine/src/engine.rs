@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use law_model::{Finding, Fix, Position, Rule, RuleId, Severity, Span, Tags};
+use law_model::{Finding, Fix, Language, Position, Rule, RuleId, Severity, Span, Tags};
 
 use crate::census::Census;
 use crate::digraph::Graph;
@@ -42,6 +42,11 @@ pub trait FileEngine: Sync {
 
     /// The findings of its rules in the file.
     fn check(&self, source: &Source<'_>, sink: &mut Sink);
+
+    /// Whether it reads files of a language: the engines over Python's outline read Python alone.
+    fn reads(&self, language: Language) -> bool {
+        language.is_python()
+    }
 }
 
 /// An engine that sees the whole run at once: an external tool over the paths of the run.

@@ -10,7 +10,9 @@ use ast_grep_language::{LanguageExt, SupportLang};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use law_config::{Loaded, Selection};
-use law_model::{Adoption, Catalogue, Check, Former, Kind, Profile, Report, RuleId, Safety, Stamp, Tags, Version};
+use law_model::{
+    Adoption, Catalogue, Check, Former, Kind, Language, Profile, Report, RuleId, Safety, Stamp, Tags, Version,
+};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -141,19 +143,20 @@ impl Run {
 
     fn file(&self, root: &Path, path: &Path) -> (Sink, Vec<Arc<Outline>>) {
         let mut sink = Sink::default();
+        let language = Language::of(path).unwrap_or_default();
         let engines: Vec<&dyn FileEngine> = self
             .files
             .iter()
             .map(AsRef::as_ref)
-            .filter(|engine| engine.admits(path))
+            .filter(|engine| engine.reads(language) && engine.admits(path))
             .collect();
-        let outlined = self.drawn() && self.ancestry.named(path).is_some();
+        let outlined = language.is_python() && self.drawn() && self.ancestry.named(path).is_some();
         if engines.is_empty() && !outlined {
             return (sink, Vec::new());
         }
         match Self::read(root, path) {
             Ok(text) => {
-                let tree = SupportLang::Python.ast_grep(&text);
+                let tree = crate::source::grammar(language).ast_grep(&text);
                 let source = Source {
                     path,
                     text: &text,
@@ -487,14 +490,19 @@ impl Run {
         let (mut sink, outlines, batch) = thread::scope(|scope| {
             let running = self.spawn(scope, &root, &starts);
             let started = Instant::now();
-            let (files, outlines) = walk.files.par_iter().map(|path| self.file(&root, path)).reduce(
-                || (Sink::default(), Vec::new()),
-                |(mut all, mut outlines), (one, more)| {
-                    all.absorb(one);
-                    outlines.extend(more);
-                    (all, outlines)
-                },
-            );
+            let (files, outlines) = walk
+                .files
+                .par_iter()
+                .chain(walk.others.par_iter())
+                .map(|path| self.file(&root, path))
+                .reduce(
+                    || (Sink::default(), Vec::new()),
+                    |(mut all, mut outlines), (one, more)| {
+                        all.absorb(one);
+                        outlines.extend(more);
+                        (all, outlines)
+                    },
+                );
             timings.push(Timing::new(PARSE, started.elapsed()));
             (files, outlines, self.joined(running, &mut timings))
         });

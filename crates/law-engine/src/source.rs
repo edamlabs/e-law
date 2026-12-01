@@ -39,3 +39,12 @@ impl Source<'_> {
         }
     }
 }
+
+/// The grammar a language's files are parsed with.
+#[must_use]
+pub fn grammar(language: law_model::Language) -> ast_grep_language::SupportLang {
+    match language {
+        law_model::Language::Python => ast_grep_language::SupportLang::Python,
+        law_model::Language::Rust => ast_grep_language::SupportLang::Rust,
+    }
+}

@@ -19,7 +19,7 @@ law-fix = { path = "crates/law-fix", version = "0.4.0" }
 law-report = { path = "crates/law-report", version = "0.4.0" }
 ast-grep-config = "=0.51.3"
 ast-grep-core = "=0.51.3"
-ast-grep-language = { version = "=0.51.3", default-features = false, features = ["tree-sitter-python"] }
+ast-grep-language = { version = "=0.51.3", default-features = false, features = ["tree-sitter-python", "tree-sitter-rust"] }
 clap = { version = "4.6.10", features = ["derive"] }
 globset = "0.4.22"
 ignore = "0.4.35"

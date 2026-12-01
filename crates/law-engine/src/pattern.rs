@@ -7,7 +7,7 @@ use ast_grep_config::{CombinedScan, GlobalRules, RuleConfig, SerializableRuleCon
 use ast_grep_core::NodeMatch;
 use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Edit, Fix, FixPolicy, PatternSpec, Rule, Safety};
+use law_model::{Edit, Fix, FixPolicy, Language, PatternSpec, Rule, Safety};
 use serde_json::Value;
 
 use crate::engine::{FileEngine, Sink};
@@ -17,7 +17,6 @@ use crate::source::{Source, Tree};
 
 const ID: &str = "id";
 const LANGUAGE: &str = "language";
-const PYTHON: &str = "python";
 const IMPORTS: &str = "imports";
 const IMPORT: &str = "import_statement";
 const FROM: &str = "import_from_statement";
@@ -56,7 +55,7 @@ impl PatternRule {
         if let Value::Object(map) = &mut value {
             map.remove(IMPORTS);
             map.insert(ID.to_owned(), Value::from(rule.id.as_str()));
-            map.insert(LANGUAGE.to_owned(), Value::from(PYTHON));
+            map.insert(LANGUAGE.to_owned(), Value::from(rule.language.name()));
         }
         let serializable: SerializableRuleConfig<SupportLang> =
             serde_json::from_value(value).map_err(|error| bad(error.to_string()))?;
@@ -230,7 +229,8 @@ impl PatternEngine {
                 bytes[at] = b'A';
                 bytes
             });
-            SupportLang::Python.ast_grep(String::from_utf8_lossy(&bytes))
+            crate::source::grammar(Language::of(source.path).unwrap_or_default())
+                .ast_grep(String::from_utf8_lossy(&bytes))
         })
     }
 }
@@ -240,11 +240,16 @@ impl FileEngine for PatternEngine {
         self.rules.iter().any(|rule| rule.scope.admits(path))
     }
 
+    fn reads(&self, language: Language) -> bool {
+        self.rules.iter().any(|rule| rule.rule.language == language)
+    }
+
     fn check(&self, source: &Source<'_>, sink: &mut Sink) {
+        let language = Language::of(source.path).unwrap_or_default();
         let admitted: Vec<&RuleConfig<SupportLang>> = self
             .rules
             .iter()
-            .filter(|rule| rule.scope.admits(source.path))
+            .filter(|rule| rule.rule.language == language && rule.scope.admits(source.path))
             .map(|rule| &rule.config)
             .collect();
         let scan = CombinedScan::new(admitted);

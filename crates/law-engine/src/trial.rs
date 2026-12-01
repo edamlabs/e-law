@@ -103,7 +103,8 @@ impl Proven {
     }
 
     fn checked(engines: &[Box<dyn FileEngine>], path: &Path, text: &str, sink: &mut Sink) {
-        let tree = SupportLang::Python.ast_grep(text);
+        let language = law_model::Language::of(path).unwrap_or_default();
+        let tree = crate::source::grammar(language).ast_grep(text);
         let source = Source {
             path,
             text,
@@ -111,7 +112,7 @@ impl Proven {
         };
         engines
             .iter()
-            .filter(|engine| engine.admits(path))
+            .filter(|engine| engine.reads(language) && engine.admits(path))
             .for_each(|engine| engine.check(&source, sink));
     }
 

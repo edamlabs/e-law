@@ -5,6 +5,7 @@ use crate::case::Cases;
 use crate::check::Check;
 use crate::fix::FixPolicy;
 use crate::id::{Former, RuleId};
+use crate::language::Language;
 use crate::message::Message;
 use crate::scope::Scope;
 use crate::severity::Severity;
@@ -37,4 +38,7 @@ pub struct Rule {
     /// The snippets that prove it.
     #[serde(default)]
     pub cases: Cases,
+    /// The language it judges: its catalog's, set at load.
+    #[serde(default, skip_serializing_if = "Language::is_python")]
+    pub language: Language,
 }

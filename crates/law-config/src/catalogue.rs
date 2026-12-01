@@ -1,4 +1,4 @@
-use law_model::Prose;
+use law_model::{Language, Prose};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +29,9 @@ pub struct Manifest {
     /// What stays prose, no engine checking it.
     #[serde(default)]
     pub prose: Vec<Prose>,
+    /// The language its rules judge; absent, Python.
+    #[serde(default)]
+    pub language: Language,
     /// The named sets its rules and prose may be tagged with (`set`): a registry, more added at will; absent, any set
     /// is let through.
     #[serde(default)]
