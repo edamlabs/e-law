@@ -819,7 +819,7 @@
 
 - id: ost.model-state-mirrors-tree
   message: "a layer's state branch in `models/` names only what exists in the tree it mirrors: each attribute of `<Dir>State` in `models/<layer>/<path>/state.py` is a module or a folder of `<layer>/<path>/`, never a ghost branch"
-  tags: {law: "22", set: OST, principle: Rooted}
+  tags: {law: "22", set: [OST, KATOPTRON], principle: Rooted}
   scope:
     include: ["src/*/models/*/state.py", "src/*/models/*/**/state.py"]
     exclude: ["src/*/models/infra/state.py", "src/*/models/api/state.py", "src/*/models/providers/state.py", "src/*/models/logic/infra/state.py"]
@@ -909,7 +909,7 @@
 
 - id: ost.tests-mirror-src
   message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, mirrors nothing)"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: tree
@@ -955,7 +955,7 @@
 
 - id: ost.ops-names
   message: "a function of `ops/<category>.py` carries the category's own word as prefix, never its verb: `ops/lexical.py` holds `lexical_fold`, `ops/parser.py` `parser_date`, `ops/file.py` `file_scan`, never `fold`, `parse_date`; a function that belongs to another category moves to that category's module"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, GENOS], principle: Rooted}
   scope:
     include: ["src/*/ops/*.py"]
   severity: error
@@ -979,7 +979,7 @@
 
 - id: ost.ops-names-nested
   message: "a function of a stratified category, `ops/<category>/<what>.py`, carries the category then the module: `ops/pattern/date.py` holds `pattern_date`, `pattern_date_years`, never `date_years` nor `parse_date`"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, GENOS], principle: Rooted}
   scope:
     include: ["src/*/ops/*/*.py"]
   severity: error
@@ -999,7 +999,7 @@
 
 - id: ost.ops-category
   message: "a module or a folder of `ops/` names a category of the house's closed registry (algorithm, compose, crypto, file, hash, image, lexical, parser, pattern, registry, snap, tui, wrappers — e-arkhetypo common, docs/index.md): `ops/parser.py`, `ops/pattern/`, never `ops/net.py`, `ops/money.py` or `ops/text.py`; what a module holds joins the category it is, and a new category is a decision recorded in the registry first, then declared in `[tool.law.profiles.op] categories` (`[profiles.op]` in law.toml)"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, GENOS], principle: Rooted}
   scope:
     include: ["src/**"]
   severity: error
@@ -1022,7 +1022,7 @@
 
 - id: ost.ops-class
   message: "a class of `ops/<category>.py` carries its category as surname, in PascalCase: `ops/parser.py` holds `DateParser`, `ops/file.py` `<X>File`, `ops/snap.py` `GallerySnap`; a class of another category moves to that category's module"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, GENOS], principle: Rooted}
   scope:
     include: ["src/*/ops/*.py"]
   severity: warning
@@ -1044,7 +1044,7 @@
 
 - id: ost.ops-class-nested
   message: "a class of a stratified category, `ops/<category>/<name>.py`, still carries the category as surname: `ops/pattern/date.py` holds `DatePattern`, never `DateParser` nor `Date`"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, GENOS], principle: Rooted}
   scope:
     include: ["src/*/ops/*/*.py"]
   severity: warning
@@ -1061,7 +1061,7 @@
         code: "class DateParser: ...\n"
 
 - id: ost.agnostic-outside-ops
-  message: "agnostic logic lives in `ops/`: hashing, encoding, Unicode folding and keyed digests read no domain, and written in the business they are written twice, a text fold here and a digest there, each a little different; move the tool to its category, `ops/hash.py`, `ops/crypto.py`, `ops/lexical.py`, and call it — but a digest or a key already persisted, sent or checkpointed must not change a byte when it moves"
+  message: "agnostic logic lives in `ops/`: hashing, Unicode folding, compression and keyed digests read no domain (a bare `base64` call at a wire border is no tool, and is let through), and written in the business they are written twice, a text fold here and a digest there, each a little different; move the tool to its category, `ops/hash.py`, `ops/crypto.py`, `ops/lexical.py`, and call it — but a digest or a key already persisted, sent or checkpointed must not change a byte when it moves"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**/*.py"]
@@ -1072,9 +1072,9 @@
     rule:
       any:
         - kind: import_statement
-          has: {kind: dotted_name, regex: '^(hashlib|hmac|base64|binascii|unicodedata|zlib)$'}
+          has: {kind: dotted_name, regex: '^(hashlib|hmac|unicodedata|zlib)$'}
         - kind: import_from_statement
-          has: {field: module_name, regex: '^(hashlib|hmac|base64|binascii|unicodedata|zlib)$'}
+          has: {field: module_name, regex: '^(hashlib|hmac|unicodedata|zlib)$'}
   fix: {safety: none, reason: "some digests are persisted, sent or checkpointed and must not change a byte; which tool joins which category is read from what it does"}
   cases:
     valid:
@@ -1082,6 +1082,8 @@
         code: "import hashlib\n\n\ndef hash_content(data: bytes) -> str: ...\n"
       - path: src/pkg/logic/forms/fold.py
         code: "from pkg.ops.lexical import lexical_fold\n"
+      - path: src/pkg/providers/drivers/gate/identity/jwks/driver.py
+        code: "import base64\n"
     invalid:
       - path: src/pkg/logic/forms/fold.py
         code: "import unicodedata\n"

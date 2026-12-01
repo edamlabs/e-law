@@ -136,6 +136,29 @@ pub enum Fault {
         /// What it lacks, in words.
         lacking: String,
     },
+    /// One field of a kind declared both under `[profiles.<kind>]` and under its set's section (`genos`,
+    /// `katoptron`): one source only.
+    #[error("{}: `{field}` of kind `{kind}` is declared under both [profiles.{kind}] and [{section}]: keep one", path.display())]
+    TwoSources {
+        /// The configuration file.
+        path: PathBuf,
+        /// The kind.
+        kind: Kind,
+        /// The field.
+        field: String,
+        /// The set's section that names it again.
+        section: String,
+    },
+    /// A `set` tag the catalogue's registry of sets does not hold.
+    #[error("{}: {owner} is tagged set `{set}`, which the catalogue's `sets` does not register", path.display())]
+    UnknownSet {
+        /// Where the tag is written.
+        path: PathBuf,
+        /// The rule, or the prose, that carries it.
+        owner: String,
+        /// The set.
+        set: String,
+    },
     /// A built-in catalogue name nothing provides.
     #[error("{}: no built-in catalogue is named `{name}`", path.display())]
     UnknownCatalogue {
@@ -263,6 +286,22 @@ impl Fault {
                 rule,
                 lacking,
             },
+            Self::UnknownSet { path, owner, set } => Self::UnknownSet {
+                path: path.rooted(root),
+                owner,
+                set,
+            },
+            Self::TwoSources {
+                path,
+                kind,
+                field,
+                section,
+            } => Self::TwoSources {
+                path: path.rooted(root),
+                kind,
+                field,
+                section,
+            },
             untouched @ (Self::DuplicateRule { .. }
             | Self::DuplicateFormer { .. }
             | Self::DuplicateProfile { .. }
@@ -348,7 +387,11 @@ impl Rooted for Fault {
                 kind,
                 name,
             },
-            case @ (Self::FilesCase { .. } | Self::CodeCase { .. } | Self::Unproven { .. }) => case.rooted_case(root),
+            case @ (Self::FilesCase { .. }
+            | Self::CodeCase { .. }
+            | Self::Unproven { .. }
+            | Self::UnknownSet { .. }
+            | Self::TwoSources { .. }) => case.rooted_case(root),
             Self::UnknownCatalogue { path, name } => Self::UnknownCatalogue {
                 path: path.rooted(root),
                 name,

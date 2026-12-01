@@ -1185,7 +1185,7 @@
 
 - id: natures.models-layer
   message: "the first level of `models/` is a layer's own, `models/<layer>.py` or `models/<layer>/` (providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, and those the project adds in `[tool.law.profiles.model] categories`), or `shared/` — a port's values live under the layer it serves (`models/providers/<category>.py`), never `models/ports/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: tree
@@ -1210,7 +1210,7 @@
 
 - id: natures.shared-spread
   message: "a model in `models/shared/` is read by more than one layer (engines, processors, providers, logic, api, cli): what one layer reads belongs in `models/<layer>.py`, or beside its entity"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: graph
@@ -1241,7 +1241,7 @@
 
 - id: natures.shared-serves
   message: "a shared model says at the top how many entities of the project it serves: its docstring ends `Serves <n> entities: a, b.`, the entities that read it (the folder right under the source package; `models/` and `ports/` serve, they are never served; a package of `shared/` counted whole)"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: graph
@@ -1290,7 +1290,7 @@
 
 - id: natures.model-own
   message: "what one entity alone reads never sits in `models/`: a layer's model that only its own layer reads goes beside the entity that reads it, as its companion (`models.py`, `bank.py`); a layer's own module (`models/<layer>.py`), its common base and its state branch stay"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   scope:
     exclude: ["src/*/models/shared/**", "src/*/models/*.py", "**/base.py", "**/state.py"]
   severity: error
@@ -1737,7 +1737,7 @@
 
 - id: natures.driver-category
   message: "the folders directly under `providers/drivers/` are the house's provider categories (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category (an `insurer`) is the project's own, added in `[tool.law.profiles.driver] categories = [...]` in pyproject.toml (`[profiles.driver]` in law.toml) before its folder appears; the declared list extends the default"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, GENOS], principle: Rooted}
   severity: error
   check:
     engine: tree
@@ -1758,7 +1758,7 @@
 
 - id: natures.adapter-category
   message: "the folders directly under `providers/adapters/` are the house's provider categories (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category is the project's own, added in `[tool.law.profiles.adapter] categories = [...]` in pyproject.toml (`[profiles.adapter]` in law.toml) before its folder appears; the declared list extends the default"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, GENOS], principle: Rooted}
   severity: error
   check:
     engine: tree
@@ -1774,30 +1774,95 @@
       - files:
           src/pkg/providers/adapters/watch/kafka.py: "class KafkaAdapter: ...\n"
 
-- id: natures.ports-category
-  message: "the folders of `ports/providers/` mirror the provider categories (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds): a port folder no category bears is a capability nothing provides, or a category left undeclared; the other direction is not asked, a category may offer no port of its own (an `http` base)"
-  tags: {law: "1", set: OST, principle: Rooted}
+- id: natures.mirror-order
+  message: "a KATOPTRON tree mirroring the providers splits by the providers' own next level first — `providers/base.py`, `providers/drivers.py` or `drivers/`, `providers/adapters.py` or `adapters/`, `state.py` — and only then, under `drivers/` and `adapters/`, by the categories; never `ports/providers/<category>.py` straight under the layer"
+  tags: {law: "1", set: [NATURES, KATOPTRON, GENOS], principle: Rooted}
   severity: warning
   check:
     engine: tree
-    dirs: ["src/*/ports/providers"]
-    only: ["*/"]
-    categories: [driver, adapter]
-  fix: {safety: none, reason: "whether the port folder is a real capability whose providers' category is missing from the declaration, or a stray folder, is the author's to say"}
+    dirs: ["src/*/models/providers", "src/*/ports/providers", "src/*/api/lifespan/providers"]
+    only: ["[!_]*/", "[!_]*.py"]
+    categories: [nature, joint]
+  fix: {safety: none, reason: "which nature a category's module serves, and the split it takes, is the author's to say"}
   cases:
     valid:
       - files:
-          src/pkg/ports/providers/store/database.py: "class DatabasePort: ...\n"
-          src/pkg/ports/providers/document/markdown.py: "class MarkdownPort: ...\n"
+          src/pkg/api/lifespan/providers/base.py: "class ProviderStack: ...\n"
+          src/pkg/api/lifespan/providers/drivers.py: "def open_drivers(): ...\n"
+          src/pkg/api/lifespan/providers/adapters.py: "def open_adapters(): ...\n"
+      - files:
+          src/pkg/ports/providers/drivers/store.py: "class DatabasePort: ...\n"
           src/pkg/ports/providers/base.py: "class ProviderPort: ...\n"
     invalid:
       - files:
-          src/pkg/ports/providers/store/database.py: "class DatabasePort: ...\n"
-          src/pkg/ports/providers/service/job.py: "class JobPort: ...\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+
+- id: natures.mirror-drivers
+  message: "the mirror of a GENOS layer inherits its categories: under `models/`, `ports/` or `api/lifespan/` `providers/drivers/`, a module or folder is a declared driver category (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`"
+  tags: {law: "1", set: [NATURES, KATOPTRON, GENOS], principle: Rooted}
+  severity: warning
+  check:
+    engine: tree
+    dirs: ["src/*/models/providers/drivers", "src/*/ports/providers/drivers", "src/*/api/lifespan/providers/drivers"]
+    only: ["[!_]*/", "[!_]*.py"]
+    categories: [driver, joint]
+  fix: {safety: none, reason: "whether the category is real and joins the declaration, or the module belongs under one already declared, is the author's to say"}
+  cases:
+    profiles:
+      driver: {categories: [insurer]}
+    valid:
+      - files:
+          src/pkg/ports/providers/drivers/store.py: "class DatabasePort: ...\n"
+          src/pkg/ports/providers/drivers/insurer.py: "class IssuePort: ...\n"
+          src/pkg/models/providers/drivers/base.py: "class Spec: ...\n"
+    invalid:
+      - files:
+          src/pkg/ports/providers/drivers/service.py: "class WebPort: ...\n"
+
+- id: natures.mirror-adapters
+  message: "the mirror of a GENOS layer inherits its categories: under `models/`, `ports/` or `api/lifespan/` `providers/adapters/`, a module or folder is a declared adapter category (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`"
+  tags: {law: "1", set: [NATURES, KATOPTRON, GENOS], principle: Rooted}
+  severity: warning
+  check:
+    engine: tree
+    dirs: ["src/*/models/providers/adapters", "src/*/ports/providers/adapters", "src/*/api/lifespan/providers/adapters"]
+    only: ["[!_]*/", "[!_]*.py"]
+    categories: [adapter, joint]
+  fix: {safety: none, reason: "whether the category is real and joins the declaration, or the module belongs under one already declared, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/ports/providers/adapters/document.py: "class MarkdownPort: ...\n"
+    invalid:
+      - files:
+          src/pkg/ports/providers/adapters/watch.py: "class WatchPort: ...\n"
+
+- id: natures.lifespan-mirror
+  message: "`api/lifespan/` mirrors the entities it opens: its first level is a layer (`providers`, `engines`, `processors`, `logic`…, as `<layer>.py` or `<layer>/`) or a name the project declares in `[tool.law.katoptron.lifespan] extra` (`base`, `root`); a module named for anything else is a piece of the root nobody can find"
+  tags: {law: "22", set: [NATURES, KATOPTRON], principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/api/lifespan"]
+    only: ["[!_]*/", "[!_]*.py"]
+    categories: [lifespan]
+  fix: {safety: none, reason: "which entity a lifespan module opens is the author's to say"}
+  cases:
+    profiles:
+      lifespan: {categories: [base, root]}
+    valid:
+      - files:
+          src/pkg/api/lifespan/base.py: "class ProviderStack: ...\n"
+          src/pkg/api/lifespan/root.py: "def seal(): ...\n"
+          src/pkg/api/lifespan/providers/base.py: "def open_providers(): ...\n"
+          src/pkg/api/lifespan/logic.py: "def open_logic(): ...\n"
+    invalid:
+      - files:
+          src/pkg/api/lifespan/sealed.py: "def seal(): ...\n"
 
 - id: natures.ports-layer
   message: "the first level of `ports/` is a layer the ports serve (providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, and those the project adds in `[tool.law.profiles.port] categories`), as `<layer>.py` or `<layer>/`: never a capability or a brand at the root (`ports/database.py` goes to `ports/providers/store.py`)"
-  tags: {law: "1", set: OST, principle: Rooted}
+  tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: tree

@@ -32,6 +32,7 @@ pub struct TreeRule {
     spec: TreeSpec,
     safety: Option<Safety>,
     declared: BTreeSet<String>,
+    cap: Option<u32>,
     company: Option<Company>,
 }
 
@@ -171,6 +172,16 @@ impl TreeRule {
     /// The names `only` looks at that no declared category bears, each a finding at the folder itself; none when the
     /// project declares no category.
     fn categories(&self, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        if let Some(cap) = self
+            .cap
+            .filter(|cap| usize::try_from(*cap).is_ok_and(|cap| self.declared.len() > cap))
+        {
+            let detail = format!(
+                "{} categories declared, over the cap of {cap}: a GENOS tree holds a closed list, and a new category is a decision",
+                self.declared.len()
+            );
+            sink.report(&self.rule, dir, Sink::origin(), Some(&detail), None);
+        }
         entries
             .iter()
             .filter(|_| !self.declared.is_empty())
@@ -343,6 +354,12 @@ impl TreeRule {
                 .filter_map(|kind| profiles.get(kind))
                 .flat_map(|profile| profile.categories.iter().cloned())
                 .collect(),
+            cap: spec
+                .categories
+                .iter()
+                .filter_map(|kind| profiles.get(kind))
+                .filter_map(|profile| profile.thresholds.get("cap").copied())
+                .min(),
             company: spec.companions.as_ref().map(|companions| {
                 let profile = profiles.get(&companions.kind);
                 Company {
