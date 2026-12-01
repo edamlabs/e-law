@@ -37,6 +37,10 @@ impl Markdown<'_> {
         .collect();
         writeln!(out, "{}", parts.join(" · "))?;
         writeln!(out)?;
+        if let Some(notice) = self.report.levels() {
+            writeln!(out, "{notice}")?;
+            writeln!(out)?;
+        }
         if let Some(notice) = self.report.adoption() {
             writeln!(out, "{notice}")?;
             writeln!(out)?;

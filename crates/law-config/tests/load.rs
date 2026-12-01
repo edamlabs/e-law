@@ -246,7 +246,7 @@ fn load_missing_catalogue_directory_is_a_fault() -> Outcome {
     let tmp = tempfile::tempdir()?;
     let faults = faults_of(tmp.path(), "catalogues = [\"absent/\"]\n", &[])?;
     assert!(
-        matches!(faults.as_slice(), [Fault::Io { path, .. }] if path.ends_with("catalogue.toml")),
+        matches!(faults.as_slice(), [Fault::Io { path, .. }] if path.ends_with("catalog.toml")),
         "{faults:?}"
     );
     Ok(())
@@ -507,11 +507,11 @@ fn load_a_fault_inside_a_bundled_rule_file_is_placed_by_the_bundles_name() -> Ou
 
 #[test]
 fn load_a_fault_inside_a_bundled_manifest_or_profile_is_placed_by_the_bundles_name() -> Outcome {
-    let manifest = bundled_faults(&[("catalogue.toml", "name = 1\n")])?;
+    let manifest = bundled_faults(&[("catalog.toml", "name = 1\n")])?;
     assert!(
         manifest
             .iter()
-            .all(|fault| fault.to_string().starts_with("eager:catalogue.toml")),
+            .all(|fault| fault.to_string().starts_with("eager:catalog.toml")),
         "{manifest:?}"
     );
     let profile = bundled_faults(&[
@@ -549,7 +549,7 @@ fn load_a_bundle_without_its_manifest_is_a_fault_naming_it() -> Outcome {
     assert!(
         faults
             .iter()
-            .any(|fault| fault.to_string().contains("eager:catalogue.toml")),
+            .any(|fault| fault.to_string().contains("eager:catalog.toml")),
         "{faults:?}"
     );
     Ok(())

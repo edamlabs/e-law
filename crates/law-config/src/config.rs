@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use law_model::{Adoption, Kind, Overrides, RuleId, Selector};
+use law_model::{Adoption, Kind, Level, Overrides, RuleId, Selector};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
@@ -33,9 +33,9 @@ pub struct Config {
     /// The directories checked, from the project root.
     #[serde(default = "Config::here")]
     pub roots: Vec<PathBuf>,
-    /// The catalogues loaded, in order; a later one extends the earlier.
-    #[serde(default)]
-    pub catalogues: Vec<Source>,
+    /// The catalogs loaded, in order; a later one extends the earlier. `catalogues` is its former name.
+    #[serde(default, alias = "catalogues")]
+    pub catalog: Vec<Source>,
     /// The rules selected.
     #[serde(default = "Config::all")]
     pub select: Vec<Selector>,
@@ -48,6 +48,14 @@ pub struct Config {
     /// Per profile kind, the values overridden.
     #[serde(default)]
     pub profiles: BTreeMap<Kind, Overrides>,
+    /// Each rule's level as the project sets it, by selector, as ty's `[tool.ty.rules]`: `"ignore"`, `"warn"`,
+    /// `"error"`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub rules: BTreeMap<String, Level>,
+    /// `rules` read: each key as a selector, at load.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub levels: Vec<(Selector, Level)>,
     /// A declared, dated adoption: until its day, `law.pragma` and the rules it names report as warnings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adopt: Option<Adoption>,
@@ -182,6 +190,19 @@ impl Config {
     /// The sets' sections folded into the profiles they view: a GENOS tree's categories and cap, a KATOPTRON tree's
     /// extra names; a field the kind's own `[profiles.<kind>]` names too is refused.
     fn folded(mut self, path: &Path) -> Result<Self, Fault> {
+        self.levels = self
+            .rules
+            .iter()
+            .map(|(key, level)| {
+                key.parse::<Selector>()
+                    .map(|selector| (selector, *level))
+                    .map_err(|invalid| Fault::Invalid {
+                        path: path.to_owned(),
+                        line: None,
+                        invalid,
+                    })
+            })
+            .collect::<Result<_, _>>()?;
         let two = |kind: &Kind, field: &str, section: &str| Fault::TwoSources {
             path: path.to_owned(),
             kind: kind.clone(),
@@ -230,12 +251,14 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             roots: Self::here(),
-            catalogues: Vec::new(),
+            catalog: Vec::new(),
             select: Self::all(),
             ignore: Vec::new(),
             exceptions: None,
             profiles: BTreeMap::new(),
             adopt: None,
+            rules: BTreeMap::new(),
+            levels: Vec::new(),
             genos: BTreeMap::new(),
             katoptron: BTreeMap::new(),
         }

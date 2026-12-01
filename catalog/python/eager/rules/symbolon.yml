@@ -592,25 +592,27 @@
       - "class Handle:\n    def __del__(self) -> None:\n        self.close()\n"
 
 - id: symbolon.port-suffix
-  message: "a capability port is named for what the world offers and ends in Port: `DatabasePort`, never `PostgresPort` nor `Database`"
+  message: "every port ends in Port — a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), and the base of a nature too (`EnginePort`, `ProcessorPort`, `ProviderPort`, never `Engine`): no base is exempt; rename the class and every import of it"
   tags: {law: "9", set: SYMBOLON, principle: Expressive}
   scope:
-    include: ["src/*/ports/*.py"]
-  severity: warning
+    include: ["src/*/ports/**/*.py"]
+  severity: error
   check:
     engine: pattern
     rule:
       kind: class_definition
       has: {field: superclasses, regex: '\bProtocol\b'}
       not:
-        has: {field: name, regex: '(Port|^Provider)$'}
+        has: {field: name, regex: 'Port$'}
   fix: {safety: none, reason: "a rename rewrites every importer and every implementer, and the capability's name is the author's to choose"}
   cases:
     valid:
       - path: src/pkg/ports/database.py
         code: "from typing import Protocol\n\n\nclass DatabasePort(Protocol): ...\n"
-      - path: src/pkg/ports/provider.py
-        code: "from typing import Protocol\n\n\nclass Provider(Protocol): ...\n"
+      - path: src/pkg/ports/processors.py
+        code: "from typing import Protocol\n\n\nclass ProcessorPort(Protocol): ...\n\n\nclass GraphProcessorPort(ProcessorPort, Protocol): ...\n"
+      - path: src/pkg/ports/providers/document.py
+        code: "from typing import Protocol\n\n\nclass IpidPort(Protocol): ...\n\n\nclass DocPort(Protocol): ...\n"
       - path: src/pkg/ports/database.py
         code: "from typing import Protocol\n\n\nclass DatabasePort(Protocol): ...\n\n\nclass Row:\n    id: int\n"
       - path: src/pkg/logic/minutes/ports.py
@@ -620,6 +622,39 @@
         code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
       - path: src/pkg/ports/database.py
         code: "import typing\n\n\nclass PostgresDriver(Provider, typing.Protocol): ...\n"
+      - path: src/pkg/ports/engines.py
+        code: "from typing import Protocol\n\n\nclass Engine(Protocol): ...\n"
+      - path: src/pkg/ports/provider.py
+        code: "from typing import Protocol\n\n\nclass Provider(Protocol): ...\n"
+      - path: src/pkg/ports/providers/store.py
+        code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
+
+- id: symbolon.protocol-home
+  message: "a Protocol always lives in a ports module, wherever it sits — the project's `ports/`, a package's `ports.py`, a mirror's `ports.py` (`api/lifespan/providers/ports.py`): a Protocol in `base.py`, `models.py` or an entity's module is a shape hidden where no one looks for it"
+  tags: {law: "9", set: SYMBOLON, principle: Expressive}
+  scope:
+    include: ["src/**/*.py"]
+    exclude: ["src/**/ports.py", "src/*/ports/**", "src/*/infra/**"]
+  severity: error
+  check:
+    engine: pattern
+    rule:
+      kind: class_definition
+      has: {field: superclasses, regex: '\bProtocol\b'}
+  fix: {safety: none, reason: "the Protocol moves to the ports module beside its readers and every importer follows; which ports module is the author's to say"}
+  cases:
+    valid:
+      - path: src/pkg/api/lifespan/providers/ports.py
+        code: "from typing import Protocol\n\n\nclass BuiltPort(Protocol): ...\n"
+      - path: src/pkg/ports/engines.py
+        code: "from typing import Protocol\n\n\nclass EnginePort(Protocol): ...\n"
+      - path: src/pkg/infra/opened.py
+        code: "from typing import Protocol\n\n\nclass Named(Protocol): ...\n"
+    invalid:
+      - path: src/pkg/api/lifespan/providers/base.py
+        code: "from typing import Protocol\n\n\nclass Built(Protocol): ...\n"
+      - path: src/pkg/engines/cache/engine.py
+        code: "import typing\n\n\nclass Store(typing.Protocol): ...\n\n\nclass CacheEngine: ...\n"
 
 - id: symbolon.isdecimal
   message: "`str.isdigit()` accepts what `int()` refuses — superscripts and other digit marks (`'²'.isdigit()` is true, `int('²')` raises): a test that guards a number reads `isdecimal()`, the exact set `int()` parses"

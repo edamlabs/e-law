@@ -86,7 +86,7 @@ fn catalogue_without_manifest_is_an_io_fault_naming_it() -> Outcome {
     write(tmp.path(), "c/rules/x.yml", RULE)?;
     let faults = catalogue(&tmp.path().join("c")).err().ok_or("loaded")?;
     assert!(
-        matches!(faults.as_slice(), [Fault::Io { path, .. }] if path.ends_with("catalogue.toml")),
+        matches!(faults.as_slice(), [Fault::Io { path, .. }] if path.ends_with("catalog.toml")),
         "{faults:?}"
     );
     Ok(())

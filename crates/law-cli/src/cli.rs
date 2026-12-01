@@ -40,6 +40,8 @@ pub enum Command {
     Report(ReportArgs),
     /// Count the rules by the values of a tag, and list what stays prose.
     Coverage(CoverageArgs),
+    /// The catalogs: those installed, one's contents, the configuration's verified.
+    Catalog(CatalogArgs),
     /// Scaffold the exceptions a project owes.
     #[command(subcommand)]
     Exceptions(ExceptionsCommand),
@@ -56,9 +58,26 @@ pub struct ProjectArgs {
     /// The rules ignored, replacing the configuration's; a comma list or a repeated flag.
     #[arg(long, value_delimiter = ',')]
     pub ignore: Vec<Selector>,
+    /// The rules whose findings are errors, over the configuration's `[rules]`; a comma list or a repeated flag.
+    #[arg(long, value_delimiter = ',')]
+    pub error: Vec<Selector>,
+    /// The rules whose findings are warnings, over the configuration's `[rules]`; a comma list or a repeated flag.
+    #[arg(long, value_delimiter = ',')]
+    pub warn: Vec<Selector>,
     /// The configuration file, instead of the one discovered from the working directory.
     #[arg(long)]
     pub config: Option<PathBuf>,
+}
+
+/// How `law check` turns its findings into an exit code, as ty does.
+#[derive(Debug, Args)]
+pub struct Exits {
+    /// Exit 0 whatever is found; a fault still exits 2.
+    #[arg(long, conflicts_with = "error_on_warning")]
+    pub exit_zero: bool,
+    /// Exit 1 on any finding, a warning included.
+    #[arg(long)]
+    pub error_on_warning: bool,
 }
 
 /// The arguments of `law check`.
@@ -67,6 +86,9 @@ pub struct ProjectArgs {
 pub struct CheckArgs {
     /// The paths checked; none, the configured roots.
     pub paths: Vec<PathBuf>,
+    /// How the exit code reads the findings.
+    #[command(flatten)]
+    pub exits: Exits,
     /// The project and the selection.
     #[command(flatten)]
     pub project: ProjectArgs,
@@ -92,7 +114,7 @@ pub struct TestArgs {
     #[command(flatten)]
     pub project: ProjectArgs,
     /// The catalogues tested, built-in names or directories, replacing the configuration's; no configuration needed.
-    #[arg(long = "catalogue")]
+    #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the trials are written: text or json.
     #[arg(long, default_value_t = Format::Text)]
@@ -108,11 +130,39 @@ pub struct RuleArgs {
     #[command(flatten)]
     pub project: ProjectArgs,
     /// The catalogues read, built-in names or directories, replacing the configuration's; no configuration needed.
-    #[arg(long = "catalogue")]
+    #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the rule is written: text or json.
     #[arg(long, default_value_t = Format::Text)]
     pub output_format: Format,
+}
+
+/// The arguments of `law catalog`.
+#[derive(Debug, Args)]
+pub struct CatalogArgs {
+    /// What it does.
+    #[command(subcommand)]
+    pub command: CatalogCommand,
+    /// The project and the selection.
+    #[command(flatten)]
+    pub project: ProjectArgs,
+    /// How it is written: text or json.
+    #[arg(long, global = true, default_value_t = Format::Text)]
+    pub output_format: Format,
+}
+
+/// What `law catalog` does.
+#[derive(Debug, Subcommand)]
+pub enum CatalogCommand {
+    /// Every catalog it can load: built-in, and installed in the project's venv or the tool's environment.
+    List,
+    /// One catalog's contents: its version, rules by set, profiles.
+    Show {
+        /// The catalog's name, or a directory.
+        name: String,
+    },
+    /// The configuration's catalogs, loaded, each with its digest.
+    Verify,
 }
 
 /// What `law exceptions` does.
@@ -139,7 +189,7 @@ pub struct ProfileArgs {
     #[command(flatten)]
     pub project: ProjectArgs,
     /// The catalogues read, built-in names or directories, replacing the configuration's; no configuration needed.
-    #[arg(long = "catalogue")]
+    #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the profiles are written: text or json.
     #[arg(long, default_value_t = Format::Text)]
@@ -166,7 +216,7 @@ pub struct CoverageArgs {
     #[command(flatten)]
     pub project: ProjectArgs,
     /// The catalogues counted, built-in names or directories, replacing the configuration's; no configuration needed.
-    #[arg(long = "catalogue")]
+    #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the table is written: text, md or json.
     #[arg(long, default_value_t = Table::Text)]

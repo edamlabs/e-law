@@ -202,8 +202,8 @@ impl CheckArgs {
             .report
             .findings
             .iter()
-            .any(|finding| finding.severity == Severity::Error);
-        match (faults.is_empty(), failed) {
+            .any(|finding| self.exits.error_on_warning || finding.severity == Severity::Error);
+        match (faults.is_empty(), failed && !self.exits.exit_zero) {
             (false, _) => Err(opened.faults(faults)),
             (true, true) => Ok(Exit::Findings),
             (true, false) => Ok(Exit::Clean),

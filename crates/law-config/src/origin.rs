@@ -2,7 +2,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::catalogue::{MANIFEST, PROFILES, RULES, YAML};
+use crate::catalogue::{LEGACY, MANIFEST, PROFILES, RULES, YAML};
 use crate::fault::Fault;
 
 const NAMED: &str = ":";
@@ -80,7 +80,13 @@ impl Set {
     /// The files of a catalogue directory, and the faults met reading them.
     pub(crate) fn read(dir: &Path) -> (Self, Vec<Fault>) {
         let mut faults = Vec::new();
-        let paths: Vec<PathBuf> = std::iter::once(dir.join(MANIFEST))
+        let legacy = dir.join(LEGACY);
+        let manifest = if !dir.join(MANIFEST).is_file() && legacy.is_file() {
+            legacy
+        } else {
+            dir.join(MANIFEST)
+        };
+        let paths: Vec<PathBuf> = std::iter::once(manifest)
             .chain(
                 [RULES, PROFILES]
                     .iter()

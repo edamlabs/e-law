@@ -2,12 +2,14 @@
 
 mod asked;
 mod builtin;
+mod catalog;
 mod check;
 mod cli;
 mod commit;
 mod coverage;
 mod exceptions;
 mod exit;
+mod installed;
 mod mirror;
 mod profile;
 mod project;
@@ -32,6 +34,7 @@ fn main() -> ExitCode {
         Command::Report(args) => args.run().into(),
         Command::Coverage(args) => args.run().into(),
         Command::Profile(args) => args.run().into(),
+        Command::Catalog(args) => args.run().into(),
         Command::Exceptions(ExceptionsCommand::Init(args)) => args.run().into(),
     }
 }

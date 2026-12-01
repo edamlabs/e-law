@@ -1798,7 +1798,7 @@
           src/pkg/models/providers/drivers/store.py: "class Row: ...\n"
 
 - id: natures.mirror-order
-  message: "`api/lifespan/providers/` mirrors concretions, where a provider's nature matters: it splits by the providers' own next level first — `base.py`, `drivers.py` or `drivers/`, `adapters.py` or `adapters/`, `state.py` — and only then, under `drivers/` and `adapters/`, by the categories; `ports/` and `models/` are cut by category, for a port does not know which nature meets it"
+  message: "`api/lifespan/providers/` mirrors concretions, where a provider's nature matters: it splits by the providers' own next level first — `base.py`, `drivers.py` or `drivers/`, `adapters.py` or `adapters/`, `state.py`, and `ports.py` (a Protocol always lives in a ports module) — and only then, under `drivers/` and `adapters/`, by the categories; `ports/` and `models/` are cut by category, for a port does not know which nature meets it"
   tags: {law: "1", set: [NATURES, KATOPTRON, GENOS], principle: Rooted}
   severity: warning
   check:
@@ -1818,6 +1818,8 @@
     invalid:
       - files:
           src/pkg/api/lifespan/providers/store.py: "def open_store(): ...\n"
+      - files:
+          src/pkg/api/lifespan/providers/built.py: "class Built: ...\n"
 
 - id: natures.mirror-drivers
   message: "the mirror of a GENOS layer inherits its categories: under `api/lifespan/providers/drivers/`, a module or folder is a declared driver category (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`"

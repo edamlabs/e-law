@@ -42,7 +42,9 @@ impl Environment {
         Some(format!("{major}{DOT}{minor}"))
     }
 
-    fn sites(venv: &Path) -> Vec<PathBuf> {
+    /// The site-packages of a virtual environment, canonical, in order.
+    #[must_use]
+    pub fn sites(venv: &Path) -> Vec<PathBuf> {
         let mut sites: Vec<PathBuf> = LIBS
             .iter()
             .filter_map(|lib| fs::read_dir(venv.join(lib)).ok())
