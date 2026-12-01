@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use law_config::Source;
-use law_model::Selector;
+use law_model::{Kind, Selector};
 use law_report::{Format, Output, Table};
 
 use crate::asked::Asked;
@@ -40,6 +40,8 @@ pub enum Command {
     Report(ReportArgs),
     /// Count the rules by the values of a tag, and list what stays prose.
     Coverage(CoverageArgs),
+    /// Print the profiles a project runs: the catalogue's defaults with the project's own, each entry with its origin.
+    Profile(ProfileArgs),
 }
 
 /// The project a command works on, and the rules it selects.
@@ -106,6 +108,22 @@ pub struct RuleArgs {
     #[arg(long = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the rule is written: text or json.
+    #[arg(long, default_value_t = Format::Text)]
+    pub output_format: Format,
+}
+
+/// The arguments of `law profile`.
+#[derive(Debug, Args)]
+pub struct ProfileArgs {
+    /// The kinds shown; none, every kind a catalogue declares.
+    pub kinds: Vec<Kind>,
+    /// The project and the selection.
+    #[command(flatten)]
+    pub project: ProjectArgs,
+    /// The catalogues read, built-in names or directories, replacing the configuration's; no configuration needed.
+    #[arg(long = "catalogue")]
+    pub catalogues: Vec<Source>,
+    /// How the profiles are written: text or json.
     #[arg(long, default_value_t = Format::Text)]
     pub output_format: Format,
 }
