@@ -958,34 +958,44 @@
       - files:
           src/pkg/ops/text/fold.py: "def fold_text(text: str) -> str: ...\n"
 
-- id: ost.ops-operator
-  message: "a class of `ops/<category>.py` is `<Category>Operator`, its methods async (sync where a large subset is): the category's tools gathered where an atomic function does not fit, atomic functions kept where they do; an enum (a bank of patterns or kinds) is not judged"
+- id: ost.ops-class
+  message: "a class of `ops/<category>.py` carries its category as surname, in PascalCase: `ops/parser.py` holds `DateParser`, `ops/file.py` `<X>File`, `ops/snap.py` `GallerySnap`; a class of another category moves to that category's module"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
-    include: ["src/*/ops/**/*.py"]
+    include: ["src/*/ops/*.py"]
   severity: warning
   check:
-    engine: pattern
-    rule:
-      kind: class_definition
-      has: {field: name, regex: '^\w+$', not: {regex: 'Operator$'}}
-      not:
-        has:
-          field: superclasses
-          has: {regex: '^(\w+\.)*(Enum|StrEnum|IntEnum|Flag|IntFlag)$'}
-  fix: {safety: none, reason: "renaming a class reaches every importer, and a class that is no tool moves out of ops/: the author's call"}
+    engine: shape
+    classes: {name: "*{Stem}"}
+  fix: {safety: none, reason: "renaming a class reaches every importer, and a class of another category moves module: the author's call"}
   cases:
     valid:
-      - path: src/pkg/ops/file.py
-        code: "class FileOperator:\n    async def run(self, path: Path) -> Kind: ...\n"
-      - path: src/pkg/ops/pattern/date.py
-        code: "class DateOperator: ...\n"
-      - path: src/pkg/ops/pattern/money.py
-        code: "class MoneyPattern(StrEnum):\n    AMOUNT = 'x'\n"
+      - path: src/pkg/ops/parser.py
+        code: "class DateParser: ...\n"
+      - path: src/pkg/ops/snap.py
+        code: "class GallerySnap: ...\n"
     invalid:
       - path: src/pkg/ops/file.py
         code: "class FileFinder: ...\n"
       - path: src/pkg/ops/parser.py
+        code: "class DateOperator: ...\n"
+
+- id: ost.ops-class-nested
+  message: "a class of a stratified category, `ops/<category>/<name>.py`, still carries the category as surname: `ops/pattern/date.py` holds `DatePattern`, never `DateParser` nor `Date`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/*/ops/*/*.py"]
+  severity: warning
+  check:
+    engine: shape
+    classes: {name: "*{Dir}"}
+  fix: {safety: none, reason: "renaming a class reaches every importer, and a class of another category moves module: the author's call"}
+  cases:
+    valid:
+      - path: src/pkg/ops/pattern/date.py
+        code: "class DatePattern: ...\n"
+    invalid:
+      - path: src/pkg/ops/pattern/date.py
         code: "class DateParser: ...\n"
 
 - id: ost.agnostic-outside-ops
