@@ -300,3 +300,30 @@ features:
     kind: feature
     since: unknown
     plan: TODO_adopt#3
+
+  - id: config.rule-levels
+    title: "[tool.law.rules] sets each rule's level — ignore, warn, error — as ty does"
+    description: >-
+      Keys are selectors, the most specific winning; `ignore` keeps a rule from running, `warn` and `error` set its
+      findings' severity; a bad level or selector is a load fault (`crates/law-cli/tests/severity.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_severity#1
+
+  - id: cli.levels-and-exits
+    title: "--error, --warn, --exit-zero and --error-on-warning on the command line"
+    description: >-
+      The command line's levels win over the configuration's; `--exit-zero` and `--error-on-warning` read the
+      findings into the exit code as ty does (`crates/law-cli/tests/severity.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_severity#2
+
+  - id: report.levels-notice
+    title: "Every report states the levels a project changed"
+    description: >-
+      «Severity changed: lexis.* → warn.» in text and markdown, `run.severity` in JSON
+      (`crates/law-cli/tests/severity.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_severity#3
