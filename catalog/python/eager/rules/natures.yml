@@ -2480,3 +2480,21 @@
         code: "class SignerTimeoutError(TimeoutError): ...\n"
       - path: src/pkg/logic/forms/errors.py
         code: "from pkg.infra.errors import AppError\n\n\nclass FormError(AppError): ...\n"
+
+- id: natures.domain-no-models-folder
+  message: "a domain folder holds its entities flat: `logic/domains/car/prequote.py`, never `logic/domains/car/models/prequote.py` — a `models/` level inside a domain says nothing `domains/` does not; drop it"
+  tags: {law: "1", set: [NATURES, KATOPTRON], principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/domains/*", "src/*/logic/domains/*/**"]
+    deny: ["models/"]
+  fix: {safety: none, reason: "the modules move up one level and every importer follows; a name the parent already holds is the author's to settle"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/domains/car/prequote.py: "class Prequote: ...\n"
+          src/pkg/logic/domains/car/models.py: "class Coverage: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/domains/car/models/prequote.py: "class Prequote: ...\n"

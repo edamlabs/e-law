@@ -1866,3 +1866,44 @@
     invalid:
       - path: src/pkg/logic/state/offer.py
         code: "class Offers: ...\n\n\nclass Phase: ...\n\n\nclass OfferCause: ...\n\n\nclass Assumption: ...\n\n\nclass Offer: ...\n\n\nclass OfferLeft: ...\n\n\nclass OfferPricing: ...\n"
+
+- id: stratify.folder-kinds
+  message: "a folder holding 7 or more flat modules is cut into kinds: group them by what they are, one subfolder a kind, until fewer than 7 stand flat — at every level, logic/ included — but the trees cut by a closed list (ops/, infra/, infra/config/, the providers' mirrors in models/ and ports/) and by the layers (models/, ports/, api/lifespan/); its companions (models, ports, bank, wires, base, vendor, auth, handle, nodes, state) and its subfolders are not counted"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/**"]
+    crowd: {most: 6, beside: [models, ports, bank, wires, base, vendor, auth, handle, nodes, state]}
+  scope:
+    include: ["src/**"]
+    exclude: ["src/*/ops", "src/*/ops/**", "src/*/models", "src/*/ports", "src/*/infra", "src/*/infra/config", "src/*/ports/providers", "src/*/models/providers", "src/*/api/lifespan"]
+  fix: {safety: none, reason: "which kind each module belongs to is the author's design"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/state/aivo.py: "x = 1\n"
+          src/pkg/logic/state/base.py: "x = 1\n"
+          src/pkg/logic/state/models.py: "x = 1\n"
+          src/pkg/logic/state/held.py: "x = 1\n"
+          src/pkg/logic/state/records/record.py: "x = 1\n"
+          src/pkg/logic/state/sale/policy.py: "x = 1\n"
+          src/pkg/logic/state/thread/snapshot.py: "x = 1\n"
+      - files:
+          src/pkg/ops/hash.py: "x = 1\n"
+          src/pkg/ops/crypto.py: "x = 1\n"
+          src/pkg/ops/file.py: "x = 1\n"
+          src/pkg/ops/lexical.py: "x = 1\n"
+          src/pkg/ops/parser.py: "x = 1\n"
+          src/pkg/ops/registry.py: "x = 1\n"
+          src/pkg/ops/time.py: "x = 1\n"
+    invalid:
+      - files:
+          src/pkg/logic/state/aivo.py: "x = 1\n"
+          src/pkg/logic/state/attached.py: "x = 1\n"
+          src/pkg/logic/state/car.py: "x = 1\n"
+          src/pkg/logic/state/choice.py: "x = 1\n"
+          src/pkg/logic/state/closed.py: "x = 1\n"
+          src/pkg/logic/state/contract.py: "x = 1\n"
+          src/pkg/logic/state/draft.py: "x = 1\n"
+          src/pkg/logic/state/base.py: "x = 1\n"
