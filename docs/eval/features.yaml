@@ -327,3 +327,29 @@ features:
     kind: feature
     since: unknown
     plan: TODO_severity#3
+
+  - id: catalog.installed
+    title: "A catalog installed as a uv package is found by its e_law.catalog entry point"
+    description: >-
+      The project's `.venv` and the tool's own environment (`uv tool install e-law --with <pkg>`), editable installs
+      through `.pth` directories (`crates/law-cli/tests/catalog.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_catalog#1
+
+  - id: catalog.resolution
+    title: "Built-in, then installed; a name declared twice is a load fault naming both"
+    description: >-
+      Nothing is chosen silently, a built-in name included (`crates/law-cli/tests/catalog.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_catalog#2
+
+  - id: cli.catalog
+    title: "law catalog list | show | verify"
+    description: >-
+      Every loadable catalog with its origin; one catalog's rules by set and profiles; the configuration's catalogs
+      with their sha256 (`crates/law-cli/tests/catalog.rs`).
+    kind: feature
+    since: unknown
+    plan: TODO_catalog#3
