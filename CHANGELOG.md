@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-02
+
+### Fixed
+
+- `stratify.logic-companions` no longer reads a promoted ports module (`logic/ports/<cat>.py`, `api/ports/<cat>.py`) as
+  an entity with companions: it holds a category's Protocols and no entity.
+- The `eager` catalog states its own version, 0.4.0 (it still said 0.3.0).
+
 ## [0.5.0] - 2026-12-02
 
 The first release meant to be installed and kept: `uv tool install 'e-law[python]'`.
@@ -38,5 +46,6 @@ The first release meant to be installed and kept: `uv tool install 'e-law[python
 - A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
 - No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
 
-[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/edamlabs/e-law/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/edamlabs/e-law/releases/tag/v0.5.0
