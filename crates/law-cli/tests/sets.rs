@@ -95,3 +95,16 @@ fn sets_a_genos_tree_over_its_cap_is_a_finding_at_the_tree() -> Outcome {
     assert_eq!(capped("")?.code, 0);
     Ok(())
 }
+
+#[test]
+fn sets_the_trees_own_base_and_state_are_not_counted_against_the_cap() -> Outcome {
+    let project = Project::new()?;
+    project.config(
+        "roots = [\"src\"]\ncatalogues = [\"eager\"]\nselect = [\"natures.ports-category\"]\n\n[genos.adapters]\ncategories = [\"bus\", \"outbox\", \"sink\", \"source\", \"topology\", \"server\"]\n",
+    )?;
+    project.file("src/pkg/ports/providers/base.py", "x = 1\n")?;
+    project.file("src/pkg/ports/providers/sink.py", "x = 1\n")?;
+    let out = project.run(&["check"])?;
+    assert!(!out.stdout.contains("over the cap"), "{}{}", out.stdout, out.stderr);
+    Ok(())
+}

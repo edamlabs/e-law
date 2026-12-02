@@ -15,6 +15,8 @@ A library is a category e-law knows.
 
 ### Changed
 
+- A GENOS cap counts only the categories of the kinds that carry it: `natures.ports-category` no longer counts the
+  tree's own `base`, `state` and `ports` against the drivers' and adapters' cap.
 - `symbolon.provider-lifecycle` and `natures.provider-spec` leave a stateless in-process adapter alone (no `__init__`,
   `__post_init__`, `__enter__`, `__aenter__`, no field but `ClassVar`s). A driver always owes them.
 
