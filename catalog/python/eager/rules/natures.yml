@@ -2601,7 +2601,7 @@
           src/pkg/infra/cache/store.py: "class Store: ...\n"
 
 - id: natures.door-root
-  message: "`api/` is the HTTP door, a closed set — app.py, deps.py, state.py, models/, ports/, lifespan/, middlewares/, router/, and those the project adds in `[tool.law.profiles.api] categories`; anything else belongs to a layer, or is a new piece of the door declared first"
+  message: "`api/` is the HTTP door, a closed set — app.py, deps.py, state.py, models/, ports/, lifespan/, middlewares/, router/, docs.py, security.py, and those the project adds in `[tool.law.profiles.api] categories`; anything else belongs to a layer, or is a new piece of the door declared first"
   tags: {law: "23", set: NATURES, principle: Rooted}
   severity: error
   check:
