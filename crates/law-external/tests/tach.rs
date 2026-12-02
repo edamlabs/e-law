@@ -399,3 +399,20 @@ fn tach_engine_external_text_exit_and_lines_decide_between_findings_and_faults()
     );
     Ok(())
 }
+
+#[test]
+fn tach_engine_reads_a_module_tach_cannot_find_as_a_configuration_warning_not_a_fault() -> Outcome {
+    let root = Root::new(
+        TACH_RULES,
+        &Said {
+            ext_err: "[WARN] Warning: Module containing 'pkg.providers' not found in project.\n".to_owned(),
+            ext_code: 0,
+            ..Said::default()
+        },
+        &FILES,
+    )?;
+    let sink = run(&root, &["t.external"], &["."])?;
+    assert_eq!(faults(&sink), Vec::<String>::new());
+    assert_eq!(found(&sink), Vec::new());
+    Ok(())
+}
