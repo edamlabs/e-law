@@ -778,11 +778,12 @@
   check:
     engine: shape
     body:
-      preamble: [__new__, __init__, __post_init__, __init_subclass__]
+      preamble: [__new__, __init__, __post_init__, __init_subclass__, __enter__, __exit__, __aenter__, __aexit__]
       alone: {public: "##### PUBLIC #####", least: 3}
   fix: {safety: safe}
   cases:
     valid:
+      - "class Latency:\n    def __init__(self) -> None: ...\n\n    def __enter__(self) -> None: ...\n\n    def __exit__(self, *args: object) -> None: ...\n\n    @property\n    def seconds(self) -> float: ...\n"
       - "class A:\n    def __init__(self): ...\n\n    ##### PUBLIC #####\n\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
       - "class A:\n    def __init__(self): ...\n\n    def run(self): ...\n\n    def close(self): ...\n"
       - "class A:\n    def _run_x(self): ...\n\n    def run(self): ...\n\n    def close(self): ...\n\n    def open(self): ...\n"
@@ -991,10 +992,12 @@
   severity: error
   check:
     engine: shape
-    functions: {name: "{stem}_*"}
+    functions: {name: "{{stem}_*,_{stem}_*}"}
   fix: {safety: none, reason: "the scope word after the category is the author's to choose, and a function of another category moves module"}
   cases:
     valid:
+      - path: src/pkg/ops/repo.py
+        code: "def repo_clone(url: str) -> str: ...\n\n\ndef _repo_sha(path: str) -> str: ...\n"
       - path: src/pkg/ops/mask.py
         code: "def mask_text(text: str) -> str: ...\n\n\ndef mask_card(card: str) -> str: ...\n"
       - path: src/pkg/ops/date.py
@@ -1058,10 +1061,12 @@
   severity: warning
   check:
     engine: shape
-    classes: {name: "*{Stem}"}
+    classes: {name: "{*{Stem},*{Single}}"}
   fix: {safety: none, reason: "renaming a class reaches every importer, and a class of another category moves module: the author's call"}
   cases:
     valid:
+      - path: src/pkg/ops/wrappers.py
+        code: "class LatencyWrapper: ...\n"
       - path: src/pkg/ops/parser.py
         code: "class DateParser: ...\n"
       - path: src/pkg/ops/snap.py

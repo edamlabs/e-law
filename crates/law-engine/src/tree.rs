@@ -185,7 +185,7 @@ impl TreeRule {
 
     /// The names `only` looks at that no declared category bears, each a finding at the folder itself; none when the
     /// project declares no category.
-    fn categories(&self, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+    fn categories(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
         if let Some(cap) = self
             .cap
             .filter(|cap| usize::try_from(*cap).is_ok_and(|cap| self.declared.len() > cap))
@@ -206,6 +206,7 @@ impl TreeRule {
                     .is_none_or(|only| only.iter().any(|glob| glob.matches(entry.as_str())))
             })
             .map(|entry| (entry, entry.trim_end_matches('/')))
+            .filter(|(entry, name)| !entry.ends_with('/') || !Self::modules(root, &dir.join(name)).is_empty())
             .filter(|(_, name)| !self.declared.contains(name.trim_end_matches(PYTHON)))
             .for_each(|(entry, name)| {
                 sink.report(
@@ -711,7 +712,7 @@ impl TreeRule {
                 .filter(|entry| !name.matches(entry.trim_end_matches('/')))
                 .for_each(|entry| self.found(root, dir, entry, &self.mismatch(name, entry), sink));
         });
-        self.categories(dir, entries, sink);
+        self.categories(root, dir, entries, sink);
         entries
             .iter()
             .filter(|_| self.spec.twins)

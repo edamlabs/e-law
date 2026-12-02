@@ -1946,6 +1946,9 @@
   cases:
     valid:
       - files:
+          src/pkg/logic/run.py: "x = 1\n"
+          src/pkg/ui/index.ts: "export {};\n"
+      - files:
           src/pkg/main.py: "def main() -> None: ...\n"
           src/pkg/providers/drivers/store/redis.py: "class RedisDriver: ...\n"
           src/pkg/worker/app.py: "def build() -> None: ...\n"
@@ -2310,7 +2313,7 @@
   tags: {law: "16", set: NATURES, principle: Expressive}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["src/*/*/app.py"]
+    exclude: ["src/*/*/app.py", "src/**/api/app.py", "src/**/cli/app.py", "src/*/cli.py"]
   severity: warning
   check:
     engine: pattern
@@ -2320,6 +2323,10 @@
   fix: {safety: none, reason: "moving a tree into its builder reaches every command registered on it and every entry that runs it: a design move"}
   cases:
     valid:
+      - path: src/pkg/cli.py
+        code: "from cyclopts import App\n\n\ndef build() -> App:\n    return App(name='pkg')\n"
+      - path: src/pkg/systems/tagui/cli/app.py
+        code: "from cyclopts import App\n\napp = App(name='tagui')\n"
       - path: src/pkg/cli/app.py
         code: "from cyclopts import App\n\nfrom pkg.cli.commands.serve import serve\n\n\ndef build() -> App:\n    app = App(name='pkg')\n    app.command(serve)\n    return app\n"
       - path: src/pkg/main.py
