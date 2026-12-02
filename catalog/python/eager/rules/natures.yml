@@ -2627,3 +2627,27 @@
           src/pkg/logic/cards/models.py: "class Piece: ...\n"
           src/pkg/logic/domains/models.py: "class Quote: ...\n"
           src/pkg/logic/forms/models.py: "class Form: ...\n"
+- id: natures.dead-error
+  message: "an error nobody raises, catches or subclasses is dead: in an application (a package with `main.py`), every class of `infra/errors.py` is named somewhere else in `src/` — a `raise`, an `except`, a subclass, an annotation — or it is removed; a library's errors are its consumers' to catch and are not judged"
+  tags: {law: "13", set: SYMBOLON, principle: Grounded}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/infra"]
+    used: {modules: [errors], within: src, when: main.py}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "removing a class is the author's to confirm: a consumer outside the project may catch it"}
+  cases:
+    valid:
+      - files:
+          src/pkg/main.py: "x = 1\n"
+          src/pkg/infra/errors.py: "class AppError(Exception): ...\n\n\nclass StoreError(AppError): ...\n"
+          src/pkg/engines/store.py: "from pkg.infra.errors import StoreError\n\n\ndef save() -> None:\n    raise StoreError\n"
+      - files:
+          src/pkg/infra/errors.py: "class LibraryError(Exception): ...\n"
+    invalid:
+      - files:
+          src/pkg/main.py: "x = 1\n"
+          src/pkg/infra/errors.py: "class AppError(Exception): ...\n\n\nclass StoreError(AppError): ...\n\n\nclass GhostError(AppError): ...\n"
+          src/pkg/engines/store.py: "from pkg.infra.errors import StoreError\n\n\ndef save() -> None:\n    raise StoreError\n"

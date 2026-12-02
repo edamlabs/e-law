@@ -24,6 +24,7 @@ const PYTHON: &str = ".py";
 const BASE: &str = "base.py";
 const DUNDER: &str = "__";
 const IES: &str = "ies";
+const IDENTIFIER: &str = "identifier";
 const PROVIDERS: &str = "providers";
 const DRIVERS: &str = "drivers";
 const ADAPTERS: &str = "adapters";
@@ -494,6 +495,63 @@ impl TreeRule {
             });
     }
 
+    /// How many times the Python files under `within` write each identifier.
+    fn named(root: &Path, within: &Path) -> BTreeMap<String, usize> {
+        Self::modules(root, within)
+            .iter()
+            .filter_map(|path| fs::read_to_string(root.join(path)).ok())
+            .fold(BTreeMap::new(), |mut counts, text| {
+                SupportLang::Python
+                    .ast_grep(text.as_str())
+                    .root()
+                    .dfs()
+                    .filter(|leaf| leaf.kind() == IDENTIFIER)
+                    .for_each(|leaf| *counts.entry(leaf.text().into_owned()).or_default() += 1);
+                counts
+            })
+    }
+
+    /// The classes of the judged modules of a directory that nobody names but their own definition.
+    fn unused(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(used) = &self.spec.used else {
+            return;
+        };
+        let judged: Vec<&String> = entries
+            .iter()
+            .filter(|entry| {
+                entry
+                    .strip_suffix(PYTHON)
+                    .is_some_and(|stem| used.modules.iter().any(|module| module == stem))
+            })
+            .collect();
+        let application = dir
+            .parent()
+            .is_some_and(|package| root.join(package).join(&used.when).is_file());
+        if judged.is_empty() || !application {
+            return;
+        }
+        let counts = Self::named(root, &used.within);
+        judged
+            .iter()
+            .flat_map(|entry| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                Outline::new(&path, &SupportLang::Python.ast_grep(text).root())
+                    .classes
+                    .into_values()
+                    .filter(|class| counts.get(&class.name).copied().unwrap_or_default() <= 1)
+                    .map(move |class| (path.clone(), class))
+                    .collect::<Vec<_>>()
+            })
+            .for_each(|(path, class)| {
+                let detail = format!(
+                    "{} is named nowhere but its definition: nobody raises, catches or subclasses it",
+                    class.name
+                );
+                sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+            });
+    }
+
     /// The classes of a directory written twice: the same body but for their name, each a finding naming the other.
     fn twinned(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
         let Some(twin) = &self.spec.twin else {
@@ -674,6 +732,7 @@ impl TreeRule {
         self.capable(root, dir, entries, ancestry, sink);
         self.twinned(root, dir, entries, sink);
         self.promoted(root, dir, entries, sink);
+        self.unused(root, dir, entries, sink);
         self.spec.units.iter().for_each(|fold| {
             Folding(fold)
                 .judge(root, dir, entries)

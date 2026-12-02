@@ -92,6 +92,19 @@ pub struct Crowd {
     pub beside: Vec<String>,
 }
 
+/// The modules whose classes must be named somewhere, and the tree that names them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Used {
+    /// The stems of the modules whose classes are judged: `errors`.
+    pub modules: Vec<String>,
+    /// The tree read for names, from the project root: `src`.
+    pub within: PathBuf,
+    /// The file that marks an application at the package's root (`main.py`): a package without it is a library,
+    /// whose classes its consumers name, and is not judged.
+    pub when: String,
+}
+
 /// The companion a promotion moves, and the share of categories past which it moves.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -243,6 +256,11 @@ pub struct TreeSpec {
     /// forms stand, never mixed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub promote: Option<Box<Promote>>,
+    /// Whether a class nobody names is a finding, at the class: each top-level class of the modules named in `modules`
+    /// whose name the Python files under `within` (from the project root) write once only, its own definition. A
+    /// subclass, an `except`, a `raise`, an annotation and a facade's re-export each name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<Box<Used>>,
     /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
     /// (its companions) and dunder files not counted, nor its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
