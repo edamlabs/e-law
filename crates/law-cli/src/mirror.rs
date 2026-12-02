@@ -2,7 +2,6 @@ use std::convert::Infallible;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::os::unix::fs::symlink;
 use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 
@@ -11,6 +10,22 @@ const SUFFIX: &str = "_fixed";
 const SKIPPED: [&str; 4] = [".git", "__pycache__", "target", ".ruff_cache"];
 const LINKED: [&str; 1] = [".venv"];
 const RUFF_CACHE: &str = ".ruff_cache";
+
+/// A link at `link` to `original`: a symlink on Unix; on Windows a directory or file symlink by what `original` is.
+#[cfg(unix)]
+fn symlink(original: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
+    std::os::unix::fs::symlink(original, link)
+}
+
+/// A link at `link` to `original`: a symlink on Unix; on Windows a directory or file symlink by what `original` is.
+#[cfg(windows)]
+fn symlink(original: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
+    let original = original.as_ref();
+    match original.is_dir() {
+        true => std::os::windows::fs::symlink_dir(original, link),
+        false => std::os::windows::fs::symlink_file(original, link),
+    }
+}
 
 /// Why a copy of the project could not be made.
 #[derive(Debug, thiserror::Error)]
