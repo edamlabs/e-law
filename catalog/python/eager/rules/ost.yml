@@ -40,7 +40,7 @@
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["**/ops/**", "**/operational/**", "src/*/main.py", "**/api/**", "**/cli/**", "**/cli.py", "**/commands/**", "**/transforms/**", "**/nodes/**", "**/runners/**", "**/lifespan/**", "**/state.py", "**/state/**"]
+    exclude: ["**/ops/**", "**/operational/**", "src/*/main.py", "**/api/**", "**/cli/**", "**/mcp/**", "**/worker/**", "**/cli.py", "**/commands/**", "**/transforms/**", "**/nodes/**", "**/runners/**", "**/lifespan/**", "**/state.py", "**/state/**"]
   severity: warning
   check:
     engine: pattern
@@ -67,6 +67,10 @@
         code: "def serve(): ...\n"
       - path: src/pkg/transforms/openhuman.py
         code: "def search_providers(value, ctx): ...\n"
+      - path: src/pkg/mcp/tools/archive.py
+        code: "async def archive_find(query: str) -> str: ...\n"
+      - path: src/pkg/worker/jobs.py
+        code: "async def ingest(job: Job) -> None: ...\n"
     invalid:
       - "def helper(): ..."
       - "async def fetch(): ..."
