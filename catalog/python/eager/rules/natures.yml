@@ -1946,6 +1946,9 @@
   cases:
     valid:
       - files:
+          src/pkg/logic/run.py: "x = 1\n"
+          src/pkg/ui/index.ts: "export {};\n"
+      - files:
           src/pkg/main.py: "def main() -> None: ...\n"
           src/pkg/providers/drivers/store/redis.py: "class RedisDriver: ...\n"
           src/pkg/worker/app.py: "def build() -> None: ...\n"
@@ -2310,7 +2313,7 @@
   tags: {law: "16", set: NATURES, principle: Expressive}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["src/*/*/app.py"]
+    exclude: ["src/*/*/app.py", "src/**/api/app.py", "src/**/cli/app.py", "src/*/cli.py"]
   severity: warning
   check:
     engine: pattern
@@ -2320,6 +2323,10 @@
   fix: {safety: none, reason: "moving a tree into its builder reaches every command registered on it and every entry that runs it: a design move"}
   cases:
     valid:
+      - path: src/pkg/cli.py
+        code: "from cyclopts import App\n\n\ndef build() -> App:\n    return App(name='pkg')\n"
+      - path: src/pkg/systems/tagui/cli/app.py
+        code: "from cyclopts import App\n\napp = App(name='tagui')\n"
       - path: src/pkg/cli/app.py
         code: "from cyclopts import App\n\nfrom pkg.cli.commands.serve import serve\n\n\ndef build() -> App:\n    app = App(name='pkg')\n    app.command(serve)\n    return app\n"
       - path: src/pkg/main.py
@@ -2525,3 +2532,170 @@
         code: "import msgspec\n\n\nclass Answer(msgspec.Struct): ...\n"
       - path: src/pkg/logic/state/sale.py
         code: "from msgspec import json\n"
+- id: natures.entity-port
+  message: "an entity of logic/ descends from its category's contract: a class with conduct (a method beyond the dunders) bearing its category's surname (the folder in the singular: agents → Agent, checks → Check) subclasses a port of a ports module, the base of a base.py in its folder or above, or a library's base; meeting the port by shape alone is not enough — subclass it, and where it is missing create it in the category's ports.py or base.py"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic", "src/*/logic/**"]
+    ported: {beside: [ports, models, bank]}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "which port or base the entity takes, and creating it when missing, is design"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/agents/ports.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol):\n    async def run(self) -> None: ...\n"
+          src/pkg/logic/agents/base.py: "from pkg.logic.agents.ports import AgentPort\n\n\nclass LineAgent(AgentPort):\n    async def run(self) -> None: ...\n"
+          src/pkg/logic/agents/car.py: "from pkg.logic.agents.base import LineAgent\n\n\nclass CarAgent(LineAgent):\n    async def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/middlewares/introspection/ports.py: "from typing import Protocol\n\n\nclass CheckPort(Protocol):\n    def run(self) -> bool: ...\n"
+          src/pkg/logic/middlewares/introspection/checks/figures.py: "from pkg.logic.middlewares.introspection.ports import CheckPort\n\n\nclass FiguresCheck(CheckPort):\n    def run(self) -> bool: ...\n"
+      - files:
+          src/pkg/logic/cards/accept.py: "from pydantic import BaseModel\n\n\nclass AcceptCard(BaseModel):\n    def total(self) -> int: ...\n"
+      - files:
+          src/pkg/logic/agents/models.py: "class AgentReply:\n    def text(self) -> str: ...\n"
+          src/pkg/logic/agents/plain.py: "class Reply:\n    def text(self) -> str: ...\n"
+      - files:
+          src/pkg/logic/graphs/aivo.py: "from somelib import Graph\n\n\nclass AivoGraph(Graph):\n    def run(self) -> None: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    async def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/middlewares/introspection/ports.py: "from typing import Protocol\n\n\nclass CheckPort(Protocol):\n    def run(self) -> bool: ...\n"
+          src/pkg/logic/middlewares/introspection/checks/figures.py: "class FiguresCheck:\n    def run(self) -> bool: ...\n"
+      - files:
+          src/pkg/logic/graphs/helper.py: "class Helper: ...\n"
+          src/pkg/logic/graphs/aivo.py: "from pkg.logic.graphs.helper import Helper\n\n\nclass AivoGraph(Helper):\n    def run(self) -> None: ...\n"
+- id: natures.provider-port
+  message: "a provider descends from the capability port it meets: a driver of `providers/drivers/<category>/` or an adapter of `providers/adapters/<category>/` subclasses a port of `ports/providers/<category>.py` (or of `ports/providers/<category>/`) — the lifecycle base alone (`LifecycleProviderPort`) says how it lives, never what it offers: `FilesIpidDriver(IpidPort)`"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/drivers/**", "src/*/providers/adapters/**"]
+    capability: {ports: ports/providers, beside: [base, models, ports, bank, wires, vendor, auth, handle, nodes]}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "which capability port the provider meets is the author's to name"}
+  cases:
+    valid:
+      - files:
+          src/pkg/ports/providers/base.py: "from typing import Protocol\n\n\nclass LifecycleProviderPort(Protocol): ...\n"
+          src/pkg/ports/providers/document.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass IpidPort(LifecycleProviderPort): ...\n"
+          src/pkg/providers/drivers/document/ipid/driver.py: "from pkg.ports.providers.document import IpidPort\n\n\nclass FilesIpidDriver(IpidPort): ...\n"
+      - files:
+          src/pkg/ports/providers/base.py: "from typing import Protocol\n\n\nclass LifecycleProviderPort(Protocol): ...\n"
+          src/pkg/providers/drivers/http/client.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass HTTPDriver(LifecycleProviderPort): ...\n"
+    invalid:
+      - files:
+          src/pkg/ports/providers/base.py: "from typing import Protocol\n\n\nclass LifecycleProviderPort(Protocol): ...\n"
+          src/pkg/ports/providers/document.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass IpidPort(LifecycleProviderPort): ...\n"
+          src/pkg/providers/drivers/document/ipid/driver.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass FilesIpidDriver(LifecycleProviderPort): ...\n"
+- id: natures.companion-promotion
+  message: "ports is one a main entity: a companion is right by default, but when more than 80% of an infrastructure's categories (the folders right under logic/ or api/) hold a ports.py at any depth or an entity that needs one, ports leaves them and opens as the infrastructure's own entity, `<infra>/ports/<category>.py`, one module a category — the root's form (`ports/{engines,processors}.py`); models and bank stay companions at the depth they serve; at or under 80% both forms stand, never mixed"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic", "src/*/api"]
+    promote: {companion: ports, percent: 80}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "the move merges each category's Protocols into one module and rewrites their importers; not built yet"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/ports/agents.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/ports/tools.py: "from typing import Protocol\n\n\nclass ToolPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/tools/find.py: "class FindTool:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/agents/models.py: "class Reply: ...\n"
+      - files:
+          src/pkg/logic/agents/ports.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/cards/models.py: "class Piece: ...\n"
+          src/pkg/logic/domains/models.py: "class Quote: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/agents/ports.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/tools/show/ports.py: "from typing import Protocol\n\n\nclass ToolPort(Protocol): ...\n"
+          src/pkg/logic/graphs/aivo.py: "class AivoGraph:\n    def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/ports/agents.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/ports/billing.py: "from typing import Protocol\n\n\nclass BillPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/ports/agents.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/tools/ports.py: "from typing import Protocol\n\n\nclass ToolPort(Protocol): ...\n"
+          src/pkg/logic/cards/models.py: "class Piece: ...\n"
+          src/pkg/logic/domains/models.py: "class Quote: ...\n"
+          src/pkg/logic/forms/models.py: "class Form: ...\n"
+- id: natures.dead-error
+  message: "an error nobody raises, catches or subclasses is dead: in an application (a package with `main.py`), every class of `infra/errors.py` is named somewhere else in `src/` — a `raise`, an `except`, a subclass, an annotation — or it is removed; a library's errors are its consumers' to catch and are not judged"
+  tags: {law: "13", set: SYMBOLON, principle: Grounded}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/infra"]
+    used: {modules: [errors], within: src, when: main.py}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "removing a class is the author's to confirm: a consumer outside the project may catch it"}
+  cases:
+    valid:
+      - files:
+          src/pkg/main.py: "x = 1\n"
+          src/pkg/infra/errors.py: "class AppError(Exception): ...\n\n\nclass StoreError(AppError): ...\n"
+          src/pkg/engines/store.py: "from pkg.infra.errors import StoreError\n\n\ndef save() -> None:\n    raise StoreError\n"
+      - files:
+          src/pkg/infra/errors.py: "class LibraryError(Exception): ...\n"
+    invalid:
+      - files:
+          src/pkg/main.py: "x = 1\n"
+          src/pkg/infra/errors.py: "class AppError(Exception): ...\n\n\nclass StoreError(AppError): ...\n\n\nclass GhostError(AppError): ...\n"
+          src/pkg/engines/store.py: "from pkg.infra.errors import StoreError\n\n\ndef save() -> None:\n    raise StoreError\n"
+- id: natures.middleware-hook
+  message: "middlewares are cut by when they apply, in LangChain v1's own words: `logic/middlewares/` holds only `before/` (before_agent, before_model), `wrap/` (wrap_model_call, wrap_tool_call) and `after/` (after_model, after_agent), and each middleware sits in the folder of its main hook — the one its `HOOK: ClassVar[str]` names, which it must override, or else its first hook in that order; what it applies to (agent, model, tool) is the hook's to say, never a folder"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/middlewares", "src/*/logic/middlewares/**"]
+    hooks:
+      anchor: middlewares
+      suffix: Middleware
+      beside: [ports, models, bank, base]
+      declared: HOOK
+      order:
+        - {folder: before, methods: [before_agent, abefore_agent, before_model, abefore_model]}
+        - {folder: wrap, methods: [wrap_model_call, awrap_model_call, wrap_tool_call, awrap_tool_call]}
+        - {folder: after, methods: [after_model, aafter_model, after_agent, aafter_agent]}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "a move to the hook's folder: not built yet"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/middlewares/before/heard.py: "class HeardMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n"
+          src/pkg/logic/middlewares/wrap/gate/middleware.py: "class GateMiddleware(AgentMiddleware):\n    async def awrap_model_call(self, request, handler): ...\n"
+          src/pkg/logic/middlewares/after/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    async def aafter_model(self, state): ...\n"
+          src/pkg/logic/middlewares/models.py: "class Seen: ...\n"
+      - files:
+          src/pkg/logic/middlewares/wrap/held.py: "class HeldMiddleware(AgentMiddleware):\n    async def awrap_tool_call(self, request, handler): ...\n\n    async def aafter_agent(self, state): ...\n"
+      - files:
+          src/pkg/logic/middlewares/after/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    HOOK: ClassVar[str] = 'after_model'\n\n    async def abefore_agent(self, state): ...\n\n    async def aafter_model(self, state): ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/middlewares/after/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n\n    async def aafter_model(self, state): ...\n"
+      - files:
+          src/pkg/logic/middlewares/after/probe.py: "class ProbeMiddleware(AgentMiddleware):\n    HOOK: ClassVar[str] = 'after_agent'\n\n    async def aafter_model(self, state): ...\n"
+      - files:
+          src/pkg/logic/middlewares/heard.py: "class HeardMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n"
+      - files:
+          src/pkg/logic/middlewares/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    async def aafter_model(self, state): ...\n"
+      - files:
+          src/pkg/logic/middlewares/wrap/heard.py: "class HeardMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n\n    async def awrap_model_call(self, request, handler): ...\n"

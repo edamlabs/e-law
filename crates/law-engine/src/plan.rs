@@ -95,13 +95,14 @@ impl Plan {
         self
     }
 
-    /// What moves the modules the metric rules find over their measure, for those whose fix does.
+    /// What moves the modules the metric and tree rules find, and renames the classes the pattern rules find, for those whose fix does.
     pub(crate) fn relocator(&self) -> Relocator {
         Relocator::new(
             self.metric
                 .iter()
                 .filter_map(MetricRule::relocating)
                 .chain(self.tree.iter().filter_map(TreeRule::relocating))
+                .chain(self.pattern.iter().filter_map(PatternRule::relocating))
                 .collect(),
         )
     }

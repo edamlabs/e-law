@@ -16,7 +16,7 @@ const GLOBAL: [&str; 2] = ["Error: ", "Warning: "];
 const PLACE: &str = ": ";
 const OPEN: char = '{';
 const CLOSE: char = '}';
-const TEXT: [(&str, &str); 6] = [
+const TEXT: [(&str, &str); 7] = [
     (
         "UndeclaredExternalDependency",
         "Dependency '{dependency}' is not declared in package '{package_name}'.",
@@ -35,6 +35,10 @@ const TEXT: [(&str, &str); 6] = [
     ),
     ("UnusedIgnoreDirective", "Ignore directive is unused."),
     ("MissingIgnoreDirectiveReason", "Ignore directive is missing a reason."),
+    (
+        "ModuleNotFound",
+        "Module containing '{file_mod_path}' not found in project.",
+    ),
 ];
 const IGNORES: [&str; 2] = ["UnusedIgnoreDirective", "MissingIgnoreDirectiveReason"];
 const CODES: [(&str, TachCommand, &str); 16] = [

@@ -1,0 +1,42 @@
+# Changelog
+
+## [Unreleased]
+
+## [0.5.0] - 2026-12-02
+
+The first release meant to be installed and kept: `uv tool install 'e-law[python]'`.
+
+### Added
+
+- **The `eager` catalog, 226 rules** over the EAGER law (OST, NATURES, LEXIS, BANKS, SYMBOLON, KAIROS, METRON,
+  ELENCHOS, PHRONESIS, stratification), each proven by its own cases (`law test`: 226 rules, 1120 cases).
+- **`rust/eager`**, built in: e-law reads Rust beside Python, each file in its own grammar.
+- **Hooks for agent harnesses**: `law hooks install` writes the hooks of Claude Code (settings) or OpenCode (plugin),
+  for the user or the project; `law hook edit` runs after a tool touches a file and hands the findings back to the model.
+- **Catalogs as packages**: `law catalog list | show | verify`; a catalog is installed with uv beside the tool or in the
+  project's venv and declared in `[tool.law] catalog = [...]`.
+- **Exceptions in the configuration**: `[[tool.law.exception]]` in `pyproject.toml` (or `[[exception]]` in `law.toml`),
+  `[tool.law.per-file-ignores]` as ruff spells them, `reach = "pragma"` for inline `# law: ignore[...]`, and
+  `reach = "standing"` for a limit lifted on a path that grows; `law exceptions init` scaffolds what a project owes.
+- **Engines**: tree, pattern (ast-grep), shape, members, profile, metric, graph, parity, and ruff, ty and tach as
+  external engines, all normalised to one finding.
+- **Fixes**: safe and unsafe; a module move or a class rename rewrites every absolute import of it, including tests and
+  scripts outside the source roots; `symbolon.port-suffix` renames a port and every reference to it.
+- New rules this release: `stratify.thin-kind`, `stratify.folder-kinds` (7 flat modules at most),
+  `natures.entity-port`, `natures.provider-port`, `natures.companion-promotion`, `natures.dead-error`,
+  `natures.middleware-hook`, `lexis.twin-entity`, and `symbolon.port-suffix` over every ports module.
+- Severity can be lowered per rule (`--warn`, `[rules]`), and an adoption window reports pragmas as warnings until its
+  date.
+
+### Changed
+
+- Seven rules tightened after an independent measure on code that did not shape them: 96% precision [93–97] over 430
+  judged findings (`stratify.logic-companions`, `natures.door-tree`, `ost.ops-names`, `ost.ops-class`,
+  `natures.src-layer`, `ost.public-section`, `ost.logic-in-class` for the `mcp/` and `worker/` doors).
+- `symbolon.protocol-home` accepts the promoted ports, `logic/ports/<cat>.py` and `api/ports/<cat>.py`, where
+  `natures.companion-promotion` sends them; there, as in `ports.py`, only Protocols stand.
+- A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
+- No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
+
+[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/edamlabs/e-law/releases/tag/v0.5.0

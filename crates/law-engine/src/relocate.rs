@@ -23,7 +23,7 @@ pub(crate) const IDENTIFIER: &str = "identifier";
 pub(crate) const STRING: &str = "string";
 pub(crate) const TYPE: &str = "type";
 pub(crate) const NAME: &str = "name";
-const ALIAS: &str = "alias";
+pub(crate) const ALIAS: &str = "alias";
 pub(crate) const MODULE: &str = "module_name";
 pub(crate) const OBJECT: &str = "object";
 pub(crate) const DOT: char = '.';
@@ -85,6 +85,9 @@ pub(crate) enum Refusal {
     /// A companion that reads a name of the module that goes nowhere with it.
     #[error("{}:{line}: a companion reads `{name}`, a name of the module that is neither an import nor a companion", path.display())]
     Leaning { path: PathBuf, line: usize, name: String },
+    /// A class whose new name is already in use in the module of the class or in one that imports it.
+    #[error("{}:{line}: `{name}` is already in use, where the rename would write it", path.display())]
+    Taken { path: PathBuf, line: usize, name: String },
     /// A name both modules of a fold bind.
     #[error("{}: `{name}` is bound by both modules, a fold would merge two things of one name", path.display())]
     Colliding { path: PathBuf, name: String },
@@ -149,10 +152,13 @@ pub(crate) enum Way {
     /// A module beside the brands of a folder goes into the one brand that reads it: `<dir>/<brand>.py` becomes
     /// `<dir>/<brand>/<kind>.py`, `<kind>` the suffix of a brand's class in lowercase, and the module goes beside it.
     Adopt(String),
+    /// The class a finding is at takes its name with this suffix added, in its module and in every module that
+    /// imports it; no module moves.
+    Suffix(String),
 }
 
 /// The modules a finding's fix moves or splits, and the edits of the fix, or why it cannot be made.
-type Planned = (Vec<PathBuf>, Result<Vec<Edit>, Refusal>);
+pub(crate) type Planned = (Vec<PathBuf>, Result<Vec<Edit>, Refusal>);
 
 /// A rule whose fix moves modules, where to, and the safety of the fix.
 pub(crate) struct Relocating {
@@ -225,16 +231,20 @@ impl Relocating {
     fn moves(&self, path: &Path, files: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
         let one = |to: Option<PathBuf>| to.map(|to| (path.to_owned(), to)).into_iter().collect();
         match &self.way {
-            Way::Package(_) | Way::Fold | Way::Adopt(_) => Vec::new(),
+            Way::Package(_) | Way::Fold | Way::Adopt(_) | Way::Suffix(_) => Vec::new(),
             Way::Split => one(Self::split(path)),
             Way::Nest(under) => Self::nest(path, under, files),
             Way::Rename(stem) => one(Some(path.with_file_name(stem).with_extension(PYTHON))),
         }
     }
 
-    /// The edits of the finding of a rule that moves or splits, and the modules whose other mentions go with them;
+    /// The edits of the finding of a rule that moves, splits or renames, and the modules whose other mentions go with them;
     /// none when the entry cannot be.
-    fn planned(&self, relocation: &Relocation<'_>, path: &Path) -> Option<Planned> {
+    fn planned(&self, relocation: &Relocation<'_>, finding: &Finding) -> Option<Planned> {
+        let path = finding.path.as_path();
+        if let Way::Suffix(suffix) = &self.way {
+            return relocation.rename(finding, suffix);
+        }
         if let Way::Package(profiles) = &self.way {
             return Self::package(profiles, path)
                 .map(|(to, suffix)| (vec![path.to_owned()], relocation.split(path, &to, suffix)));
@@ -282,7 +292,7 @@ impl Relocator {
             .iter_mut()
             .filter_map(|finding| {
                 let rule = self.rules.iter().find(|rule| rule.rule == finding.rule)?;
-                let (froms, planned) = rule.planned(relocation, &finding.path)?;
+                let (froms, planned) = rule.planned(relocation, finding)?;
                 match planned {
                     Ok(edits) => {
                         let to = |from: &PathBuf| {

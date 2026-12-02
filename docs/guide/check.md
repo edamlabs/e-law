@@ -24,6 +24,7 @@ src/shop/providers/drivers/db.py:1:1: natures.provider-layout a provider sits in
 | `--fix-into[=DIR]` | every fix on a copy (`<root>_fixed`), checked again, the copy's result as the exit code |
 
 A move rewrites the imports, the attribute chains, the patch strings and the lazy-export tables that name the module.
+A rename (`symbolon.port-suffix`) writes the new class name in its module and in every import, attribute chain, annotation, dotted-path string and `__all__` entry that names it, and keeps an `as` alias.
 A fix that cannot be made exactly is declined and reported, never half applied.
 
 ## Speed

@@ -92,6 +92,89 @@ pub struct Crowd {
     pub beside: Vec<String>,
 }
 
+/// The modules whose classes must be named somewhere, and the tree that names them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Used {
+    /// The stems of the modules whose classes are judged: `errors`.
+    pub modules: Vec<String>,
+    /// The tree read for names, from the project root: `src`.
+    pub within: PathBuf,
+    /// The file that marks an application at the package's root (`main.py`): a package without it is a library,
+    /// whose classes its consumers name, and is not judged.
+    pub when: String,
+}
+
+/// One hook: its folder and the methods that override it, sync and async.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hook {
+    /// The folder of the entities that apply there: `before`.
+    pub folder: String,
+    /// The methods of the hook: `before_agent`, `abefore_agent`.
+    pub methods: Vec<String>,
+}
+
+/// The folder cut by hooks, the suffix of its entities, the companions beside the hooks' folders, and the hooks in the
+/// order they run.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hooks {
+    /// The folder's name: `middlewares`.
+    pub anchor: String,
+    /// The suffix of an entity class: `Middleware`.
+    pub suffix: String,
+    /// The module stems allowed beside the hooks' folders.
+    #[serde(default)]
+    pub beside: Vec<String>,
+    /// The class attribute that declares an entity's main hook by a method's name (`HOOK: ClassVar[str] =
+    /// "after_model"`): when bound, it rules over the first override, and must name a hook the class overrides.
+    pub declared: String,
+    /// The hooks, in the order they run.
+    pub order: Vec<Hook>,
+}
+
+/// The companion a promotion moves, and the share of categories past which it moves.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Promote {
+    /// The companion's stem: `ports`.
+    pub companion: String,
+    /// The share of categories, in percent, past which it is promoted.
+    pub percent: u32,
+}
+
+/// The classes a twin check reads.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Twin {
+    /// The fewest tokens a body holds to be read: below it, two stubs alike prove nothing.
+    pub least: u32,
+    /// The stems not read.
+    #[serde(default)]
+    pub beside: Vec<String>,
+}
+
+/// Where a provider's capability ports live, and the modules a capability check does not read.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Capability {
+    /// The folder of the capability ports under the package, `ports/providers`.
+    pub ports: PathBuf,
+    /// The stems not read: a family's `base`, the companions.
+    #[serde(default)]
+    pub beside: Vec<String>,
+}
+
+/// The modules of a directory an entity-port check does not read: the companions that hold no entity.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Ported {
+    /// The stems not read.
+    #[serde(default)]
+    pub beside: Vec<String>,
+}
+
 /// When a module of a contract may hold several units — the strict tree folded: it is the twin of a module of the
 /// tree it mirrors (`models/<layer>/<path>/<stem>.py` beside `<layer>/<path>/<stem>.py`), its folder one unit a file
 /// would pass `part` files, it stays within `part` units and `lines` code lines, and each class sits under its own
@@ -175,6 +258,44 @@ pub struct TreeSpec {
     /// folded there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub thin: bool,
+    /// Whether an entity of a category must descend from its category's contract, a finding at each class that does
+    /// not: a class with a method of its own beyond the dunders, named with the surname of a folder it sits under (the
+    /// folder's name in the singular, `agents` → `Agent`), whose line reaches no class of a ports module, of a
+    /// `base.py` in its directory or above it, nor of a library. A class whose line breaks proves nothing and is
+    /// left; a Protocol is a port itself; the modules named in `beside` are not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ported: Option<Box<Ported>>,
+    /// Whether a provider must descend from its category's capability port, a finding at each that does not: a class
+    /// ending in the nature's suffix (`Driver` under `drivers/`, `Adapter` under `adapters/`) in a category folder
+    /// (`providers/drivers/<category>/…`) whose line reaches no class of `<ports>/<category>.py` or of a module under
+    /// `<ports>/<category>/`. A lifecycle base alone does not meet it; a category with no port module, a broken line
+    /// and the modules named in `beside` are not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability: Option<Box<Capability>>,
+    /// Whether two classes of a directory whose bodies read the same but for their name are a finding, at each: one
+    /// class written twice, its body owed to a `base.py`. A body is read as its tokens, docstrings and comments out
+    /// and the class's own name made one word; only a class with a method beyond the dunders and at least `least`
+    /// tokens is read, and the modules named in `beside` are not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<Box<Twin>>,
+    /// Whether a companion is promoted, judged at the root of an infrastructure (`logic/`, `api/`): when more than
+    /// `percent` of its categories (its folders, `ports/` aside) hold the companion at any depth or an entity bearing
+    /// the category's surname, the companion leaves them for `<root>/<companion>/<category>.py`, and any left under a
+    /// category is a finding; a promoted module with no category of its name is one too; at or below `percent` both
+    /// forms stand, never mixed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promote: Option<Box<Promote>>,
+    /// Whether a class nobody names is a finding, at the class: each top-level class of the modules named in `modules`
+    /// whose name the Python files under `within` (from the project root) write once only, its own definition. A
+    /// subclass, an `except`, a `raise`, an annotation and a facade's re-export each name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<Box<Used>>,
+    /// Whether the entities under a folder are cut by when they apply: the folder (`anchor`) holds only the hooks'
+    /// folders and the companions named in `beside`, and a class ending in `suffix` under a hook's folder overrides
+    /// first, in the hooks' order, a method of that hook — the first override is where it applies; a class that
+    /// overrides none is not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hooks: Option<Box<Hooks>>,
     /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
     /// (its companions) and dunder files not counted, nor its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]

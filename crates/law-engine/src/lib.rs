@@ -33,6 +33,7 @@ mod plan;
 mod pragma;
 mod profile;
 mod relocate;
+mod rename;
 mod reserved;
 mod run;
 mod scope;
@@ -43,6 +44,7 @@ mod split;
 mod timing;
 mod tree;
 mod trial;
+mod twin;
 mod units;
 mod walk;
 

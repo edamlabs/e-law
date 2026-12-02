@@ -848,3 +848,20 @@ fn move_law_test_proves_a_string_across_files() -> Outcome {
     assert_eq!(out.code, 0, "{out:?}");
     Ok(())
 }
+
+#[test]
+fn move_rewrites_an_importer_outside_the_source_roots() -> Outcome {
+    let project = Project::with_rules("[\"src\"]", RULE)?;
+    project.file(MODULE, BODY)?;
+    project.file(
+        "tests/unit/test_x.py",
+        "from pkg.engines.cache_store import CacheEngine\n\n\nx = CacheEngine\n",
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "tests/unit/test_x.py")?,
+        "from pkg.engines.cache.store import CacheEngine\n\n\nx = CacheEngine\n"
+    );
+    Ok(())
+}

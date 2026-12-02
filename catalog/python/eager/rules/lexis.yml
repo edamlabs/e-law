@@ -425,3 +425,26 @@
       - "class Money:\n    def equals(self, other: 'Money') -> bool:\n        return self.cents == other.cents\n"
       - "class Basket:\n    @property\n    def is_empty(self) -> bool:\n        return not self.items\n"
       - "class Basket:\n    async def get_item(self, key: str) -> Item: ...\n"
+- id: lexis.twin-entity
+  message: "one class is written once: two classes of a folder whose bodies are the same but for their name and docstrings (CarAgent and MotoAgent, line for line) are a base written twice — lift the body to the category's base.py and let each keep only what differs"
+  tags: {law: "18", set: LEXIS, principle: Expressive}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/**"]
+    twin: {least: 30, beside: [ports, models, bank]}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "what the base keeps and what each entity overrides is design"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/agents/car.py: "from pkg.logic.agents.base import LineAgent\n\n\nclass CarAgent(LineAgent):\n    \"\"\"The car line.\"\"\"\n\n    line = \"car\"\n"
+          src/pkg/logic/agents/moto.py: "from pkg.logic.agents.base import LineAgent\n\n\nclass MotoAgent(LineAgent):\n    \"\"\"The moto line.\"\"\"\n\n    line = \"moto\"\n"
+      - files:
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    async def run(self, state: dict) -> dict:\n        reply = await self.model.invoke(state['messages'], tools=self.tools, effort='low')\n        return {'messages': [reply], 'line': 'car'}\n"
+          src/pkg/logic/agents/moto.py: "class MotoAgent:\n    async def run(self, state: dict) -> dict:\n        reply = await self.model.invoke(state['messages'], tools=self.tools, effort='high')\n        return {'messages': [reply], 'line': 'moto'}\n"
+    invalid:
+      - files:
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    \"\"\"The car line.\"\"\"\n\n    async def run(self, state: dict) -> dict:\n        reply = await self.model.invoke(state['messages'], tools=self.tools)\n        return {'messages': [reply], 'agent': CarAgent.__name__}\n"
+          src/pkg/logic/agents/moto.py: "class MotoAgent:\n    \"\"\"The moto line.\"\"\"\n\n    async def run(self, state: dict) -> dict:\n        reply = await self.model.invoke(state['messages'], tools=self.tools)\n        return {'messages': [reply], 'agent': MotoAgent.__name__}\n"

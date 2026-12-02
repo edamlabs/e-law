@@ -13,10 +13,11 @@ const DIR: &str = "{Dir}";
 const STEM: &str = "{Stem}";
 const RAW_DIR: &str = "{dir}";
 const RAW_STEM: &str = "{stem}";
-const PLACEHOLDERS: [&str; 4] = ["Dir", "Stem", "dir", "stem"];
+const SINGLE: &str = "{Single}";
+const PLACEHOLDERS: [&str; 5] = ["Dir", "Stem", "dir", "stem", "Single"];
 
-/// A name glob where `{Dir}` and `{Stem}` stand for the module's directory and stem in `PascalCase`, and `{dir}` and
-/// `{stem}` for them as they are named on disk.
+/// A name glob where `{Dir}` and `{Stem}` stand for the module's directory and stem in `PascalCase`, `{Single}` for the
+/// stem in the singular, and `{dir}` and `{stem}` for them as they are named on disk.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Template(String);
@@ -177,6 +178,7 @@ impl Template {
             .replace(RAW_DIR, dir)
             .replace(RAW_STEM, stem)
             .replace(DIR, &Self::pascal(dir))
+            .replace(SINGLE, &Self::single(&Self::pascal(stem)))
             .replace(STEM, &Self::pascal(stem))
     }
 
@@ -185,7 +187,20 @@ impl Template {
     /// # Errors
     /// When the directory or the stem breaks the glob.
     pub fn fill(&self, dir: &str, stem: &str) -> Result<Glob, Invalid> {
-        self.0.replace(DIR, dir).replace(STEM, stem).parse()
+        self.0
+            .replace(DIR, dir)
+            .replace(SINGLE, &Self::single(stem))
+            .replace(STEM, stem)
+            .parse()
+    }
+
+    /// A `PascalCase` word in the singular: `Wrappers` → `Wrapper`, `Registries` → `Registry`; a word that is no plural
+    /// stays as it is.
+    fn single(word: &str) -> String {
+        word.strip_suffix("ies").map_or_else(
+            || word.strip_suffix('s').unwrap_or(word).to_owned(),
+            |stem| format!("{stem}y"),
+        )
     }
 
     /// The glob for a module in a directory and with a stem, as they are named on disk: both read as `PascalCase`.
@@ -213,7 +228,9 @@ impl FromStr for Template {
         if let Some(word) = Self::unknown(text) {
             return Err(Invalid::new(
                 Refusal::BadTemplate,
-                format!("`{text}`: unknown placeholder `{{{word}}}`, only {DIR}, {STEM}, {RAW_DIR} and {RAW_STEM}"),
+                format!(
+                    "`{text}`: unknown placeholder `{{{word}}}`, only {DIR}, {STEM}, {SINGLE}, {RAW_DIR} and {RAW_STEM}"
+                ),
             ));
         }
         Self(text.replace(RAW_DIR, "dir").replace(RAW_STEM, "stem"))

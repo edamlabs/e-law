@@ -592,10 +592,10 @@
       - "class Handle:\n    def __del__(self) -> None:\n        self.close()\n"
 
 - id: symbolon.port-suffix
-  message: "every port ends in Port — a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), and the base of a nature too (`EnginePort`, `ProcessorPort`, `ProviderPort`, never `Engine`): no base is exempt; rename the class and every import of it"
+  message: "every port ends in Port, in every ports module — the project's `ports/`, a package's or a category's `ports.py`: a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), the base of a nature (`EnginePort`, `ProcessorPort`, never `Engine`), an entity port and a need port of logic (`CheckPort`, `ClockPort`, never `Check` nor `MinuteView`): no base is exempt; rename the class and every import of it"
   tags: {law: "9", set: SYMBOLON, principle: Expressive}
   scope:
-    include: ["src/*/ports/**/*.py"]
+    include: ["src/**/ports/**/*.py", "src/**/ports.py"]
   severity: error
   check:
     engine: pattern
@@ -604,7 +604,8 @@
       has: {field: superclasses, regex: '\bProtocol\b'}
       not:
         has: {field: name, regex: 'Port$'}
-  fix: {safety: none, reason: "a rename rewrites every importer and every implementer, and the capability's name is the author's to choose"}
+    rename: {suffix: Port}
+  fix: {safety: unsafe}
   cases:
     valid:
       - path: src/pkg/ports/database.py
@@ -616,8 +617,12 @@
       - path: src/pkg/ports/database.py
         code: "from typing import Protocol\n\n\nclass DatabasePort(Protocol): ...\n\n\nclass Row:\n    id: int\n"
       - path: src/pkg/logic/minutes/ports.py
-        code: "from typing import Protocol\n\n\nclass MinuteView(Protocol): ...\n"
+        code: "from typing import Protocol\n\n\nclass MinutePort(Protocol): ...\n"
     invalid:
+      - path: src/pkg/logic/minutes/ports.py
+        code: "from typing import Protocol\n\n\nclass MinuteView(Protocol): ...\n"
+      - path: src/pkg/logic/middlewares/introspection/ports.py
+        code: "from typing import Protocol\n\n\nclass Check(Protocol): ...\n"
       - path: src/pkg/ports/database.py
         code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
       - path: src/pkg/ports/database.py
@@ -628,13 +633,30 @@
         code: "from typing import Protocol\n\n\nclass Provider(Protocol): ...\n"
       - path: src/pkg/ports/providers/store.py
         code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
+    fixed:
+      - files:
+          src/pkg/ports/database.py: "from typing import Protocol\n\n__all__ = [\"Database\"]\n\n\nclass Database(Protocol): ...\n"
+          src/pkg/app.py: "from pkg.ports.database import Database\n\n\ndef use(db: Database) -> Database:\n    return db\n"
+          src/pkg/drivers/pg.py: "from pkg.ports.database import Database as Base\n\n\nclass PgDriver(Base): ...\n"
+          src/pkg/other.py: "import pkg.ports.database as ports\n\nNAME = \"pkg.ports.database.Database\"\n\n\ndef use(db: ports.Database) -> None: ...\n"
+        expect:
+          src/pkg/ports/database.py: "from typing import Protocol\n\n__all__ = [\"DatabasePort\"]\n\n\nclass DatabasePort(Protocol): ...\n"
+          src/pkg/app.py: "from pkg.ports.database import DatabasePort\n\n\ndef use(db: DatabasePort) -> DatabasePort:\n    return db\n"
+          src/pkg/drivers/pg.py: "from pkg.ports.database import DatabasePort as Base\n\n\nclass PgDriver(Base): ...\n"
+          src/pkg/other.py: "import pkg.ports.database as ports\n\nNAME = \"pkg.ports.database.DatabasePort\"\n\n\ndef use(db: ports.DatabasePort) -> None: ...\n"
+      - files:
+          src/pkg/logic/middlewares/introspection/ports.py: "from typing import Protocol\n\n\nclass Check(Protocol): ...\n"
+          src/pkg/logic/middlewares/introspection/runner.py: "from pkg.logic.middlewares.introspection.ports import Check\n\n\nclass Run:\n    check: Check\n"
+        expect:
+          src/pkg/logic/middlewares/introspection/ports.py: "from typing import Protocol\n\n\nclass CheckPort(Protocol): ...\n"
+          src/pkg/logic/middlewares/introspection/runner.py: "from pkg.logic.middlewares.introspection.ports import CheckPort\n\n\nclass Run:\n    check: CheckPort\n"
 
 - id: symbolon.protocol-home
   message: "a Protocol always lives in a ports module, wherever it sits — the project's `ports/`, a package's `ports.py`, a mirror's `ports.py` (`api/lifespan/providers/ports.py`): a Protocol in `base.py`, `models.py` or an entity's module is a shape hidden where no one looks for it"
   tags: {law: "9", set: SYMBOLON, principle: Expressive}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["src/**/ports.py", "src/*/ports/**", "src/*/infra/**"]
+    exclude: ["src/**/ports.py", "src/*/ports/**", "src/*/logic/ports/**", "src/*/api/ports/**", "src/*/infra/**"]
   severity: error
   check:
     engine: pattern
@@ -644,6 +666,8 @@
   fix: {safety: none, reason: "the Protocol moves to the ports module beside its readers and every importer follows; which ports module is the author's to say"}
   cases:
     valid:
+      - path: src/pkg/logic/ports/agents.py
+        code: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
       - path: src/pkg/api/lifespan/providers/ports.py
         code: "from typing import Protocol\n\n\nclass BuiltPort(Protocol): ...\n"
       - path: src/pkg/ports/engines.py

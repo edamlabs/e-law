@@ -62,7 +62,7 @@ pub use members::{Lineage, MembersSpec, Order};
 pub use message::Message;
 pub use metric::{Measure, MetricSpec, Relocation};
 pub use parity::{Entered, Entries, Names, Of, ParitySpec, Relation};
-pub use pattern::PatternSpec;
+pub use pattern::{PatternSpec, Rename};
 pub use profile::{Aspect, Kind, Overrides, Profile, ProfileSpec};
 pub use prose::Prose;
 pub use reach::Reach;
@@ -78,6 +78,8 @@ pub use shape::{Alone, Body, Classes, Constants, Functions, ShapeSpec, Split, Te
 pub use span::{Position, Span};
 pub use tach::TachSpec;
 pub use tags::Tags;
-pub use tree::{Companions, Crowd, Fold, Judge, Mirror, TreeRemedy, TreeSpec};
+pub use tree::{
+    Capability, Companions, Crowd, Fold, Hook, Hooks, Judge, Mirror, Ported, Promote, TreeRemedy, TreeSpec, Twin, Used,
+};
 pub use trial::{CaseKind, Trial, Trials, Untested};
 pub use ty::TySpec;

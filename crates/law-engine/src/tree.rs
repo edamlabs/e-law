@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Edit, Expression, Fix, FixPolicy, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
+use law_model::{Edit, Expression, Fix, FixPolicy, Hook, Hooks, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
 
 use crate::ancestry::Ancestry;
 use crate::brand::Brand;
@@ -12,9 +12,10 @@ use crate::company::Company;
 use crate::engine::Sink;
 use crate::fault::Fault;
 use crate::mirror::Mirroring;
-use crate::outline::Outline;
+use crate::outline::{Base, Class, Outline};
 use crate::relocate::{Relocating, Way};
 use crate::scope::ScopeMatcher;
+use crate::twin::Bodies;
 use crate::units::Folding;
 
 /// The directory name never read as an entry, nor checked as a directory.
@@ -22,6 +23,23 @@ pub(crate) const SKIPPED: &str = "__pycache__";
 const PYTHON: &str = ".py";
 const BASE: &str = "base.py";
 const DUNDER: &str = "__";
+const IES: &str = "ies";
+const ASYNC: &str = "a";
+const CLASS_DEFINITION: &str = "class_definition";
+const NAME_FIELD: &str = "name";
+const BODY_FIELD: &str = "body";
+const ASSIGNMENT: &str = "assignment";
+const LEFT_FIELD: &str = "left";
+const RIGHT_FIELD: &str = "right";
+const IDENTIFIER: &str = "identifier";
+const PROVIDERS: &str = "providers";
+const DRIVERS: &str = "drivers";
+const ADAPTERS: &str = "adapters";
+const DRIVER: &str = "Driver";
+const ADAPTER: &str = "Adapter";
+const PORTS: &str = "ports";
+const PORTS_MODULE: &str = "ports.py";
+const PROTOCOL: &str = "Protocol";
 const COMMENT: &str = "comment";
 const STATEMENT: &str = "expression_statement";
 const STRING: &str = "string";
@@ -174,7 +192,7 @@ impl TreeRule {
 
     /// The names `only` looks at that no declared category bears, each a finding at the folder itself; none when the
     /// project declares no category.
-    fn categories(&self, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+    fn categories(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
         if let Some(cap) = self
             .cap
             .filter(|cap| usize::try_from(*cap).is_ok_and(|cap| self.declared.len() > cap))
@@ -195,6 +213,7 @@ impl TreeRule {
                     .is_none_or(|only| only.iter().any(|glob| glob.matches(entry.as_str())))
             })
             .map(|entry| (entry, entry.trim_end_matches('/')))
+            .filter(|(entry, name)| !entry.ends_with('/') || !Self::modules(root, &dir.join(name)).is_empty())
             .filter(|(_, name)| !self.declared.contains(name.trim_end_matches(PYTHON)))
             .for_each(|(entry, name)| {
                 sink.report(
@@ -272,14 +291,466 @@ impl TreeRule {
         }
     }
 
-    fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
-        if self.company.as_ref().is_some_and(|company| company.skips(root, dir)) {
+    /// The surnames of the folders above a module, each folder's name in the singular with its first letter raised:
+    /// `agents` → `Agent`, `middlewares` → `Middleware`, `categories` → `Category`.
+    fn surnames(dir: &Path) -> Vec<String> {
+        dir.components()
+            .filter_map(|part| part.as_os_str().to_str())
+            .map(|name| {
+                let single = name
+                    .strip_suffix(IES)
+                    .map(|stem| format!("{stem}y"))
+                    .or_else(|| name.strip_suffix('s').map(str::to_owned))
+                    .unwrap_or_else(|| name.to_owned());
+                let mut chars = single.chars();
+                chars
+                    .next()
+                    .map(|first| first.to_uppercase().chain(chars).collect())
+                    .unwrap_or_default()
+            })
+            .filter(|surname: &String| !surname.is_empty())
+            .collect()
+    }
+
+    /// Whether a class's line reaches a contract: a class of a ports module, of a `base.py` in `dir` or above it, or
+    /// of a library; none when the line breaks, for a broken line proves nothing.
+    fn contracted(outline: &Arc<Outline>, class: &Class, dir: &Path, ancestry: &Ancestry) -> Option<bool> {
+        let bases: Vec<PathBuf> = dir.ancestors().map(|above| above.join(BASE)).collect();
+        let line = ancestry.of(outline, class).ok()?;
+        let port = |path: &Path| {
+            path.file_name().is_some_and(|name| name == PORTS_MODULE)
+                || path.components().any(|part| part.as_os_str() == PORTS)
+        };
+        Some(
+            line.builtin
+                || line.ancestors.iter().any(|ancestor| {
+                    ancestor.outline.foreign.is_some()
+                        || port(&ancestor.outline.path)
+                        || bases.contains(&ancestor.outline.path)
+                }),
+        )
+    }
+
+    /// The nature's suffix and the category of a provider directory: `src/pkg/providers/drivers/store/…` gives
+    /// `Driver`, `store`, and the package's root `src/pkg`.
+    fn natured(dir: &Path) -> Option<(&'static str, String, PathBuf)> {
+        let parts: Vec<&str> = dir.components().filter_map(|part| part.as_os_str().to_str()).collect();
+        let at = parts.iter().position(|part| *part == PROVIDERS)?;
+        let suffix = match *parts.get(at + 1)? {
+            DRIVERS => DRIVER,
+            ADAPTERS => ADAPTER,
+            _ => return None,
+        };
+        let category = (*parts.get(at + 2)?).to_owned();
+        Some((suffix, category, parts[..at].iter().collect()))
+    }
+
+    /// The providers of a directory that descend from no capability port of their category.
+    fn capable(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
+        let Some(capability) = &self.spec.capability else {
+            return;
+        };
+        let Some((suffix, category, package)) = Self::natured(dir) else {
+            return;
+        };
+        let ports = package.join(&capability.ports);
+        let module = ports.join(format!("{category}{PYTHON}"));
+        if !root.join(&module).is_file() && !root.join(ports.join(&category)).is_dir() {
             return;
         }
-        self.spec
-            .entity
+        // A capability port may come from a library: its path, wherever its root, ends in the same tail.
+        let tail = capability.ports.join(format!("{category}{PYTHON}"));
+        let stem = capability.ports.join(&category);
+        let depth = stem.components().count();
+        entries
             .iter()
-            .for_each(|suffix| self.entity(root, dir, entries, suffix, sink));
+            .filter_map(|entry| entry.strip_suffix(PYTHON).map(|stem| (entry, stem)))
+            .filter(|(_, stem)| !stem.starts_with(DUNDER) && !capability.beside.iter().any(|kept| kept == stem))
+            .for_each(|(entry, _)| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                let outline = Arc::new(Outline::new(&path, &SupportLang::Python.ast_grep(text).root()));
+                outline
+                    .classes
+                    .values()
+                    .filter(|class| class.name.ends_with(suffix))
+                    .filter(|class| {
+                        ancestry.of(&outline, class).is_ok_and(|line| {
+                            !line.ancestors.iter().any(|ancestor| {
+                                let path = &ancestor.outline.path;
+                                path.ends_with(&tail)
+                                    || path
+                                        .components()
+                                        .collect::<Vec<_>>()
+                                        .windows(depth)
+                                        .any(|run| run.iter().collect::<PathBuf>() == stem)
+                            })
+                        })
+                    })
+                    .for_each(|class| {
+                        let detail = format!(
+                            "{} meets no {category} port by descent: subclass the capability port of {}",
+                            class.name,
+                            module.display()
+                        );
+                        sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+                    });
+            });
+    }
+
+    /// The Python modules under a directory, at any depth, their paths from `root`.
+    fn modules(root: &Path, dir: &Path) -> Vec<PathBuf> {
+        fs::read_dir(root.join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let path = dir.join(&name);
+                match entry.file_type() {
+                    Ok(kind) if kind.is_dir() && name != SKIPPED => Self::modules(root, &path),
+                    Ok(_) if name.ends_with(PYTHON) => vec![path],
+                    _ => Vec::new(),
+                }
+            })
+            .collect()
+    }
+
+    /// Whether a category asks for the companion: it holds one at any depth, or a class with conduct bearing its
+    /// surname.
+    fn asks(root: &Path, category: &Path, stem: &str) -> bool {
+        let surname = Self::surnames(Path::new(category.file_name().unwrap_or_default()));
+        let module = format!("{stem}{PYTHON}");
+        Self::modules(root, category).iter().any(|path| {
+            path.file_name().is_some_and(|name| name == module.as_str())
+                || fs::read_to_string(root.join(path)).is_ok_and(|text| {
+                    Outline::new(path, &SupportLang::Python.ast_grep(text).root())
+                        .classes
+                        .values()
+                        .filter(|class| class.methods.iter().any(|method| !method.name.starts_with(DUNDER)))
+                        .any(|class| {
+                            surname
+                                .iter()
+                                .any(|word| class.name.len() > word.len() && class.name.ends_with(word.as_str()))
+                        })
+                })
+        })
+    }
+
+    /// A companion promoted out of the categories of an infrastructure's root, or mixed in both forms.
+    fn promoted(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(promote) = &self.spec.promote else {
+            return;
+        };
+        let companion = format!("{}/", promote.companion);
+        let module = format!("{}{PYTHON}", promote.companion);
+        let categories: Vec<&str> = entries
+            .iter()
+            .filter(|entry| *entry != &companion)
+            .filter_map(|entry| entry.strip_suffix('/'))
+            .collect();
+        if categories.is_empty() {
+            return;
+        }
+        let asking = categories
+            .iter()
+            .filter(|category| Self::asks(root, &dir.join(category), &promote.companion))
+            .count();
+        let forced = asking * 100 > categories.len() * usize::try_from(promote.percent).unwrap_or(usize::MAX);
+        let home = dir.join(&promote.companion);
+        let opened = root.join(&home).is_dir();
+        let left: Vec<PathBuf> = categories
+            .iter()
+            .flat_map(|category| Self::modules(root, &dir.join(category)))
+            .filter(|path| path.file_name().is_some_and(|name| name == module.as_str()))
+            .collect();
+        let why = if forced {
+            format!("{asking} of {} categories ask for {module}: promoted", categories.len())
+        } else {
+            format!("{} is open beside it: one form, never both", home.display())
+        };
+        left.iter().filter(|_| forced || opened).for_each(|path| {
+            let category = path.strip_prefix(dir).ok().and_then(|rest| rest.components().next());
+            let to = category.map_or_else(String::new, |part| {
+                home.join(format!("{}{PYTHON}", part.as_os_str().to_string_lossy()))
+                    .display()
+                    .to_string()
+            });
+            let detail = format!("{why}, it goes to {to}");
+            sink.report(&self.rule, path, Sink::origin(), Some(&detail), None);
+        });
+        fs::read_dir(root.join(&home))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| name.strip_suffix(PYTHON))
+                    .map(str::to_owned)
+            })
+            .filter(|stem| !stem.starts_with(DUNDER) && !categories.contains(&stem.as_str()))
+            .for_each(|stem| {
+                let detail = format!("{stem}{PYTHON} serves no category: {} has no {stem}/", dir.display());
+                sink.report(
+                    &self.rule,
+                    &home.join(format!("{stem}{PYTHON}")),
+                    Sink::origin(),
+                    Some(&detail),
+                    None,
+                );
+            });
+    }
+
+    /// How many times the Python files under `within` write each identifier.
+    fn named(root: &Path, within: &Path) -> BTreeMap<String, usize> {
+        Self::modules(root, within)
+            .iter()
+            .filter_map(|path| fs::read_to_string(root.join(path)).ok())
+            .fold(BTreeMap::new(), |mut counts, text| {
+                SupportLang::Python
+                    .ast_grep(text.as_str())
+                    .root()
+                    .dfs()
+                    .filter(|leaf| leaf.kind() == IDENTIFIER)
+                    .for_each(|leaf| *counts.entry(leaf.text().into_owned()).or_default() += 1);
+                counts
+            })
+    }
+
+    /// The classes of the judged modules of a directory that nobody names but their own definition.
+    fn unused(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(used) = &self.spec.used else {
+            return;
+        };
+        let judged: Vec<&String> = entries
+            .iter()
+            .filter(|entry| {
+                entry
+                    .strip_suffix(PYTHON)
+                    .is_some_and(|stem| used.modules.iter().any(|module| module == stem))
+            })
+            .collect();
+        let application = dir
+            .parent()
+            .is_some_and(|package| root.join(package).join(&used.when).is_file());
+        if judged.is_empty() || !application {
+            return;
+        }
+        let counts = Self::named(root, &used.within);
+        judged
+            .iter()
+            .flat_map(|entry| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                Outline::new(&path, &SupportLang::Python.ast_grep(text).root())
+                    .classes
+                    .into_values()
+                    .filter(|class| counts.get(&class.name).copied().unwrap_or_default() <= 1)
+                    .map(move |class| (path.clone(), class))
+                    .collect::<Vec<_>>()
+            })
+            .for_each(|(path, class)| {
+                let detail = format!(
+                    "{} is named nowhere but its definition: nobody raises, catches or subclasses it",
+                    class.name
+                );
+                sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+            });
+    }
+
+    /// The hook a class applies at, and whether it overrides it: the hook its declared method names, or else the
+    /// first, in the hooks' order, whose methods it overrides.
+    fn applies<'h>(hooks: &'h Hooks, class: &Class, declared: Option<&str>) -> Option<(&'h str, bool)> {
+        let overrides = |hook: &Hook| class.methods.iter().any(|method| hook.methods.contains(&method.name));
+        match declared {
+            Some(method) => hooks
+                .order
+                .iter()
+                .find(|hook| hook.methods.iter().any(|name| name == method))
+                .map(|hook| {
+                    let own = class
+                        .methods
+                        .iter()
+                        .any(|written| written.name == method || written.name.strip_prefix(ASYNC) == Some(method));
+                    (hook.folder.as_str(), own)
+                }),
+            None => hooks
+                .order
+                .iter()
+                .find(|hook| overrides(hook))
+                .map(|hook| (hook.folder.as_str(), true)),
+        }
+    }
+
+    /// The string a class's body binds to `name` at its top level, when it binds one: `HOOK: ClassVar[str] = "x"`.
+    fn bound(text: &str, class: &str, name: &str) -> Option<String> {
+        let tree = SupportLang::Python.ast_grep(text);
+        let root = tree.root();
+        let found = root
+            .dfs()
+            .filter(|node| node.kind() == CLASS_DEFINITION)
+            .find(|node| node.field(NAME_FIELD).is_some_and(|named| named.text() == class))?
+            .field(BODY_FIELD)?
+            .children()
+            .filter_map(|statement| statement.children().find(|inner| inner.kind() == ASSIGNMENT))
+            .find(|assignment| assignment.field(LEFT_FIELD).is_some_and(|left| left.text() == name))?
+            .field(RIGHT_FIELD)?
+            .text()
+            .trim_matches(['"', '\''])
+            .to_owned();
+        Some(found)
+    }
+
+    /// A folder cut by hooks: at its root only the hooks' folders and the companions; under a hook's folder, each
+    /// entity applying at that hook.
+    fn hooked(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(hooks) = &self.spec.hooks else {
+            return;
+        };
+        let parts: Vec<&str> = dir.components().filter_map(|part| part.as_os_str().to_str()).collect();
+        let Some(at) = parts.iter().position(|part| *part == hooks.anchor) else {
+            return;
+        };
+        let folders: Vec<&str> = hooks.order.iter().map(|hook| hook.folder.as_str()).collect();
+        let Some(folder) = parts.get(at + 1) else {
+            entries
+                .iter()
+                .filter(|entry| {
+                    entry.strip_suffix('/').is_none_or(|name| !folders.contains(&name))
+                        && entry.strip_suffix(PYTHON).is_none_or(|stem| {
+                            !stem.starts_with(DUNDER) && !hooks.beside.iter().any(|kept| kept == stem)
+                        })
+                })
+                .for_each(|entry| {
+                    let detail = format!(
+                        "{entry} sits beside the hooks: every {} goes under {}/, the folder of when it applies",
+                        hooks.suffix,
+                        folders.join("/, ")
+                    );
+                    self.found(root, dir, entry, &detail, sink);
+                });
+            return;
+        };
+        entries
+            .iter()
+            .filter(|entry| entry.ends_with(PYTHON) && !entry.starts_with(DUNDER))
+            .for_each(|entry| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                Outline::new(&path, &SupportLang::Python.ast_grep(text.as_str()).root())
+                    .classes
+                    .values()
+                    .filter(|class| class.name.ends_with(hooks.suffix.as_str()))
+                    .for_each(|class| {
+                        let declared = Self::bound(&text, &class.name, &hooks.declared);
+                        let detail = match (declared.as_deref(), Self::applies(hooks, class, declared.as_deref())) {
+                            (Some(method), None) => Some(format!("{} declares {method}, which is no hook", class.name)),
+                            (Some(method), Some((_, false))) => {
+                                Some(format!("{} declares {method} and does not override it", class.name))
+                            }
+                            (_, Some((hook, _))) if hook != *folder => Some(format!(
+                                "{} applies at {hook}: it goes under {hook}/, not {folder}/ (declare `{}` to name its main hook)",
+                                class.name, hooks.declared
+                            )),
+                            _ => None,
+                        };
+                        if let Some(detail) = detail {
+                            sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+                        }
+                    });
+            });
+    }
+
+    /// The classes of a directory written twice: the same body but for their name, each a finding naming the other.
+    fn twinned(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(twin) = &self.spec.twin else {
+            return;
+        };
+        let least = usize::try_from(twin.least).unwrap_or(usize::MAX);
+        let read: Vec<(PathBuf, Arc<Class>, Vec<String>)> = entries
+            .iter()
+            .filter_map(|entry| entry.strip_suffix(PYTHON).map(|stem| (entry, stem)))
+            .filter(|(_, stem)| !stem.starts_with(DUNDER) && !twin.beside.iter().any(|kept| kept == stem))
+            .flat_map(|(entry, _)| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                let outline = Outline::new(&path, &SupportLang::Python.ast_grep(text.as_str()).root());
+                let Bodies(mut bodies) = Bodies::read(&text);
+                outline
+                    .classes
+                    .into_values()
+                    .filter(|class| class.methods.iter().any(|method| !method.name.starts_with(DUNDER)))
+                    .filter_map(|class| {
+                        let tokens = bodies.remove(&class.name)?;
+                        (tokens.len() >= least).then(|| (path.clone(), class, tokens))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        read.iter()
+            .filter_map(|(path, class, tokens)| {
+                let others: Vec<&str> = read
+                    .iter()
+                    .filter(|(_, other, body)| other.name != class.name && body == tokens)
+                    .map(|(_, other, _)| other.name.as_str())
+                    .collect();
+                (!others.is_empty()).then(|| {
+                    let detail = format!(
+                        "{} is written again as {}: the body differs only in its name, lift it to base.py",
+                        class.name,
+                        others.join(", ")
+                    );
+                    (path, class, detail)
+                })
+            })
+            .for_each(|(path, class, detail)| sink.report(&self.rule, path, class.span.clone(), Some(&detail), None));
+    }
+
+    /// The entities of a directory that descend from no contract of their category.
+    fn ported(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
+        let Some(ported) = &self.spec.ported else {
+            return;
+        };
+        let surnames = Self::surnames(dir);
+        entries
+            .iter()
+            .filter_map(|entry| entry.strip_suffix(PYTHON).map(|stem| (entry, stem)))
+            .filter(|(_, stem)| !stem.starts_with(DUNDER) && !ported.beside.iter().any(|kept| kept == stem))
+            .for_each(|(entry, _)| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                let outline = Arc::new(Outline::new(&path, &SupportLang::Python.ast_grep(text).root()));
+                outline
+                    .classes
+                    .values()
+                    .filter(|class| class.methods.iter().any(|method| !method.name.starts_with(DUNDER)))
+                    .filter(|class| {
+                        surnames
+                            .iter()
+                            .any(|surname| class.name.len() > surname.len() && class.name.ends_with(surname.as_str()))
+                    })
+                    .filter(|class| {
+                        !class.bases.iter().any(|base| match base {
+                            Base::Name(name) | Base::Expression(name) => name.ends_with(PROTOCOL),
+                        })
+                    })
+                    .filter(|class| {
+                        class.bases.is_empty() || Self::contracted(&outline, class, dir, ancestry) == Some(false)
+                    })
+                    .for_each(|class| {
+                        let detail = format!(
+                            "{} descends from no port, no base.py and no library: subclass its category's contract",
+                            class.name
+                        );
+                        sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+                    });
+            });
+    }
+
+    /// A package under which two classes end in the `alone` suffix: a family, one finding at the directory.
+    fn alone(&self, root: &Path, dir: &Path, sink: &mut Sink) {
         if let Some(suffix) = &self.spec.alone {
             let found = Self::entities(root, dir, suffix);
             if found.len() > 1 {
@@ -292,6 +763,17 @@ impl TreeRule {
                 sink.report(&self.rule, dir, Sink::origin(), Some(&detail), None);
             }
         }
+    }
+
+    fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
+        if self.company.as_ref().is_some_and(|company| company.skips(root, dir)) {
+            return;
+        }
+        self.spec
+            .entity
+            .iter()
+            .for_each(|suffix| self.entity(root, dir, entries, suffix, sink));
+        self.alone(root, dir, sink);
         if let Some(suffix) = &self.spec.brand
             && !self.branded(root, dir, entries, suffix)
         {
@@ -340,7 +822,7 @@ impl TreeRule {
                 .filter(|entry| !name.matches(entry.trim_end_matches('/')))
                 .for_each(|entry| self.found(root, dir, entry, &self.mismatch(name, entry), sink));
         });
-        self.categories(dir, entries, sink);
+        self.categories(root, dir, entries, sink);
         entries
             .iter()
             .filter(|_| self.spec.twins)
@@ -357,6 +839,12 @@ impl TreeRule {
             });
         self.crowded(dir, entries, sink);
         self.thin(root, dir, entries, ancestry, sink);
+        self.ported(root, dir, entries, ancestry, sink);
+        self.capable(root, dir, entries, ancestry, sink);
+        self.twinned(root, dir, entries, sink);
+        self.promoted(root, dir, entries, sink);
+        self.unused(root, dir, entries, sink);
+        self.hooked(root, dir, entries, sink);
         self.spec.units.iter().for_each(|fold| {
             Folding(fold)
                 .judge(root, dir, entries)

@@ -199,8 +199,13 @@ impl Run {
     ) -> Extent {
         let walked: HashSet<&Path> = files.iter().map(PathBuf::as_path).collect();
         let mut every: BTreeSet<PathBuf> = files.iter().cloned().collect();
-        if explicit || !self.drawn() {
-            let starts = Self::starts(root, &self.roots, &mut sink.faults);
+        let wide = self.relocator.wants(&sink.findings);
+        if explicit || !self.drawn() || wide {
+            let starts = if wide {
+                vec![PathBuf::from(HERE)]
+            } else {
+                Self::starts(root, &self.roots, &mut sink.faults)
+            };
             let modules = Walk::new(root, &starts);
             sink.faults.extend(modules.faults);
             every.extend(modules.files.iter().cloned());
@@ -208,7 +213,7 @@ impl Run {
             let unread: Vec<&PathBuf> = modules
                 .files
                 .iter()
-                .filter(|path| !kept.contains(path.as_path()) && self.ancestry.named(path).is_some())
+                .filter(|path| !kept.contains(path.as_path()) && (wide || self.ancestry.named(path).is_some()))
                 .collect();
             let read: Vec<Result<Arc<Outline>, Fault>> =
                 unread.par_iter().map(|path| Self::outlined(root, path)).collect();
@@ -226,7 +231,14 @@ impl Run {
         sink.absorb(found);
         let read = |path: &Path| fs::read_to_string(root.join(path)).ok();
         let every: Vec<PathBuf> = every.into_iter().collect();
-        let relocation = Relocation::new(&graph, &self.ancestry, &read, &every, Some(root));
+        let reaching = wide.then(|| Graph::wide(&self.ancestry, &outlines));
+        let relocation = Relocation::new(
+            reaching.as_ref().unwrap_or(&graph),
+            &self.ancestry,
+            &read,
+            &every,
+            Some(root),
+        );
         declined.extend(
             self.relocator
                 .attach(&relocation, &mut sink.findings)
