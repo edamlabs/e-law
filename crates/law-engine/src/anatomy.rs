@@ -796,14 +796,14 @@ impl<'t> Anatomy<'t> {
                 .map(|before| &self.text[companions[before].node.end..unit.start]);
             match between {
                 None => piece.to_owned(),
-                // Constants side by side keep the lines the module left between them.
+                // ### Constants side by side keep the lines the module left between them.
                 Some(gap) if unit.constant && companions[at - 1].constant && gap.trim().is_empty() => {
                     format!("{all}{gap}{piece}")
                 }
                 Some(_) => format!("{all}{BLANKS}{piece}"),
             }
         });
-        // A constant after the imports is set off by one blank line, a class or a function by two.
+        // ### A constant after the imports is set off by one blank line, a class or a function by two.
         let after = if companions.first().is_some_and(|unit| unit.constant) {
             SUCCESSION
         } else {
@@ -888,7 +888,7 @@ impl<'t> Anatomy<'t> {
                 _ => None,
             })
             .collect();
-        // A block is read by the files that keep a statement of it, which need the name that makes it a guard.
+        // ### A block is read by the files that keep a statement of it, which need the name that makes it a guard.
         for guard in guards {
             if !matches!(guard.after(self.text, &by_companions, &by_retained), Fate::Drop) {
                 by_retained.insert(&guard.needs);

@@ -10,19 +10,19 @@ import sys
 import sysconfig
 import typing
 from pathlib import Path
-from types import ModuleType
+from types import MappingProxyType, ModuleType
 from typing import Final
 
 STDLIB: Final[Path] = Path(sysconfig.get_path("stdlib"))
 PACKAGE: Final[str] = "__init__"
 SOURCE: Final[str] = ".py"
-FACTORIES: Final[dict[str, list[str]]] = {
-    "typing.NamedTuple": ["builtins.tuple"],
-    "typing.TypedDict": [],
-    "typing_extensions.NamedTuple": ["builtins.tuple"],
-    "typing_extensions.TypedDict": [],
-}
-WRAPPERS: Final[list[str]] = ["typing._CallableType", "typing._DeprecatedGenericAlias", "typing._TupleType", "typing._alias"]
+FACTORIES: Final[MappingProxyType[str, tuple[str, ...]]] = MappingProxyType({
+    "typing.NamedTuple": ("builtins.tuple",),
+    "typing.TypedDict": (),
+    "typing_extensions.NamedTuple": ("builtins.tuple",),
+    "typing_extensions.TypedDict": (),
+})
+WRAPPERS: Final[tuple[str, ...]] = ("typing._CallableType", "typing._DeprecatedGenericAlias", "typing._TupleType", "typing._alias")
 ANCHORS: Final[tuple[ModuleType, ...]] = (collections.abc, typing)
 ABSTRACT: Final[str] = "__isabstractmethod__"
 MODULES: Final[tuple[str, ...]] = (
@@ -64,23 +64,29 @@ def entry(cls: type, keys: dict[int, str]) -> dict[str, list[str]]:
     } | ({"abstract": pending} if pending else {})
 
 
-modules = {name: importlib.import_module(name) for name in MODULES}
-bound = sorted(
-    (f"{name}.{key}", value)
-    for name, module in modules.items()
-    for key, value in vars(module).items()
-    if isinstance(value, type) and not key.startswith("__")
-)
-keys = {id(value): key for key, value in reversed(bound)}
-ancestors = {f"{base.__module__}.{base.__qualname__}": base for _, value in bound for base in value.__mro__ if id(base) not in keys}
-classes = {key: entry(value, keys) for key, value in [*ancestors.items(), *bound]}
-aliases = {name: file for name in ALIASED if (file := written(importlib.import_module(name))) not in (None, name)}
-head = {
-    "aliases": dict(sorted(aliases.items())),
-    "factories": FACTORIES,
-    "platform": sys.platform,
-    "python": sys.version.split()[0],
-    "wrappers": WRAPPERS,
-}
-rows = ",\n".join(f"  {json.dumps(key)}: {json.dumps(classes[key], sort_keys=True)}" for key in sorted(classes))
-sys.stdout.write(json.dumps(head, indent=1, sort_keys=True)[:-2] + ',\n "classes": {\n' + rows + "\n }\n}\n")
+def main() -> None:
+    """The bank, written to stdout as the JSON the engine embeds."""
+    modules = {name: importlib.import_module(name) for name in MODULES}
+    bound = sorted(
+        (f"{name}.{key}", value)
+        for name, module in modules.items()
+        for key, value in vars(module).items()
+        if isinstance(value, type) and not key.startswith("__")
+    )
+    keys = {id(value): key for key, value in reversed(bound)}
+    ancestors = {f"{base.__module__}.{base.__qualname__}": base for _, value in bound for base in value.__mro__ if id(base) not in keys}
+    classes = {key: entry(value, keys) for key, value in [*ancestors.items(), *bound]}
+    aliases = {name: file for name in ALIASED if (file := written(importlib.import_module(name))) not in (None, name)}
+    head = {
+        "aliases": dict(sorted(aliases.items())),
+        "factories": {key: list(value) for key, value in FACTORIES.items()},
+        "platform": sys.platform,
+        "python": sys.version.split()[0],
+        "wrappers": list(WRAPPERS),
+    }
+    rows = ",\n".join(f"  {json.dumps(key)}: {json.dumps(classes[key], sort_keys=True)}" for key in sorted(classes))
+    sys.stdout.write(json.dumps(head, indent=1, sort_keys=True)[:-2] + ',\n "classes": {\n' + rows + "\n }\n}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -533,7 +533,7 @@ impl Run {
         let mut timings = Vec::new();
         let started = Instant::now();
         let asked = Self::starts(&root, paths, &mut faults);
-        // The project root named as a path is the project itself: the configured roots apply.
+        // ### The project root named as a path is the project itself: the configured roots apply.
         let explicit = !paths.is_empty() && !asked.iter().any(|start| start.as_os_str() == HERE);
         let starts = if explicit {
             asked
@@ -595,7 +595,7 @@ impl Run {
             &mut used,
             &mut reserved,
         );
-        // The finding of the pragma rule is never silenced, but its fix is a fix like any: not applied unless chosen.
+        // ### The finding of the pragma rule is never silenced, but its fix is a fix like any: not applied unless chosen.
         if !self.selection.chooses(self.pragma.id(), self.pragma.tags()) {
             reserved.findings.iter_mut().for_each(|finding| finding.fix = None);
         }

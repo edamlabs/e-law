@@ -358,7 +358,7 @@ impl TreeRule {
         if !root.join(&module).is_file() && !root.join(ports.join(&category)).is_dir() {
             return;
         }
-        // A capability port may come from a library: its path, wherever its root, ends in the same tail.
+        // ### A capability port may come from a library: its path, wherever its root, ends in the same tail.
         let tail = capability.ports.join(format!("{category}{PYTHON}"));
         let stem = capability.ports.join(&category);
         let depth = stem.components().count();

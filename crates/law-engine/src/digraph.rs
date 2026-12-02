@@ -100,7 +100,7 @@ impl Graph {
                 }
             })
             .collect();
-        // A package whose every imported name is a compiled or stub submodule is reached through them, not itself.
+        // ### A package whose every imported name is a compiled or stub submodule is reached through them, not itself.
         let native = !named.is_empty() && named.iter().all(|name| ancestry.native(name));
         std::iter::once(module)
             .filter(|module| !module.is_empty() && !native)

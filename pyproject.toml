@@ -29,3 +29,18 @@ module-name = "e_law"
 python-source = "python"
 strip = true
 include = [{ path = "catalog/**/*", format = "sdist" }]
+
+##### LAW #####
+[tool.law]
+catalog = ["eager", "rust/eager"]
+roots = ["python", "scripts", "crates"]
+
+[tool.law.per-file-ignores]
+### the cases and fixtures violate on purpose: they are what the rules are proven against.
+"tests/unit/python/**" = ["ALL"]
+"crates/*/tests/fixtures/**" = ["ALL"]
+
+##### TY #####
+[tool.ty.src]
+### the rules' cases and fixtures are broken on purpose: ty judges the shim and the scripts.
+exclude = ["tests/unit/python", "crates/*/tests/fixtures"]

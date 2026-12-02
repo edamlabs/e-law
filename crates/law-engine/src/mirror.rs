@@ -37,7 +37,7 @@ impl Verdict {
                 .chain(word.map(|word| format!("{word}{PYTHON}")))
                 .any(|file| base.join(file).is_file())
         };
-        // A stub is a module, a private one is tested without its underscore, and `test_init` tests `__init__.py`.
+        // ### A stub is a module, a private one is tested without its underscore, and `test_init` tests `__init__.py`.
         let aspect = stem.split_once(ASPECT);
         match aspect {
             _ if module(stem) => Self::Mirrors,

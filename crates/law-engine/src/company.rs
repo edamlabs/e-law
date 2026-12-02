@@ -277,7 +277,7 @@ impl Company {
             .iter()
             .map(|base| Ancestry::written(outline, base))
             .collect();
-        // The entity's own `class` line parameterises a holder by it, or the module calls it into being.
+        // ### The entity's own `class` line parameterises a holder by it, or the module calls it into being.
         let opening = format!("{CLASS}{}", kept.name);
         let handed = text
             .lines()
@@ -315,7 +315,7 @@ impl Company {
                 let brand = |class: &&&Arc<Class>| {
                     self.entity(class) && Brand::file(name, stem, std::slice::from_ref(&class.name), &self.suffix)
                 };
-                // The class that stays: the one the brand names, else the last entity, which the others precede.
+                // ### The class that stays: the one the brand names, else the last entity, which the others precede.
                 let kept = top
                     .iter()
                     .find(brand)
@@ -408,7 +408,7 @@ impl Company {
             .iter()
             .filter_map(|(entry, dotted, _)| {
                 let mut targets = dotted.clone();
-                // Through another companion of the folder: the family's base reads its ports for every brand.
+                // ### Through another companion of the folder: the family's base reads its ports for every brand.
                 while let Some(more) = companions
                     .iter()
                     .filter(|(_, other, _)| !other.is_subset(&targets))
