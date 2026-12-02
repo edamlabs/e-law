@@ -11,17 +11,19 @@
         inside:
           kind: mod_item
           stopBy: end
-          follows: {kind: attribute_item, regex: '^#\[cfg\(test\)\]$'}
+          follows: {kind: attribute_item, regex: '^#\[cfg\(test\)\]$', stopBy: {not: {any: [{kind: attribute_item}, {kind: line_comment}]}}}
   fix: {safety: none, reason: "the absolute path is the module's place in the crate, which a single file does not show"}
   cases:
     valid:
       - "use crate::engine::Sink;\n"
       - "use std::path::Path;\n"
       - "#[cfg(test)]\nmod tests {\n    use super::*;\n}\n"
+      - "#[cfg(test)]\n#[allow(unused_imports)]\nmod tests {\n    use super::*;\n}\n"
     invalid:
       - "use super::Sink;\n"
       - "pub(crate) use super::engine::Sink;\n"
       - "mod engine {\n    use super::Sink;\n}\n"
+      - "#[cfg(test)]\nfn helper() {}\n\n#[allow(dead_code)]\nmod engine {\n    use super::Sink;\n}\n"
 
 - id: ost.no-mod-rs
   message: "no `mod.rs`: a module with children is `a.rs` beside `a/`, so a file's name is its module's"

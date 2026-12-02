@@ -237,3 +237,69 @@ fn exception_standing_silences_what_grows_and_is_never_unused() -> Outcome {
     assert!(passed(&out));
     Ok(())
 }
+
+const OVERLOADS: &str = "@overload\ndef run(a: int) -> int:\n    if a:\n        pass\n    elif b:\n        pass\n\n\n@overload\ndef run(a: str) -> str:\n    if a:\n        pass\n    elif b:\n        pass\n\n\ndef other():\n    if a:\n        pass\n    elif b:\n        pass\n";
+
+#[test]
+fn exception_symbol_covers_every_definition_of_an_overload_family() -> Outcome {
+    let project = symbols("run")?;
+    project.file("src/pkg/a.py", OVERLOADS)?;
+    let out = project.check(&["src/pkg/a.py"])?;
+    assert!(!out.stdout.contains("a.py:5:"), "{}", out.stdout);
+    assert!(!out.stdout.contains("a.py:13:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:20:"), "{}", out.stdout);
+    Ok(())
+}
+
+const LAMBDA: &str = "- id: t.lambda
+  message: no lambda
+  tags: {law: \"7\"}
+  scope: {include: [\"src/**/*.py\"]}
+  check: {engine: pattern, rule: {kind: lambda}}
+  fix: {safety: none, reason: x}
+";
+
+fn assigned(symbol: &str) -> Result<Project, Box<dyn std::error::Error>> {
+    let project = Project::with_rules("[\"src\"]", LAMBDA)?;
+    project.config(&format!(
+        "roots = [\"src\"]\ncatalogues = [\"cat/\"]\nexceptions = \"{FILE}\"\n"
+    ))?;
+    project.file(
+        FILE,
+        &exception(
+            "t.lambda",
+            &format!("path = \"src/pkg/a.py\"\nsymbol = \"{symbol}\""),
+            None,
+        ),
+    )?;
+    project.file(
+        "src/pkg/a.py",
+        "HANDLERS: Final = {\"a\": lambda: 1}\nPLAIN = lambda: 2\ntype Thunk = Callable[[], int]\n\n\nclass Box:\n    KEY = lambda: 3\n\n\ndef run():\n    return lambda: 4\n",
+    )?;
+    Ok(project)
+}
+
+#[test]
+fn exception_symbol_covers_an_annotated_module_assignment() -> Outcome {
+    let out = assigned("HANDLERS")?.check(&["src/pkg/a.py"])?;
+    assert!(!out.stdout.contains("a.py:1:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:2:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:11:"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn exception_symbol_covers_a_plain_module_assignment() -> Outcome {
+    let out = assigned("PLAIN")?.check(&["src/pkg/a.py"])?;
+    assert!(out.stdout.contains("a.py:1:"), "{}", out.stdout);
+    assert!(!out.stdout.contains("a.py:2:"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn exception_symbol_covers_a_class_attribute() -> Outcome {
+    let out = assigned("Box.KEY")?.check(&["src/pkg/a.py"])?;
+    assert!(!out.stdout.contains("a.py:7:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:1:"), "{}", out.stdout);
+    Ok(())
+}

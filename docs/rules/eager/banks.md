@@ -246,7 +246,7 @@ a key's format belongs to the type it identifies: a method of it, `Kind.REFUSAL.
 
 ### `banks.no-inline-sql`
 
-SQL outside its bank: a statement is a member of the consumer's statement enum (query.py), with its description and parameter types
+SQL or SPARQL outside its bank: a statement is a member of the consumer's statement enum (query.py), with its description and parameter types
 
 | | |
 |---|---|
@@ -283,10 +283,28 @@ SQL outside its bank: a statement is a member of the consumer's statement enum (
 
     **Case 2**
     ```python
-    q = f'DELETE FROM t WHERE id = {i}'
+    q = 'PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:p ?o }'
     ```
 
     **Case 3**
+    ```python
+    q = 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }'
+    ```
+
+    **Case 4**
+    ```python
+    q = (
+        'ASK { ?s ?p ?o '
+        '}'
+    )
+    ```
+
+    **Case 5**
+    ```python
+    q = f'DELETE FROM t WHERE id = {i}'
+    ```
+
+    **Case 6**
     ```python
     q = (
         'SELECT a '
@@ -323,6 +341,22 @@ config is read once, at the composition root, through pydantic-settings: never `
     provider = HouseProvider(os.environ)
     agent = Agent(environ=os.environ)
     shell = Shell({**os.environ, 'A': '1'})
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/adapters/workspace.py"
+    import asyncio
+    import os
+
+    async def run():
+        return await asyncio.create_subprocess_exec('git', env=os.environ | {'GIT_TERMINAL_PROMPT': '0'})
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/adapters/workspace.py"
+    import os
+
+    env = {'A': '1'} | os.environ
     ```
 
 === "Breaks"
@@ -413,16 +447,29 @@ a prompt or prose written in code: it lives in a versioned bank (an agent file, 
 
     **Case 2**
     ```python
-    class Query(Base, Enum):
-        PROMPT = 'word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word'
+    EVIDENCE = 'PREFIX ex: <http://example.org/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s ex:kind ex:Thing . ?s ex:name ?n . ?s ex:made ?m . ?m ex:by ?b . ?b ex:name ?bn . ?s ex:part ?q . ?q ex:name ?qn . ?q ex:kind ex:Part . ?q ex:of ?s . ?s ex:seen ?w . ?w ex:at ?t . }'
     ```
 
     **Case 3**
     ```python
-    ARGV = ('env', '-i', 'a=b', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word')
+    TOUCHED = (
+        'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o . ?s ex:kind ex:Thing . ?s ex:name ?n . ?s ex:made ?m . ?m ex:by ?b . '
+        '?b ex:name ?bn . ?s ex:part ?q . ?q ex:name ?qn . ?q ex:kind ex:Part . ?q ex:of ?s . ?s ex:seen ?w . ?w ex:at ?t . }'
+    )
     ```
 
     **Case 4**
+    ```python
+    class Query(Base, Enum):
+        PROMPT = 'word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word'
+    ```
+
+    **Case 5**
+    ```python
+    ARGV = ('env', '-i', 'a=b', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word')
+    ```
+
+    **Case 6**
     ```python
     TABLE = '| Lens | Findings | Candidates | Proposals | Causes | Open | a | b | c | d | e | f | g | h | i | j | k | l | m | n | o | p | q | r | s | t | u | v | w | x | y | z | a | b | c | d | e | f | g | h | i |'
     ```
@@ -473,6 +520,11 @@ a pattern over human language inline: it is a member of a rule bank keyed by (la
     ```
 
     **Case 2**
+    ```python
+    PROJECTION = re.compile(r'\bSELECT\s+(?:DISTINCT\s+|REDUCED\s+)?(.*?)(?:\bWHERE\b|\{)', re.IGNORECASE | re.DOTALL)
+    ```
+
+    **Case 3**
     ```python
     SKIP = re.compile(r'(?:^|/)(?:tests?/resources|fixtures?|vendor)|node_modules|site-packages')
     ```
@@ -860,7 +912,7 @@ a library's word is imported, never spelled: a status code is `http.HTTPStatus.N
 
 ### `natures.infra-config`
 
-`infra/config/` holds one settings cluster per layer that has knobs, each module named after its layer (`base`, `providers`, `logic`, `infra`…); a cluster named for anything else is a layer nobody has
+`infra/config/` holds the settings clusters: one per layer that has knobs (`base`, `providers`, `logic`, `infra`…), and any other cluster named by the subject it configures (`theme`, `agent`) once the project declares it in `[tool.law.profiles.config] categories`; an undeclared cluster is a piece of configuration nobody can find
 
 | | |
 |---|---|

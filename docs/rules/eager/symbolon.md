@@ -2,6 +2,70 @@
 
 The `eager` rules whose own set is SYMBOLON.
 
+### `natures.dead-error`
+
+an error nobody raises, catches or subclasses is dead: in an application (a package with `main.py`), every class of `infra/errors.py` is named somewhere else in `src/` — a `raise`, an `except`, a subclass, an annotation — or it is removed; a library's errors are its consumers' to catch and are not judged
+
+| | |
+|---|---|
+| Law | 13 · Grounded |
+| Sets | SYMBOLON |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — removing a class is the author's to confirm: a consumer outside the project may catch it |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/engines/store.py"
+    from pkg.infra.errors import StoreError
+
+
+    def save() -> None:
+        raise StoreError
+    ```
+
+    ```python title="src/pkg/infra/errors.py"
+    class AppError(Exception): ...
+
+
+    class StoreError(AppError): ...
+    ```
+
+    ```python title="src/pkg/main.py"
+    x = 1
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/infra/errors.py"
+    class LibraryError(Exception): ...
+    ```
+
+=== "Breaks"
+
+    ```python title="src/pkg/engines/store.py"
+    from pkg.infra.errors import StoreError
+
+
+    def save() -> None:
+        raise StoreError
+    ```
+
+    ```python title="src/pkg/infra/errors.py"
+    class AppError(Exception): ...
+
+
+    class StoreError(AppError): ...
+
+
+    class GhostError(AppError): ...
+    ```
+
+    ```python title="src/pkg/main.py"
+    x = 1
+    ```
+
+
 ### `natures.errors-home`
 
 every exception of the app lives in `infra/errors.py`, one `##### <ENTITY> #####` section per entity (core, providers, engines, logic): an error class defined anywhere else is scattered, and no one can see what the app may raise
@@ -1374,7 +1438,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
 
 ### `symbolon.ports-only-protocols`
 
-`ports.py` holds only Protocols: a class of it names `typing.Protocol` among its own bases; a value a port names sits in `models.py`
+`ports.py` and every module under the project's `ports/` hold only Protocols: a class of them names `typing.Protocol` among its own bases; a value a port names sits in `models.py`
 
 | | |
 |---|---|
@@ -1405,6 +1469,18 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     class AttachedFile(Provider, typing.Protocol): ...
     ```
 
+    **Case 3**
+    ```python title="src/pkg/ports/providers/store.py"
+    from typing import Protocol
+
+
+    class StorePort(Protocol): ...
+
+
+    class StoreRow(Protocol):
+        text: str
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -1418,6 +1494,16 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     ```
 
     **Case 2**
+    ```python title="src/pkg/ports/providers/store.py"
+    class Row: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/ports/engines.py"
+    class Thing: ...
+    ```
+
+    **Case 4**
     ```python title="src/pkg/processors/ingest/ports.py"
     from enum import StrEnum
 
@@ -1429,7 +1515,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
 
 ### `symbolon.protocol-home`
 
-a Protocol always lives in a ports module, wherever it sits — the project's `ports/`, a package's `ports.py`, a mirror's `ports.py` (`api/lifespan/providers/ports.py`): a Protocol in `base.py`, `models.py` or an entity's module is a shape hidden where no one looks for it
+a Protocol always lives in a ports module, wherever it sits — the project's `ports/`, a package's `ports.py`, a mirror's `ports.py` (`api/lifespan/providers/ports.py`): a Protocol in `base.py`, `models.py` or an entity's module is a shape hidden where no one looks for it; `infra/` and `ops/` keep theirs beside their only reader — an op is an ephemeral, agnostic tool, its Protocol the shape of what it takes, no port of the app
 
 | | |
 |---|---|
@@ -1442,6 +1528,26 @@ a Protocol always lives in a ports module, wherever it sits — the project's `p
 === "Passes"
 
     **Case 1**
+    ```python title="src/pkg/ops/crypto.py"
+    from typing import Protocol
+
+
+    class CryptoConfig(Protocol):
+        key: bytes
+
+
+    def crypto_seal(text: str, config: CryptoConfig) -> bytes: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/ports/agents.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol): ...
+    ```
+
+    **Case 3**
     ```python title="src/pkg/api/lifespan/providers/ports.py"
     from typing import Protocol
 
@@ -1449,7 +1555,7 @@ a Protocol always lives in a ports module, wherever it sits — the project's `p
     class BuiltPort(Protocol): ...
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/ports/engines.py"
     from typing import Protocol
 
@@ -1457,7 +1563,7 @@ a Protocol always lives in a ports module, wherever it sits — the project's `p
     class EnginePort(Protocol): ...
     ```
 
-    **Case 3**
+    **Case 5**
     ```python title="src/pkg/infra/opened.py"
     from typing import Protocol
 

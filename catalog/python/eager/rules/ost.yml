@@ -1022,13 +1022,13 @@
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
 
 - id: ost.tests-mirror-src
-  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, mirrors nothing)"
+  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, `test_contract`, `test_imports`, mirrors nothing)"
   tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["tests/unit/**", "tests/integration/**"]
-    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py", "test_purity*.py", "test_contract*.py"]}
+    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py", "test_purity*.py", "test_contract*.py", "test_imports*.py"]}
   fix: {safety: none, reason: "whether the test moves, is renamed or tests a module that was never written is the author's"}
   cases:
     valid:
@@ -1056,6 +1056,7 @@
           tests/unit/pkg/api/lifespan/test_parity.py: "async def test_parity() -> None: ...\n"
           tests/unit/pkg/test_dead.py: "async def test_dead() -> None: ...\n"
           tests/unit/pkg/systems/kanon/test_categories.py: "async def test_categories() -> None: ...\n"
+          tests/unit/pkg/test_imports.py: "async def test_imports_absolute() -> None: ...\n"
     invalid:
       - files:
           src/pkg/a/b.py: "x = 1\n"

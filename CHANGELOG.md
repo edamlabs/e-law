@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-12-02
+
+What bringing the organisation's repositories clean under e-law showed it reading wrong.
+
+### Fixed
+
+- **Rust.** `symbolon.no-unwrap` and `ost.no-super-path` see a `#[cfg(test)]` module through the attributes after it
+  (`#[cfg(test)]` then `#[allow(…)]` then `mod tests`). A build script a manifest names (`build = "…"` in
+  `Cargo.toml`) is a build script, as `build.rs` is: every rule that leaves `build.rs` alone leaves it alone.
+- **Exceptions.** `symbol` covers every definition of an `@overload` family, a module-level assignment (`X = …`,
+  `X: T = …`), a `type X = …` alias, and a class attribute (`Class.NAME`).
+- **Tests.** `ost.tests-mirror-src` exempts `test_imports*.py`, a gate over every module's imports.
+
 ## [0.5.8] - 2026-12-02
 
 ### Fixed

@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::cargo;
 use crate::catalogue::{LEGACY, MANIFEST, Manifest, PROFILES, RULES, YAML};
 use crate::config::{Config, LAW, PYPROJECT, Source};
 use crate::exceptions::Exceptions;
@@ -614,7 +615,10 @@ pub fn load(project: &Project, builtins: Builtins<'_>) -> Result<Loaded, Vec<Fau
     match exceptions {
         Some(exceptions) if faults.is_empty() => Ok(Loaded {
             project: project.clone(),
-            catalogues: layered.into_iter().map(|layer| layer.catalogue).collect(),
+            catalogues: cargo::excluded(
+                layered.into_iter().map(|layer| layer.catalogue).collect(),
+                &cargo::scripts(&project.root),
+            ),
             exceptions,
         }),
         _ => Err(faults),

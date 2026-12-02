@@ -2,6 +2,35 @@
 
 The `eager` rules whose own set is KATOPTRON.
 
+### `natures.domain-no-models-folder`
+
+a domain folder holds its entities flat: `logic/domains/car/prequote.py`, never `logic/domains/car/models/prequote.py` — a `models/` level inside a domain says nothing `domains/` does not; drop it
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | KATOPTRON, NATURES |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — the modules move up one level and every importer follows; a name the parent already holds is the author's to settle |
+
+=== "Passes"
+
+    ```python title="src/pkg/logic/domains/car/models.py"
+    class Coverage: ...
+    ```
+
+    ```python title="src/pkg/logic/domains/car/prequote.py"
+    class Prequote: ...
+    ```
+
+=== "Breaks"
+
+    ```python title="src/pkg/logic/domains/car/models/prequote.py"
+    class Prequote: ...
+    ```
+
+
 ### `natures.lifespan-mirror`
 
 `api/lifespan/` mirrors the entities it opens: its first level is a layer (`providers`, `engines`, `processors`, `logic`…, as `<layer>.py` or `<layer>/`) or a name the project declares in `[tool.law.katoptron.lifespan] extra` (`base`, `root`); a module named for anything else is a piece of the root nobody can find
@@ -496,7 +525,7 @@ a layer's state branch in `models/` names only what exists in the tree it mirror
 
 ### `ost.tests-mirror-src`
 
-the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, mirrors nothing)
+the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, `test_contract`, `test_imports`, mirrors nothing)
 
 | | |
 |---|---|
@@ -509,6 +538,15 @@ the tests mirror the source tree: a unit or integration test lives where its mod
 === "Passes"
 
     **Case 1**
+    ```python title="src/pkg/providers/drivers/blob/gcs.py"
+    x = 1
+    ```
+
+    ```python title="tests/unit/pkg/providers/drivers/blob/test_contract.py"
+    async def test_contract_every_brand_meets_the_port(): ...
+    ```
+
+    **Case 2**
     ```python title="src/pkg/a/b.py"
     x = 1
     ```
@@ -517,7 +555,7 @@ the tests mirror the source tree: a unit or integration test lives where its mod
     async def test_b() -> None: ...
     ```
 
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/a/b.py"
     x = 1
     ```
@@ -530,7 +568,7 @@ the tests mirror the source tree: a unit or integration test lives where its mod
     async def test_b_extra() -> None: ...
     ```
 
-    **Case 3**
+    **Case 4**
     ```python title="src/pkg/a/b.py"
     x = 1
     ```
@@ -551,7 +589,7 @@ the tests mirror the source tree: a unit or integration test lives where its mod
     async def test_taxonomy() -> None: ...
     ```
 
-    **Case 4**
+    **Case 5**
     ```python title="src/pkg/a/b.py"
     x = 1
     ```
@@ -560,7 +598,7 @@ the tests mirror the source tree: a unit or integration test lives where its mod
     async def test_whole() -> None: ...
     ```
 
-    **Case 5**
+    **Case 6**
     ```python title="src/pkg/a/b.py"
     x = 1
     ```
@@ -575,6 +613,10 @@ the tests mirror the source tree: a unit or integration test lives where its mod
 
     ```python title="tests/unit/pkg/test_dead.py"
     async def test_dead() -> None: ...
+    ```
+
+    ```python title="tests/unit/pkg/test_imports.py"
+    async def test_imports_absolute() -> None: ...
     ```
 
 === "Breaks"

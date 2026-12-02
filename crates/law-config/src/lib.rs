@@ -1,5 +1,6 @@
 //! Configuration: loading, layering and selection.
 
+mod cargo;
 mod catalogue;
 mod config;
 mod exceptions;
