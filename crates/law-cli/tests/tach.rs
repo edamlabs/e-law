@@ -378,28 +378,22 @@ fn tach_clean_project_and_a_configuration_warning_pass() -> Outcome {
 }
 
 #[test]
-fn tach_no_configuration_file_is_a_fault_with_tachs_message_once_per_command() -> Outcome {
-    const MESSAGE: &str = "tach: exited with 1: Configuration file not found. Run 'tach init' to get started!\n";
-    let real = path_with(&[TACH]);
-    for (label, project, path) in [
-        ("replayed", eager("nocfg")?, None),
-        ("real", eager("nocfg")?, real.clone()),
+fn tach_no_configuration_file_judges_nothing_and_never_runs_tach() -> Outcome {
+    let project = eager("nocfg")?;
+    let path = stubbed(&project, VERSION, &clean())?;
+    for select in [
+        &["--select", "natures.declared-dependency"][..],
+        &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"][..],
     ] {
-        let path = match (path, label) {
-            (Some(path), _) => path,
-            (None, "real") => return skip(TACH),
-            (None, _) => replay(&project, "nocfg")?,
-        };
-        for select in [
-            &["--select", "natures.declared-dependency"][..],
-            &["--select", "natures.*", "--ignore", "natures.no-banned-third-party"][..],
-        ] {
-            let out = project.check_on(&path, select)?;
-            assert_eq!(out.code, 2, "{label} {select:?}: {out:?}");
-            assert_eq!(out.stdout, "1 fault: the run is incomplete.\n", "{label} {select:?}");
-            assert_eq!(out.stderr, MESSAGE, "{label} {select:?}");
-        }
+        let out = project.check_on(&path, select)?;
+        assert_eq!(out.stderr, "", "{select:?}: {out:?}");
+        assert!(passed(&out), "{select:?}: {out:?}");
     }
+    assert!(
+        calls(&project).iter().all(|call| call != "check --output json"),
+        "{:?}",
+        calls(&project)
+    );
     Ok(())
 }
 
@@ -770,6 +764,7 @@ fn tach_select_decides_which_of_the_two_commands_run() -> Outcome {
 fn tach_a_rule_naming_no_kind_runs_both_commands() -> Outcome {
     let project = custom(&rule("t.any", "{engine: tach}"))?;
     project.file("src/a.py", "x = 1\n")?;
+    project.file("tach.toml", "source_roots = [\"src\"]\n")?;
     let path = stubbed(&project, VERSION, &clean())?;
     let out = project.check_on(&path, &[])?;
     assert!(passed(&out), "{out:?}");

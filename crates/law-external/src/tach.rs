@@ -19,6 +19,8 @@ use crate::tool::Tool;
 const CHECK: [&str; 3] = ["check", "--output", "json"];
 const EXTERNAL: [&str; 1] = ["check-external"];
 const CONFIG: &str = "tach.toml";
+const PYPROJECT: &str = "pyproject.toml";
+const TOOL_TACH: &str = "[tool.tach";
 const HERE: &str = ".";
 const FOUND: [i32; 2] = [0, 1];
 const PANICKED: &str = "reading a tach command panicked";
@@ -281,6 +283,13 @@ impl TachEngine {
         sink.faults.extend(unplaced.into_iter().chain(unread).map(Self::fault));
     }
 
+    /// Whether the project declares tach's modules: a `tach.toml`, or a `[tool.tach]` table in its `pyproject.toml`.
+    /// A project that declares none has no boundaries for tach to judge, and its rules have nothing to say there.
+    fn configured_at(root: &Path) -> bool {
+        root.join(CONFIG).is_file()
+            || fs::read_to_string(root.join(PYPROJECT)).is_ok_and(|text| text.contains(TOOL_TACH))
+    }
+
     /// The engine of the selected tach rules of what was loaded; none when no tach rule is selected. Its version is
     /// asked while it checks, beside its commands.
     ///
@@ -341,6 +350,9 @@ impl BatchEngine for TachEngine {
     }
 
     fn check(&self, root: &Path, paths: &[PathBuf], sink: &mut Sink) {
+        if !Self::configured_at(root) {
+            return;
+        }
         let (version, results): (_, Vec<Result<Vec<TachDiagnostic>, Failure>>) = thread::scope(|scope| {
             let version = self
                 .version
