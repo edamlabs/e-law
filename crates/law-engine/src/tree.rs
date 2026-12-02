@@ -15,6 +15,7 @@ use crate::mirror::Mirroring;
 use crate::outline::{Base, Class, Outline};
 use crate::relocate::{Relocating, Way};
 use crate::scope::ScopeMatcher;
+use crate::twin::Bodies;
 use crate::units::Folding;
 
 /// The directory name never read as an entry, nor checked as a directory.
@@ -388,6 +389,51 @@ impl TreeRule {
             });
     }
 
+    /// The classes of a directory written twice: the same body but for their name, each a finding naming the other.
+    fn twinned(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(twin) = &self.spec.twin else {
+            return;
+        };
+        let least = usize::try_from(twin.least).unwrap_or(usize::MAX);
+        let read: Vec<(PathBuf, Arc<Class>, Vec<String>)> = entries
+            .iter()
+            .filter_map(|entry| entry.strip_suffix(PYTHON).map(|stem| (entry, stem)))
+            .filter(|(_, stem)| !stem.starts_with(DUNDER) && !twin.beside.iter().any(|kept| kept == stem))
+            .flat_map(|(entry, _)| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                let outline = Outline::new(&path, &SupportLang::Python.ast_grep(text.as_str()).root());
+                let Bodies(mut bodies) = Bodies::read(&text);
+                outline
+                    .classes
+                    .into_values()
+                    .filter(|class| class.methods.iter().any(|method| !method.name.starts_with(DUNDER)))
+                    .filter_map(|class| {
+                        let tokens = bodies.remove(&class.name)?;
+                        (tokens.len() >= least).then(|| (path.clone(), class, tokens))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        read.iter()
+            .filter_map(|(path, class, tokens)| {
+                let others: Vec<&str> = read
+                    .iter()
+                    .filter(|(_, other, body)| other.name != class.name && body == tokens)
+                    .map(|(_, other, _)| other.name.as_str())
+                    .collect();
+                (!others.is_empty()).then(|| {
+                    let detail = format!(
+                        "{} is written again as {}: the body differs only in its name, lift it to base.py",
+                        class.name,
+                        others.join(", ")
+                    );
+                    (path, class, detail)
+                })
+            })
+            .for_each(|(path, class, detail)| sink.report(&self.rule, path, class.span.clone(), Some(&detail), None));
+    }
+
     /// The entities of a directory that descend from no contract of their category.
     fn ported(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
         let Some(ported) = &self.spec.ported else {
@@ -521,6 +567,7 @@ impl TreeRule {
         self.thin(root, dir, entries, ancestry, sink);
         self.ported(root, dir, entries, ancestry, sink);
         self.capable(root, dir, entries, ancestry, sink);
+        self.twinned(root, dir, entries, sink);
         self.spec.units.iter().for_each(|fold| {
             Folding(fold)
                 .judge(root, dir, entries)

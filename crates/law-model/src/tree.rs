@@ -92,6 +92,17 @@ pub struct Crowd {
     pub beside: Vec<String>,
 }
 
+/// The classes a twin check reads.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Twin {
+    /// The fewest tokens a body holds to be read: below it, two stubs alike prove nothing.
+    pub least: u32,
+    /// The stems not read.
+    #[serde(default)]
+    pub beside: Vec<String>,
+}
+
 /// Where a provider's capability ports live, and the modules a capability check does not read.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -209,6 +220,12 @@ pub struct TreeSpec {
     /// and the modules named in `beside` are not judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Capability>,
+    /// Whether two classes of a directory whose bodies read the same but for their name are a finding, at each: one
+    /// class written twice, its body owed to a `base.py`. A body is read as its tokens, docstrings and comments out
+    /// and the class's own name made one word; only a class with a method beyond the dunders and at least `least`
+    /// tokens is read, and the modules named in `beside` are not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<Twin>,
     /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
     /// (its companions) and dunder files not counted, nor its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -43,6 +43,7 @@ mod split;
 mod timing;
 mod tree;
 mod trial;
+mod twin;
 mod units;
 mod walk;
 
