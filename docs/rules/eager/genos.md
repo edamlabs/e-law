@@ -255,11 +255,16 @@ a class of `ops/<category>.py` carries its category as surname, in PascalCase: `
 === "Passes"
 
     **Case 1**
+    ```python title="src/pkg/ops/wrappers.py"
+    class LatencyWrapper: ...
+    ```
+
+    **Case 2**
     ```python title="src/pkg/ops/parser.py"
     class DateParser: ...
     ```
 
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/ops/snap.py"
     class GallerySnap: ...
     ```
@@ -302,6 +307,35 @@ a class of a stratified category, `ops/<category>/<name>.py`, still carries the 
     ```
 
 
+### `ost.ops-depth`
+
+`ops/` stratifies once: a category folder, `ops/<category>/<what>.py`, holds one-word modules and no folder — a deeper tree is a second stratification, and the module that would carry it is a new category or a longer name
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | GENOS, OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which module the deeper files fold into, or whether they are a category of their own, is the author's to say |
+
+=== "Passes"
+
+    ```python title="src/pkg/ops/pattern/date.py"
+    def pattern_date(text: str) -> Date: ...
+    ```
+
+    ```python title="src/pkg/ops/pattern/text.py"
+    def pattern_text(text: str) -> str: ...
+    ```
+
+=== "Breaks"
+
+    ```python title="src/pkg/ops/pattern/sub/date.py"
+    def pattern_sub_date(text: str) -> Date: ...
+    ```
+
+
 ### `ost.ops-names`
 
 a function of `ops/<category>.py` carries the category's own word as prefix, never its verb: `ops/lexical.py` holds `lexical_fold`, `ops/parser.py` `parser_date`, `ops/file.py` `file_scan`, never `fold`, `parse_date`; a function that belongs to another category moves to that category's module
@@ -317,6 +351,14 @@ a function of `ops/<category>.py` carries the category's own word as prefix, nev
 === "Passes"
 
     **Case 1**
+    ```python title="src/pkg/ops/repo.py"
+    def repo_clone(url: str) -> str: ...
+
+
+    def _repo_sha(path: str) -> str: ...
+    ```
+
+    **Case 2**
     ```python title="src/pkg/ops/mask.py"
     def mask_text(text: str) -> str: ...
 
@@ -324,7 +366,7 @@ a function of `ops/<category>.py` carries the category's own word as prefix, nev
     def mask_card(card: str) -> str: ...
     ```
 
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/ops/date.py"
     def date_years(start: Date, end: Date) -> int: ...
     ```

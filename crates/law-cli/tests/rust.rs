@@ -64,3 +64,24 @@ fn rust_the_built_in_catalog_proves_its_cases() -> Outcome {
     assert!(out.stdout.contains("0 failed, 0 untested"), "{}", out.stdout);
     Ok(())
 }
+
+#[test]
+fn rust_a_build_script_named_by_its_manifest_may_print_as_build_rs_does() -> Outcome {
+    let project = Project::new()?;
+    project
+        .config("roots = [\"src\", \"tools\"]\ncatalog = [\"rust/eager\"]\nselect = [\"banks.no-print-macro\"]\n")?;
+    project.file(
+        "Cargo.toml",
+        "[package]\nname = \"a\"\nversion = \"0.1.0\"\nbuild = \"tools/link.rs\"\n",
+    )?;
+    project.file(
+        "tools/link.rs",
+        "fn main() { println!(\"cargo:rerun-if-changed=x\"); }\n",
+    )?;
+    project.file("src/lib.rs", "pub fn run() { println!(\"x\"); }\n")?;
+    let out = project.run(&["check"])?;
+    assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("src/lib.rs"), "{}", out.stdout);
+    assert!(!out.stdout.contains("tools/link.rs"), "{}", out.stdout);
+    Ok(())
+}

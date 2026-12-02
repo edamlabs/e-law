@@ -20,9 +20,13 @@ const DECORATED: &str = "decorated_definition";
 const DEFINITION: &str = "definition";
 const NAME: &str = "name";
 const BODY: &str = "body";
+const STATEMENT: &str = "expression_statement";
+const ASSIGNMENT: &str = "assignment";
+const ALIAS: &str = "type_alias_statement";
+const LEFT: &str = "left";
 
-/// The byte range of the definition each symbol named by an exception has in each file; `None` where it has none.
-type Cut = BTreeMap<(PathBuf, String), Option<Range<usize>>>;
+/// The byte ranges of the definitions each symbol named by an exception has in each file; empty where it has none.
+type Cut = BTreeMap<(PathBuf, String), Vec<Range<usize>>>;
 
 /// The rules a run knows, as pragmas see them.
 #[derive(Debug, Clone)]
@@ -44,21 +48,25 @@ pub struct ExceptionLedger {
 }
 
 impl ExceptionLedger {
-    /// The definition of a top-level function or class, or of `Class.method`, decorators included.
-    fn definition(text: &str, symbol: &str) -> Option<Range<usize>> {
+    /// Every definition of a top-level name, or of `Class.member`: a function or class, decorators included (each
+    /// definition of an `@overload` family), an assignment (`X = …`, `X: T = …`) or a `type X = …` alias.
+    fn definitions(text: &str, symbol: &str) -> Vec<Range<usize>> {
         let tree = SupportLang::Python.ast_grep(text);
         let (head, member) = symbol
             .split_once(MEMBER)
             .map_or((symbol, None), |(head, member)| (head, Some(member)));
-        let found = Self::find(tree.root().children(), head)?;
-        let node = match member {
-            None => found,
-            Some(member) => {
-                let class = Self::inner(&found)?;
-                Self::find(class.field(BODY)?.children(), member)?
-            }
-        };
-        Some(node.range())
+        let found = Self::bound(tree.root().children(), head);
+        match member {
+            None => found.iter().map(Node::range).collect(),
+            Some(member) => found
+                .iter()
+                .filter_map(Self::inner)
+                .filter(|class| class.kind() == CLASS)
+                .filter_map(|class| class.field(BODY))
+                .flat_map(|body| Self::bound(body.children(), member))
+                .map(|node| node.range())
+                .collect(),
+        }
     }
 
     /// The definition a node holds: itself, or what a decorated one decorates.
@@ -69,15 +77,28 @@ impl ExceptionLedger {
         }
     }
 
-    /// The first function or class among the nodes that is named `name`.
-    fn find<'t, D: Doc>(nodes: impl Iterator<Item = Node<'t, D>>, name: &str) -> Option<Node<'t, D>> {
-        nodes
-            .filter(|node| matches!(&*node.kind(), CLASS | FUNCTION | DECORATED))
-            .find(|node| {
-                Self::inner(node)
-                    .and_then(|inner| inner.field(NAME))
-                    .is_some_and(|found| found.text() == name)
-            })
+    /// Whether an assignment or an alias binds `name` on its left.
+    fn binds<D: Doc>(node: &Node<'_, D>, name: &str) -> bool {
+        node.field(LEFT).is_some_and(|left| left.text() == name)
+    }
+
+    /// Whether the node defines `name`: a function or class, an assignment statement, a type alias.
+    fn defines<D: Doc>(node: &Node<'_, D>, name: &str) -> bool {
+        match &*node.kind() {
+            CLASS | FUNCTION | DECORATED => Self::inner(node)
+                .and_then(|inner| inner.field(NAME))
+                .is_some_and(|found| found.text() == name),
+            STATEMENT => node
+                .children()
+                .any(|child| child.kind() == ASSIGNMENT && Self::binds(&child, name)),
+            ALIAS => Self::binds(node, name),
+            _ => false,
+        }
+    }
+
+    /// Every node among the nodes that defines `name`.
+    fn bound<'t, D: Doc>(nodes: impl Iterator<Item = Node<'t, D>>, name: &str) -> Vec<Node<'t, D>> {
+        nodes.filter(|node| Self::defines(node, name)).collect()
     }
 
     /// Whether a live `file` or `standing` exception drops the finding, a symbol's definition read once per file.
@@ -92,9 +113,11 @@ impl ExceptionLedger {
             && exception.path().is_some_and(|glob| glob.matches(&finding.path))
             && exception.symbol().is_none_or(|symbol| {
                 cut.entry((finding.path.clone(), symbol.to_owned()))
-                    .or_insert_with(|| read(&finding.path).and_then(|text| Self::definition(&text, symbol)))
-                    .as_ref()
-                    .is_some_and(|range| range.start <= finding.span.bytes.start && finding.span.bytes.end <= range.end)
+                    .or_insert_with(|| {
+                        read(&finding.path).map_or_else(Vec::new, |text| Self::definitions(&text, symbol))
+                    })
+                    .iter()
+                    .any(|range| range.start <= finding.span.bytes.start && finding.span.bytes.end <= range.end)
             })
     }
 

@@ -127,6 +127,53 @@ adapters are cut at most two category folders deep, `adapters/<category>/<capabi
     ```
 
 
+### `natures.adapter-flat`
+
+a companion of a Adapter package is one level: `models/`, `nodes/`, `wires/` and the rest hold modules only, never a folder — fold a deeper tree into the companion's modules, or lift what is an entity of its own out of the package
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which module the deeper files fold into, or whether they are an entity of their own, is the author's to say |
+
+=== "Passes"
+
+    ```python title="src/pkg/providers/adapters/store/database/psycopg/adapter.py"
+    class ScanAdapter: ...
+    ```
+
+    ```python title="src/pkg/providers/adapters/store/database/psycopg/models/row.py"
+    class Row: ...
+    ```
+
+    ```python title="src/pkg/providers/adapters/store/database/psycopg/nodes/read.py"
+    class ReadNode: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/providers/adapters/store/database/psycopg/adapter.py"
+    class ScanAdapter: ...
+    ```
+
+    ```python title="src/pkg/providers/adapters/store/database/psycopg/models/deep/row.py"
+    class Row: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/providers/adapters/store/database/psycopg/adapter.py"
+    class ScanAdapter: ...
+    ```
+
+    ```python title="src/pkg/providers/adapters/store/database/psycopg/nodes/deep/read.py"
+    class ReadNode: ...
+    ```
+
+
 ### `natures.adapter-module`
 
 name the module that holds an entity `adapter.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Adapter classes is a family and is not judged, and neither is a brand's file in a category or capability folder (`ground.py` holding `GroundCommandAdapter`), which asks no `adapter.py` unless the brand is a package already
@@ -774,6 +821,53 @@ drivers are cut at most two category folders deep, `drivers/<category>/<capabili
     ```
 
 
+### `natures.driver-flat`
+
+a companion of a Driver package is one level: `models/`, `nodes/`, `wires/` and the rest hold modules only, never a folder — fold a deeper tree into the companion's modules, or lift what is an entity of its own out of the package
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which module the deeper files fold into, or whether they are an entity of their own, is the author's to say |
+
+=== "Passes"
+
+    ```python title="src/pkg/providers/drivers/store/database/psycopg/driver.py"
+    class ScanDriver: ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/store/database/psycopg/models/row.py"
+    class Row: ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/store/database/psycopg/nodes/read.py"
+    class ReadNode: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/providers/drivers/store/database/psycopg/driver.py"
+    class ScanDriver: ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/store/database/psycopg/models/deep/row.py"
+    class Row: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/providers/drivers/store/database/psycopg/driver.py"
+    class ScanDriver: ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/store/database/psycopg/nodes/deep/read.py"
+    class ReadNode: ...
+    ```
+
+
 ### `natures.driver-module`
 
 name the module that holds an entity `driver.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Driver classes is a family and is not judged, and neither is a brand's file in a category or capability folder (`ground.py` holding `GroundCommandDriver`), which asks no `driver.py` unless the brand is a package already
@@ -1336,6 +1430,53 @@ a companion holds no Engine: the entity lives in `engine.py` or in a brand's mod
     ```
 
 
+### `natures.engine-flat`
+
+a companion of a Engine package is one level: `models/`, `nodes/`, `wires/` and the rest hold modules only, never a folder — fold a deeper tree into the companion's modules, or lift what is an entity of its own out of the package
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which module the deeper files fold into, or whether they are an entity of their own, is the author's to say |
+
+=== "Passes"
+
+    ```python title="src/pkg/engines/lock/engine.py"
+    class ScanEngine: ...
+    ```
+
+    ```python title="src/pkg/engines/lock/models/row.py"
+    class Row: ...
+    ```
+
+    ```python title="src/pkg/engines/lock/nodes/read.py"
+    class ReadNode: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/engines/lock/engine.py"
+    class ScanEngine: ...
+    ```
+
+    ```python title="src/pkg/engines/lock/models/deep/row.py"
+    class Row: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/engines/lock/engine.py"
+    class ScanEngine: ...
+    ```
+
+    ```python title="src/pkg/engines/lock/nodes/deep/read.py"
+    class ReadNode: ...
+    ```
+
+
 ### `natures.engine-module`
 
 name the module that holds an entity `engine.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Engine classes is a family and is not judged
@@ -1502,6 +1643,64 @@ a engine package holds `engine.py` and its declared companions, each `<stem>.py`
     ```
 
 
+### `natures.engine-single`
+
+a module that holds a Engine holds that one class: each other class goes to the companion it is — the handle the engine hands out open to `handle.py`, a corrected third-party class to `vendor.py`, a wire to `wires.py`, a model or an enum to `models.py`, a family's abstract base to `base.py`, another Engine to a module of its own; the finding names the companion the class reads as
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — the split routes every companion to `models.py` only, and which companion a class is (the handle above all) is read off its shape, never proven: the move is the author's |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/engines/scan/engine.py"
+    class ScanEngine: ...
+    ```
+
+    ```python title="src/pkg/engines/scan/models.py"
+    class Row: ...
+
+
+    class Page: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/engines/catalog.py"
+    class CatalogEngine: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/engines/catalog.py"
+    class CatalogEngine: ...
+
+
+    class OtherEngine: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/engines/catalog.py"
+    class Row: ...
+
+
+    class CatalogEngine: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/engines/scan/engine.py"
+    class Page: ...
+
+
+    class ScanEngine: ...
+    ```
+
+
 ### `natures.entity-stem`
 
 a layer's root module holds the entity it is named for: `processors/catalog.py` holds `CatalogProcessor`, `engines/http.py` holds `HTTPEngine`; the module's name in CapWords (an acronym keeps its capitals), then the kind, and a second name is a second module
@@ -1534,19 +1733,34 @@ a layer's root module holds the entity it is named for: `processors/catalog.py` 
     class ScanProcessor: ...
     ```
 
+    **Case 4**
+    ```python title="src/pkg/engines/ocr/engine.py"
+    class OCREngine: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/processors/wrong/processor.py"
+    class FooProcessor: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/engines/key/engine.py"
+    class LockEngine: ...
+    ```
+
+    **Case 3**
     ```python title="src/pkg/processors/catalog.py"
     class ReaderProcessor: ...
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/processors/catalog.py"
     class Reader(Processor): ...
     ```
 
-    **Case 3**
+    **Case 5**
     ```python title="src/pkg/engines/http.py"
     class Engine: ...
     ```
@@ -1607,6 +1821,47 @@ a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<
     ```
 
 
+### `natures.middleware-alone`
+
+a middleware package holds one middleware: under `logic/middlewares/<hook>/<name>/`, a second `*Middleware` — a package nested in it (`<name>/<sub>/middleware.py`) — is another middleware, and goes to the folder of its own hook as a package of its own; what both read is declared once and shared by name
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which hook the nested middleware belongs to is read from what it overrides: a move, not built |
+
+=== "Passes"
+
+    ```python title="src/pkg/logic/middlewares/before/ingest/middleware.py"
+    class IngestMiddleware(AgentMiddleware):
+        async def abefore_agent(self, state): ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/before/ingest/models.py"
+    class Read: ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/wrap/gate/middleware.py"
+    class GateMiddleware(AgentMiddleware):
+        async def awrap_model_call(self, request, handler): ...
+    ```
+
+=== "Breaks"
+
+    ```python title="src/pkg/logic/middlewares/wrap/gate/middleware.py"
+    class GateMiddleware(AgentMiddleware):
+        async def awrap_model_call(self, request, handler): ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/wrap/gate/read/middleware.py"
+    class ReadMiddleware(AgentMiddleware):
+        async def abefore_agent(self, state): ...
+    ```
+
+
 ### `natures.middleware-companion`
 
 a companion holds no Middleware: the entity lives in `middleware.py` or in a brand's module, and only `base.py` holds a family's abstract base
@@ -1654,6 +1909,107 @@ a companion holds no Middleware: the entity lives in `middleware.py` or in a bra
 
     ```python title="src/pkg/logic/middlewares/ingest/nodes/read.py"
     class ReadMiddleware: ...
+    ```
+
+
+### `natures.middleware-hook`
+
+middlewares are cut by when they apply, in LangChain v1's own words: `logic/middlewares/` holds only `before/` (before_agent, before_model), `wrap/` (wrap_model_call, wrap_tool_call) and `after/` (after_model, after_agent), and each middleware sits in the folder of its main hook — the one its `HOOK` names (a string, or a member of a `StrEnum` of hooks), which it must override, or else its first hook in that order; what it applies to (agent, model, tool) is the hook's to say, never a folder
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — a move to the hook's folder: not built yet |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/middlewares/after/introspection/middleware.py"
+    class IntrospectionMiddleware(AgentMiddleware):
+        async def aafter_model(self, state): ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/before/heard.py"
+    class HeardMiddleware(AgentMiddleware):
+        async def abefore_agent(self, state): ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/models.py"
+    class Seen: ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/wrap/gate/middleware.py"
+    class GateMiddleware(AgentMiddleware):
+        async def awrap_model_call(self, request, handler): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/middlewares/wrap/held.py"
+    class HeldMiddleware(AgentMiddleware):
+        async def awrap_tool_call(self, request, handler): ...
+
+        async def aafter_agent(self, state): ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/middlewares/after/introspection/middleware.py"
+    class IntrospectionMiddleware(AgentMiddleware):
+        HOOK: ClassVar[str] = 'after_model'
+
+        async def abefore_agent(self, state): ...
+
+        async def aafter_model(self, state): ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/logic/middlewares/after/check.py"
+    class CheckMiddleware(AgentMiddleware):
+        HOOK: ClassVar[Hook] = Hook.AFTER_MODEL
+
+        async def abefore_agent(self, state): ...
+
+        async def aafter_model(self, state): ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/middlewares/after/introspection/middleware.py"
+    class IntrospectionMiddleware(AgentMiddleware):
+        async def abefore_agent(self, state): ...
+
+        async def aafter_model(self, state): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/middlewares/after/probe.py"
+    class ProbeMiddleware(AgentMiddleware):
+        HOOK: ClassVar[str] = 'after_agent'
+
+        async def aafter_model(self, state): ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/middlewares/heard.py"
+    class HeardMiddleware(AgentMiddleware):
+        async def abefore_agent(self, state): ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/logic/middlewares/introspection/middleware.py"
+    class IntrospectionMiddleware(AgentMiddleware):
+        async def aafter_model(self, state): ...
+    ```
+
+    **Case 5**
+    ```python title="src/pkg/logic/middlewares/wrap/heard.py"
+    class HeardMiddleware(AgentMiddleware):
+        async def abefore_agent(self, state): ...
+
+        async def awrap_model_call(self, request, handler): ...
     ```
 
 
@@ -2019,6 +2375,53 @@ a companion holds no Processor: the entity lives in `processor.py` or in a brand
     ```
 
 
+### `natures.processor-flat`
+
+a companion of a Processor package is one level: `models/`, `nodes/`, `wires/` and the rest hold modules only, never a folder — fold a deeper tree into the companion's modules, or lift what is an entity of its own out of the package
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which module the deeper files fold into, or whether they are an entity of their own, is the author's to say |
+
+=== "Passes"
+
+    ```python title="src/pkg/processors/scan/models/row.py"
+    class Row: ...
+    ```
+
+    ```python title="src/pkg/processors/scan/nodes/read.py"
+    class ReadNode: ...
+    ```
+
+    ```python title="src/pkg/processors/scan/processor.py"
+    class ScanProcessor: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/processors/scan/models/deep/row.py"
+    class Row: ...
+    ```
+
+    ```python title="src/pkg/processors/scan/processor.py"
+    class ScanProcessor: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/processors/scan/nodes/deep/read.py"
+    class ReadNode: ...
+    ```
+
+    ```python title="src/pkg/processors/scan/processor.py"
+    class ScanProcessor: ...
+    ```
+
+
 ### `natures.processor-module`
 
 name the module that holds an entity `processor.py`, never its own name nor a free word like `graph.py`; the unsafe fix renames it and rewrites every importer and patch string; a folder of several Processor classes is a family and is not judged
@@ -2181,6 +2584,64 @@ a processor package holds `processor.py` and its declared companions, each `<ste
     ```
 
     ```python title="src/pkg/processors/scan/processor.py"
+    class ScanProcessor: ...
+    ```
+
+
+### `natures.processor-single`
+
+a module that holds a Processor holds that one class: each other class goes to the companion it is — the handle the processor hands out open to `handle.py`, a corrected third-party class to `vendor.py`, a wire to `wires.py`, a model or an enum to `models.py`, a family's abstract base to `base.py`, another Processor to a module of its own; the finding names the companion the class reads as
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — the split routes every companion to `models.py` only, and which companion a class is (the handle above all) is read off its shape, never proven: the move is the author's |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/processors/scan/models.py"
+    class Row: ...
+
+
+    class Page: ...
+    ```
+
+    ```python title="src/pkg/processors/scan/processor.py"
+    class ScanProcessor: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/processors/catalog.py"
+    class CatalogProcessor: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/processors/catalog.py"
+    class CatalogProcessor: ...
+
+
+    class OtherProcessor: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/processors/catalog.py"
+    class Row: ...
+
+
+    class CatalogProcessor: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/processors/scan/processor.py"
+    class Page: ...
+
+
     class ScanProcessor: ...
     ```
 
@@ -2915,6 +3376,17 @@ comments are banned: only `##### SECTION #####`, a bare `#` rule, `### One-line 
     from wreq import Client  # the transport
     ```
 
+    **Case 14**
+    ```python
+    # /// script
+    # requires-python = ">=3.12"
+    # dependencies = [
+    #   "uv",
+    # ]
+    # ///
+    import sys
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -2924,10 +3396,27 @@ comments are banned: only `##### SECTION #####`, a bare `#` rule, `### One-line 
 
     **Case 2**
     ```python
-    x = 1  # explains the obvious
+    # note
+    # /// script
+    # x = 1
+    # ///
+    # a chatty comment after the block
     ```
 
     **Case 3**
+    ```python
+    # /// script
+    # x = 1
+    import sys
+    # a chatty comment
+    ```
+
+    **Case 4**
+    ```python
+    x = 1  # explains the obvious
+    ```
+
+    **Case 5**
     ```python
     ## half a section
     ```
@@ -3273,8 +3762,14 @@ folders come from the lexicon: `core/` is `infra/`, `backends/`, `clients/` and 
 
 === "Passes"
 
+    **Case 1**
     ```python title="src/pkg/infra/context.py"
     x = 1
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/core/context.rs"
+    pub struct Context;
     ```
 
 === "Breaks"
@@ -3374,6 +3869,25 @@ logic lives in its class: a module-level function exists only in ops/, operation
     def search_providers(value, ctx): ...
     ```
 
+    **Case 9**
+    ```python title="src/pkg/mcp/tools/archive.py"
+    async def archive_find(query: str) -> str: ...
+    ```
+
+    **Case 10**
+    ```python title="src/pkg/worker/jobs.py"
+    async def ingest(job: Job) -> None: ...
+    ```
+
+    **Case 11**
+    ```python
+    def body_json(x): ...
+
+    def body_ndjson(x): ...
+
+    BODIES: Final[Mapping[str, Callable]] = MappingProxyType({'json': body_json, 'ndjson': body_ndjson})
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -3390,6 +3904,14 @@ logic lives in its class: a module-level function exists only in ops/, operation
     ```python
     @cache
     def helper(): ...
+    ```
+
+    **Case 4**
+    ```python
+    @cache
+    def helper(): ...
+
+    TABLE: Final = MappingProxyType({'a': other})
     ```
 
 
@@ -3424,7 +3946,7 @@ logic/ holds the business, one directory per category, and the note of what it i
 
 ### `ost.method-docstring`
 
-every public method says what it does: it has a docstring (an `@overload` and a setter are exempt)
+every public method says what it does: it has a docstring (an `@overload`, a setter and a `Protocol` stub whose body is `...` are exempt: its class documents it)
 
 | | |
 |---|---|
@@ -3472,13 +3994,36 @@ every public method says what it does: it has a docstring (an `@overload` and a 
         def size(self, value: int) -> None: ...
     ```
 
+    **Case 3**
+    ```python
+    from typing import Protocol
+
+
+    class RunPort(Provider, Protocol):
+        """What runs."""
+
+        async def run(self, key: str) -> bytes: ...
+        def stop(self) -> None:
+            ...
+    ```
+
 === "Breaks"
 
+    **Case 1**
     ```python
     class A:
         """An A."""
 
         def run(self) -> None: ...
+    ```
+
+    **Case 2**
+    ```python
+    class P(Protocol):
+        """A P."""
+
+        def run(self) -> int:
+            return 1
     ```
 
 
@@ -3639,6 +4184,15 @@ no loose private helpers: a module-level function is public, or it is a private 
     ```python
     class A:
         def _run_fetch(self): ...
+    ```
+
+    **Case 3**
+    ```python
+    @singledispatch
+    def _leaf(value): ...
+
+    @_leaf.register(int)
+    def _leaf_int(value: int): ...
     ```
 
 === "Breaks"
@@ -3894,6 +4448,61 @@ one name, one place: a module `<x>.py` never sits beside a folder `<x>/` — a l
     ```
 
 
+### `ost.private-class-docstring`
+
+every class says what it is, the private ones too: a class named `_Name` opens with a docstring (ruff's D101 reads public classes only)
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `warning` |
+| Engine | `pattern` |
+| Fix | none — a docstring is its author's: only they know what the class is |
+
+=== "Passes"
+
+    **Case 1**
+    ```python
+    class _Hidden:
+        """A hidden thing."""
+    ```
+
+    **Case 2**
+    ```python
+    class A: ...
+    ```
+
+    **Case 3**
+    ```python
+    class _Hidden:
+        """A hidden thing."""
+
+        x: int = 1
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python
+    class _Hidden: ...
+    ```
+
+    **Case 2**
+    ```python
+    class _Hidden:
+        x: int = 1
+    ```
+
+    **Case 3**
+    ```python
+    class _Hidden:
+        x: int = 1
+
+        """Not first."""
+    ```
+
+
 ### `ost.private-lineage`
 
 a private method is `_<public>_<what>` or `_common_<what>`: it names the public it serves
@@ -4113,6 +4722,19 @@ a class of more than two public methods and no private one heads them `##### PUB
 
     **Case 1**
     ```python
+    class Latency:
+        def __init__(self) -> None: ...
+
+        def __enter__(self) -> None: ...
+
+        def __exit__(self, *args: object) -> None: ...
+
+        @property
+        def seconds(self) -> float: ...
+    ```
+
+    **Case 2**
+    ```python
     class A:
         def __init__(self): ...
 
@@ -4125,7 +4747,7 @@ a class of more than two public methods and no private one heads them `##### PUB
         def open(self): ...
     ```
 
-    **Case 2**
+    **Case 3**
     ```python
     class A:
         def __init__(self): ...
@@ -4135,7 +4757,7 @@ a class of more than two public methods and no private one heads them `##### PUB
         def close(self): ...
     ```
 
-    **Case 3**
+    **Case 4**
     ```python
     class A:
         def _run_x(self): ...
@@ -4147,7 +4769,7 @@ a class of more than two public methods and no private one heads them `##### PUB
         def open(self): ...
     ```
 
-    **Case 4**
+    **Case 5**
     ```python
     class A:
         @property
@@ -4381,6 +5003,21 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
 === "Passes"
 
     **Case 1**
+    ```python title="src/pkg/logic/ports/agents.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/ports/state.py"
+    from typing import Protocol
+
+
+    class StatePort(Protocol): ...
+    ```
+
+    **Case 2**
     ```python title="src/pkg/engines/cache.py"
     class CacheEngine: ...
     ```
@@ -4399,7 +5036,7 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
         lock: LockEngine
     ```
 
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/engines/agents/ocr.py"
     class OCRAgent: ...
     ```
@@ -4413,7 +5050,7 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
         agents: AgentsState
     ```
 
-    **Case 3**
+    **Case 4**
     ```python title="src/pkg/logic/graphs/models.py"
     class Spec: ...
     ```
@@ -4427,7 +5064,7 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
         run: Runner
     ```
 
-    **Case 4**
+    **Case 5**
     ```python title="src/pkg/engines/cache.py"
     class CacheEngine: ...
     ```
@@ -4441,7 +5078,7 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
         ghost: int
     ```
 
-    **Case 5**
+    **Case 6**
     ```python title="src/pkg/api/state.py"
     class AppState:
         ghost: int
@@ -4462,7 +5099,7 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
         store: StoreState
     ```
 
-    **Case 6**
+    **Case 7**
     ```python title="src/pkg/mcp/server.py"
     class Server: ...
     ```
@@ -4472,7 +5109,7 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
         server: Server
     ```
 
-    **Case 7**
+    **Case 8**
     ```python title="src/pkg/processors/scan.py"
     class ScanProcessor: ...
     ```
@@ -4486,7 +5123,7 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
         scan: ScanProcessor
     ```
 
-    **Case 8**
+    **Case 9**
     ```python title="src/pkg/providers/drivers/state.py"
     import findrlib.providers.drivers.archive
 
@@ -6216,6 +6853,117 @@ an entity past its measure becomes a package: `<kind>s/<name>/<kind>.py` and its
     ```
 
 
+### `stratify.folder-kinds`
+
+a folder holds at most 7 flat modules («7 es lo máximo»): past them it is cut into kinds, one subfolder a kind, until 7 or fewer stand flat — at every level, logic/ and the layer roots of entities (engines/, processors/) included — but the trees cut by a closed list (ops/, infra/, infra/config/, the providers' mirrors in models/ and ports/) and by the layers (models/, ports/, api/lifespan/); its companions (models, ports, bank, wires, base, vendor, auth, handle, nodes, state) and its subfolders are not counted
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which kind each module belongs to is the author's design |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/state/aivo.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/base.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/held.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/models.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/records/record.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/sale/policy.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/thread/snapshot.py"
+    x = 1
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/ops/crypto.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/ops/file.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/ops/hash.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/ops/lexical.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/ops/parser.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/ops/registry.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/ops/time.py"
+    x = 1
+    ```
+
+=== "Breaks"
+
+    ```python title="src/pkg/logic/state/aivo.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/attached.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/base.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/car.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/choice.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/closed.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/contract.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/draft.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/logic/state/held.py"
+    x = 1
+    ```
+
+
 ### `stratify.logic-companions`
 
 an entity module of `logic/` holds its entity and at most 3 companions: past them it becomes a package, `<name>/` with the entity's file and its companions in `models.py` (and `bank.py`), as every entity does
@@ -6231,6 +6979,43 @@ an entity module of `logic/` holds its entity and at most 3 companions: past the
 === "Passes"
 
     **Case 1**
+    ```python title="src/pkg/logic/ports/tools.py"
+    from typing import Protocol
+
+
+    class ToolPort(Protocol): ...
+
+
+    class SearchPort(Protocol): ...
+
+
+    class RunPort(Protocol): ...
+
+
+    class DeclaredPort(Protocol): ...
+
+
+    class HitPort(Protocol): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/errors.py"
+    class AError(Exception): ...
+
+
+    class BError(AError): ...
+
+
+    class CError(AError): ...
+
+
+    class DError(AError): ...
+
+
+    class EError(AError): ...
+    ```
+
+    **Case 3**
     ```python title="src/pkg/logic/state/offers/offer.py"
     class Offers: ...
 
@@ -6244,7 +7029,7 @@ an entity module of `logic/` holds its entity and at most 3 companions: past the
     class Assumption: ...
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/logic/state/offers/models.py"
     class A: ...
 
@@ -6288,7 +7073,7 @@ an entity module of `logic/` holds its entity and at most 3 companions: past the
 
 ### `stratify.one-unit`
 
-a file of a `models/` or `nodes/` folder holds one unit: one class a file
+a file of an entity's `models/` or `nodes/` folder holds one unit: one class a file (the project's flat `models/<x>.py` is natures.models-layer's, the contract `models/logic/**` stratify.contract-unit's)
 
 | | |
 |---|---|
@@ -6308,6 +7093,13 @@ a file of a `models/` or `nodes/` folder holds one unit: one class a file
     **Case 2**
     ```python title="src/pkg/processors/scan/nodes/read.py"
     class ReadNode: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/models/fleet.py"
+    class Fleet: ...
+
+    class Kind: ...
     ```
 
 === "Breaks"
@@ -6911,5 +7703,144 @@ a part past its measure becomes a folder, one unit a file
     class Row14: ...
     class Row15: ...
     class Row16: ...
+    ```
+
+
+### `stratify.thin-kind`
+
+a folder is earned by what it holds, never by the wish to group: an entity with its companions, or a kind that groups entities; a folder of logic/ whose modules only declare — type aliases, models, enums, literals, no function, no class with a method of its own beyond the dunders, no class descending from the category's base.py — is a companion dressed as a folder, folded into the parent's models.py or bank.py; a category with one entity is OST, not a thin kind
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — models.py or bank.py is the author's call, by what the modules declare |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/cards/accept.py"
+    from pkg.logic.cards.base import Card
+
+
+    class AcceptCard(Card): ...
+    ```
+
+    ```python title="src/pkg/logic/cards/base.py"
+    from pydantic import BaseModel
+
+
+    class Card(BaseModel): ...
+    ```
+
+    ```python title="src/pkg/logic/cards/models.py"
+    from pydantic import BaseModel
+
+
+    class PricePiece(BaseModel): ...
+    ```
+
+    ```python title="src/pkg/logic/cards/prices/card.py"
+    from pkg.logic.cards.base import Card
+
+
+    class PricesCard(Card): ...
+    ```
+
+    ```python title="src/pkg/logic/cards/prices/models.py"
+    from pydantic import BaseModel
+
+
+    class PricesItem(BaseModel): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/domains/base.py"
+    from pydantic import BaseModel
+
+
+    class Domain(BaseModel): ...
+    ```
+
+    ```python title="src/pkg/logic/domains/car/prequote.py"
+    from pkg.logic.domains.shared.prequote import PersonPrequote
+
+
+    class CarPrequote(PersonPrequote): ...
+    ```
+
+    ```python title="src/pkg/logic/domains/car/quote.py"
+    from pkg.logic.domains.car.prequote import CarPrequote
+
+
+    class CarQuote(CarPrequote): ...
+    ```
+
+    ```python title="src/pkg/logic/domains/shared/prequote.py"
+    from pkg.logic.domains.base import Domain
+
+
+    class PersonPrequote(Domain): ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/context/aivo.py"
+    from pydantic import BaseModel
+
+
+    class AivoContext(BaseModel): ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/logic/forms/scan/base.py"
+    class Form: ...
+    ```
+
+    ```python title="src/pkg/logic/forms/scan/plate.py"
+    from pkg.logic.forms.scan.base import Form
+
+
+    class PlateForm(Form): ...
+    ```
+
+    **Case 5**
+    ```python title="src/pkg/logic/tools/find/web.py"
+    async def find() -> None: ...
+    ```
+
+=== "Breaks"
+
+    ```python title="src/pkg/logic/cards/accept.py"
+    from pkg.logic.cards.base import Card
+
+
+    class AcceptCard(Card): ...
+    ```
+
+    ```python title="src/pkg/logic/cards/base.py"
+    from pydantic import BaseModel
+
+
+    class Card(BaseModel): ...
+    ```
+
+    ```python title="src/pkg/logic/cards/pieces/amount.py"
+    from typing import Annotated
+
+    from pydantic import Field
+
+    type AmountPiece = Annotated[float, Field(ge=0)]
+    ```
+
+    ```python title="src/pkg/logic/cards/pieces/price.py"
+    from pydantic import BaseModel
+
+
+    class PricePiece(BaseModel):
+        amount: float
+
+        def __str__(self) -> str: ...
     ```
 

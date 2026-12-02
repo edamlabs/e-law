@@ -2,6 +2,150 @@
 
 The `eager` rules whose own set is NATURES.
 
+### `natures.companion-promotion`
+
+ports is one a main entity: a companion is right by default, but when more than 80% of an infrastructure's categories (the folders right under logic/ or api/) hold a ports.py at any depth or an entity that needs one, ports leaves them and opens as the infrastructure's own entity, `<infra>/ports/<category>.py`, one module a category — the root's form (`ports/{engines,processors}.py`); models and bank stay companions at the depth they serve; at or under 80% both forms stand, never mixed
+
+| | |
+|---|---|
+| Law | 23 · Rooted |
+| Sets | NATURES |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — the move merges each category's Protocols into one module and rewrites their importers; not built yet |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/agents/car.py"
+    class CarAgent:
+        def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/agents/models.py"
+    class Reply: ...
+    ```
+
+    ```python title="src/pkg/logic/ports/agents.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/ports/tools.py"
+    from typing import Protocol
+
+
+    class ToolPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/tools/find.py"
+    class FindTool:
+        def run(self) -> None: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/agents/car.py"
+    class CarAgent:
+        def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/agents/ports.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/cards/models.py"
+    class Piece: ...
+    ```
+
+    ```python title="src/pkg/logic/domains/models.py"
+    class Quote: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/agents/car.py"
+    class CarAgent:
+        def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/agents/ports.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/graphs/aivo.py"
+    class AivoGraph:
+        def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/tools/show/ports.py"
+    from typing import Protocol
+
+
+    class ToolPort(Protocol): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/agents/car.py"
+    class CarAgent:
+        def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/ports/agents.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/ports/billing.py"
+    from typing import Protocol
+
+
+    class BillPort(Protocol): ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/agents/car.py"
+    class CarAgent:
+        def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/models.py"
+    class Piece: ...
+    ```
+
+    ```python title="src/pkg/logic/domains/models.py"
+    class Quote: ...
+    ```
+
+    ```python title="src/pkg/logic/forms/models.py"
+    class Form: ...
+    ```
+
+    ```python title="src/pkg/logic/ports/agents.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/tools/ports.py"
+    from typing import Protocol
+
+
+    class ToolPort(Protocol): ...
+    ```
+
+
 ### `natures.context-edge`
 
 asgi-correlation-id is the HTTP edge's adapter: only infra/context and api/middlewares/correlation import it; the rest reads the turn from infra/context
@@ -206,6 +350,55 @@ a command is registered where the tree is built, never by decorator: a handler i
     ```
 
 
+### `natures.door-root`
+
+`api/` is the HTTP door, a closed set — app.py, deps.py, state.py, models/, ports/, lifespan/, middlewares/, router/, docs.py, security.py, and those the project adds in `[tool.law.profiles.api] categories`; anything else belongs to a layer, or is a new piece of the door declared first
+
+| | |
+|---|---|
+| Law | 23 · Rooted |
+| Sets | NATURES |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which layer a stray door module belongs to, or whether it is a new piece of the door, is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/api/app.py"
+    APP = 1
+    ```
+
+    ```python title="src/pkg/api/lifespan/providers/drivers.py"
+    ROOT = 1
+    ```
+
+    ```python title="src/pkg/api/middlewares/stack.py"
+    STACK = 1
+    ```
+
+    ```python title="src/pkg/api/router/health.py"
+    ROUTE = 1
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/api/sockets/chat.py"
+    SOCKET = 1
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/api/helpers.py"
+    def run(): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/api/stuff/store.py"
+    class Store: ...
+    ```
+
+
 ### `natures.door-tree`
 
 a door's tree is built by one function in its own layer, `<door>/app.py` (`def build() -> App`), as `api/app.py` builds the server: a framework app constructed anywhere else (the entry `main.py`, a command module's `catalog = App(...)`) is a tree built by import side effect, out of its layer; build it in `<door>/app.py` and register a group's commands there
@@ -221,6 +414,22 @@ a door's tree is built by one function in its own layer, `<door>/app.py` (`def b
 === "Passes"
 
     **Case 1**
+    ```python title="src/pkg/cli.py"
+    from cyclopts import App
+
+
+    def build() -> App:
+        return App(name='pkg')
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/systems/tagui/cli/app.py"
+    from cyclopts import App
+
+    app = App(name='tagui')
+    ```
+
+    **Case 3**
     ```python title="src/pkg/cli/app.py"
     from cyclopts import App
 
@@ -233,7 +442,7 @@ a door's tree is built by one function in its own layer, `<door>/app.py` (`def b
         return app
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/main.py"
     from pkg.cli.app import build
 
@@ -242,7 +451,7 @@ a door's tree is built by one function in its own layer, `<door>/app.py` (`def b
         build()()
     ```
 
-    **Case 3**
+    **Case 5**
     ```python title="src/pkg/api/app.py"
     from fastapi import FastAPI
 
@@ -569,6 +778,127 @@ an entity descends from its layer's port: `class CatalogProcessor(Processor[[str
     ```
 
 
+### `natures.entity-port`
+
+an entity of logic/ descends from its category's contract: a class with conduct (a method beyond the dunders) bearing its category's surname (the folder in the singular: agents → Agent, checks → Check) subclasses a port of a ports module, the base of a base.py in its folder or above, or a library's base; meeting the port by shape alone is not enough — subclass it, and where it is missing create it in the category's ports.py or base.py
+
+| | |
+|---|---|
+| Law | 23 · Rooted |
+| Sets | NATURES |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which port or base the entity takes, and creating it when missing, is design |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/agents/base.py"
+    from pkg.logic.agents.ports import AgentPort
+
+
+    class LineAgent(AgentPort):
+        async def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/agents/car.py"
+    from pkg.logic.agents.base import LineAgent
+
+
+    class CarAgent(LineAgent):
+        async def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/agents/ports.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol):
+        async def run(self) -> None: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/middlewares/introspection/checks/figures.py"
+    from pkg.logic.middlewares.introspection.ports import CheckPort
+
+
+    class FiguresCheck(CheckPort):
+        def run(self) -> bool: ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/introspection/ports.py"
+    from typing import Protocol
+
+
+    class CheckPort(Protocol):
+        def run(self) -> bool: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/cards/accept.py"
+    from pydantic import BaseModel
+
+
+    class AcceptCard(BaseModel):
+        def total(self) -> int: ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/logic/agents/models.py"
+    class AgentReply:
+        def text(self) -> str: ...
+    ```
+
+    ```python title="src/pkg/logic/agents/plain.py"
+    class Reply:
+        def text(self) -> str: ...
+    ```
+
+    **Case 5**
+    ```python title="src/pkg/logic/graphs/aivo.py"
+    from somelib import Graph
+
+
+    class AivoGraph(Graph):
+        def run(self) -> None: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/agents/car.py"
+    class CarAgent:
+        async def run(self) -> None: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/middlewares/introspection/checks/figures.py"
+    class FiguresCheck:
+        def run(self) -> bool: ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/introspection/ports.py"
+    from typing import Protocol
+
+
+    class CheckPort(Protocol):
+        def run(self) -> bool: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/graphs/aivo.py"
+    from pkg.logic.graphs.helper import Helper
+
+
+    class AivoGraph(Helper):
+        def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/graphs/helper.py"
+    class Helper: ...
+    ```
+
+
 ### `natures.entry-alone`
 
 the entry module holds the entry function and nothing else: `src/<pkg>/main.py` is `def main()`, which runs what its door's `app.py` builds; a builder, a handler or a class there is logic out of its layer
@@ -775,6 +1105,52 @@ layers look only down: a module never imports a module of a higher layer
     path = "pkg.core"
     layer = "core"
     depends_on = ["pkg.ui"]
+    ```
+
+
+### `natures.logic-no-wire`
+
+in `logic/`, data is native Python or pydantic, consonant with the graph runtime: `msgspec` and its wire encoding belong to the adapter at the door, never inside the business
+
+| | |
+|---|---|
+| Law | 23 · Rooted |
+| Sets | NATURES |
+| Severity | `error` |
+| Engine | `pattern` |
+| Fix | none — the value becomes pydantic or plain Python, and its encoding moves to the adapter that sends it: the author's design |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/forms/models.py"
+    from pydantic import BaseModel
+
+
+    class Answer(BaseModel): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/providers/adapters/gate/agui/wires.py"
+    import msgspec
+
+
+    class EventWire(msgspec.Struct): ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/forms/models.py"
+    import msgspec
+
+
+    class Answer(msgspec.Struct): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/state/sale.py"
+    from msgspec import json
     ```
 
 
@@ -1408,6 +1784,81 @@ a provider lives at providers/<drivers|adapters>/<capability>/<name>.py: the fol
     ```
 
 
+### `natures.provider-port`
+
+a provider descends from the capability port it meets: a driver of `providers/drivers/<category>/` or an adapter of `providers/adapters/<category>/` subclasses a port of `ports/providers/<category>.py` (or of `ports/providers/<category>/`) — the lifecycle base alone (`LifecycleProviderPort`) says how it lives, never what it offers: `FilesIpidDriver(IpidPort)`
+
+| | |
+|---|---|
+| Law | 23 · Rooted |
+| Sets | NATURES |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which capability port the provider meets is the author's to name |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/ports/providers/base.py"
+    from typing import Protocol
+
+
+    class LifecycleProviderPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/ports/providers/document.py"
+    from pkg.ports.providers.base import LifecycleProviderPort
+
+
+    class IpidPort(LifecycleProviderPort): ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/document/ipid/driver.py"
+    from pkg.ports.providers.document import IpidPort
+
+
+    class FilesIpidDriver(IpidPort): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/ports/providers/base.py"
+    from typing import Protocol
+
+
+    class LifecycleProviderPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/http/client.py"
+    from pkg.ports.providers.base import LifecycleProviderPort
+
+
+    class HTTPDriver(LifecycleProviderPort): ...
+    ```
+
+=== "Breaks"
+
+    ```python title="src/pkg/ports/providers/base.py"
+    from typing import Protocol
+
+
+    class LifecycleProviderPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/ports/providers/document.py"
+    from pkg.ports.providers.base import LifecycleProviderPort
+
+
+    class IpidPort(LifecycleProviderPort): ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/document/ipid/driver.py"
+    from pkg.ports.providers.base import LifecycleProviderPort
+
+
+    class FilesIpidDriver(LifecycleProviderPort): ...
+    ```
+
+
 ### `natures.provider-present`
 
 a provider's module, providers/<nature>/<capability>/<name>.py, holds its provider: a class ending in its nature
@@ -1445,6 +1896,16 @@ a provider's module, providers/<nature>/<capability>/<name>.py, holds its provid
     class KeyAuth: ...
     ```
 
+    **Case 5**
+    ```python title="src/pkg/providers/drivers/model/embed/fast.py"
+    class FastEmbedDriver: ...
+    ```
+
+    **Case 6**
+    ```python title="src/pkg/providers/drivers/insurer/azs/bank.py"
+    class Rates: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -1455,6 +1916,16 @@ a provider's module, providers/<nature>/<capability>/<name>.py, holds its provid
     **Case 2**
     ```python title="src/pkg/providers/adapters/markdown/anytomd.py"
     class AnytomdDriver: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/providers/adapters/model/embed/fast.py"
+    class Pool: ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/providers/drivers/insurer/azs/quote.py"
+    class Quote: ...
     ```
 
 
@@ -1595,6 +2066,11 @@ every class of a provider's module ends in its nature, Driver under drivers/, Ad
     class Row: ...
     ```
 
+    **Case 3**
+    ```python title="src/pkg/providers/drivers/insurer/azs/wires.py"
+    class SoapWire: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -1606,8 +2082,60 @@ every class of a provider's module ends in its nature, Driver under drivers/, Ad
     ```
 
     **Case 2**
+    ```python title="src/pkg/providers/drivers/model/embed/fast.py"
+    class FastEmbedDriver: ...
+
+
+    class Pool: ...
+    ```
+
+    **Case 3**
     ```python title="src/pkg/providers/adapters/markdown/anytomd.py"
     class AnytomdDriver: ...
+    ```
+
+
+### `natures.providers-root`
+
+`providers/` holds its two natures and its pure state branch: `drivers/` (the work happens outside the process), `adapters/` (a library runs inside it) and `state.py` (read by the layer alone); a loose module or any other folder is no provider — it belongs to a nature, or to another layer
+
+| | |
+|---|---|
+| Law | 23 · Rooted |
+| Sets | NATURES |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which nature a stray module belongs to, and whether it is a driver or an adapter at all, is the author's to say |
+
+=== "Passes"
+
+    ```python title="src/pkg/providers/adapters/model/embed.py"
+    class EmbedAdapter: ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/store/database.py"
+    class DatabaseDriver: ...
+    ```
+
+    ```python title="src/pkg/providers/state.py"
+    class ProvidersState: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/providers/loose.py"
+    class Loose: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/providers/other/store.py"
+    class Store: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/providers/models.py"
+    class Row: ...
     ```
 
 
@@ -1692,6 +2220,16 @@ the first level of `src/<pkg>/` is the house's layers — providers, engines, pr
 
 === "Passes"
 
+    **Case 1**
+    ```python title="src/pkg/logic/run.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/ui/index.ts"
+    export {};
+    ```
+
+    **Case 2**
     ```python title="src/pkg/__main__.py"
     from pkg.main import main
     ```

@@ -60,6 +60,16 @@ no `.unwrap()` or `.expect()` outside the tests: a failure is a typed error the 
     }
     ```
 
+    **Case 4**
+    ```rust
+    #[cfg(test)]
+    #[allow(clippy::needless_pass_by_value)]
+    mod tests {
+        #[test]
+        fn case() { Some(1).unwrap(); }
+    }
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -77,5 +87,16 @@ no `.unwrap()` or `.expect()` outside the tests: a failure is a typed error the 
     **Case 3**
     ```rust
     fn run(x: Result<u8, E>) -> u8 { x.expect("a value") }
+    ```
+
+    **Case 4**
+    ```rust
+    #[cfg(test)]
+    fn helper() {}
+
+    #[allow(dead_code)]
+    mod engine {
+        fn run(x: Option<u8>) -> u8 { x.unwrap() }
+    }
     ```
 

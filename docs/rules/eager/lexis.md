@@ -729,49 +729,80 @@ no for, no while: comprehensions and functional operators (inside an async def o
             await f(x)
     ```
 
+    **Case 6**
+    ```python
+    async def a():
+        async with anyio.create_task_group() as tg:
+            async for sub in feed:
+                tg.start_soon(handle, sub)
+    ```
+
+    **Case 7**
+    ```python
+    async def a():
+        async with asyncio.TaskGroup() as tg:
+            for job in jobs:
+                tg.create_task(run(job))
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python
+    async def a():
+        async for sub in feed:
+            tg.start_soon(handle, sub)
+            count += 1
+    ```
+
+    **Case 2**
+    ```python
+    async def a():
+        async for sub in feed:
+            handle(sub)
+    ```
+
+    **Case 3**
     ```python
     for x in xs:
         f(x)
     ```
 
-    **Case 2**
+    **Case 4**
     ```python
     while running:
         step()
     ```
 
-    **Case 3**
+    **Case 5**
     ```python
     async def a():
         async for x in xs:
             f(x)
     ```
 
-    **Case 4**
+    **Case 6**
     ```python
     async def a():
         for x in xs:
             await f(x)
     ```
 
-    **Case 5**
+    **Case 7**
     ```python
     async def a():
         while running:
             step()
     ```
 
-    **Case 6**
+    **Case 8**
     ```python
     def a():
         for x in xs:
             yield x
     ```
 
-    **Case 7**
+    **Case 9**
     ```python
     def a():
         while True:
@@ -967,5 +998,76 @@ a dataclass declares its slots: `@dataclass(slots=True)`, frozen too unless the 
     @dataclass  # slots=True
     class Row:
         id: int
+    ```
+
+
+### `lexis.twin-entity`
+
+one class is written once: two classes of a folder whose bodies are the same but for their name and docstrings (CarAgent and MotoAgent, line for line) are a base written twice — lift the body to the category's base.py and let each keep only what differs
+
+| | |
+|---|---|
+| Law | 18 · Expressive |
+| Sets | LEXIS |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — what the base keeps and what each entity overrides is design |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/agents/car.py"
+    from pkg.logic.agents.base import LineAgent
+
+
+    class CarAgent(LineAgent):
+        """The car line."""
+
+        line = "car"
+    ```
+
+    ```python title="src/pkg/logic/agents/moto.py"
+    from pkg.logic.agents.base import LineAgent
+
+
+    class MotoAgent(LineAgent):
+        """The moto line."""
+
+        line = "moto"
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/agents/car.py"
+    class CarAgent:
+        async def run(self, state: dict) -> dict:
+            reply = await self.model.invoke(state['messages'], tools=self.tools, effort='low')
+            return {'messages': [reply], 'line': 'car'}
+    ```
+
+    ```python title="src/pkg/logic/agents/moto.py"
+    class MotoAgent:
+        async def run(self, state: dict) -> dict:
+            reply = await self.model.invoke(state['messages'], tools=self.tools, effort='high')
+            return {'messages': [reply], 'line': 'moto'}
+    ```
+
+=== "Breaks"
+
+    ```python title="src/pkg/logic/agents/car.py"
+    class CarAgent:
+        """The car line."""
+
+        async def run(self, state: dict) -> dict:
+            reply = await self.model.invoke(state['messages'], tools=self.tools)
+            return {'messages': [reply], 'agent': CarAgent.__name__}
+    ```
+
+    ```python title="src/pkg/logic/agents/moto.py"
+    class MotoAgent:
+        """The moto line."""
+
+        async def run(self, state: dict) -> dict:
+            reply = await self.model.invoke(state['messages'], tools=self.tools)
+            return {'messages': [reply], 'agent': MotoAgent.__name__}
     ```
 

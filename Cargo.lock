@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "law-cli"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
  "clap",
  "globset",
@@ -786,8 +786,9 @@ dependencies = [
 
 [[package]]
 name = "law-config"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
+ "ignore",
  "jsonschema",
  "law-model",
  "schemars",
@@ -801,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "law-engine"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -823,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "law-external"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
  "law-config",
  "law-engine",
@@ -836,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "law-fix"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
  "law-model",
  "serde_json",
@@ -846,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "law-model"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
  "globset",
  "jiff",
@@ -861,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "law-report"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
  "law-model",
  "serde",

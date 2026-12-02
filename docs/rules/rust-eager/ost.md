@@ -159,6 +159,15 @@ paths are absolute from the crate: `use crate::a::b`, never `use super::` — th
     }
     ```
 
+    **Case 4**
+    ```rust
+    #[cfg(test)]
+    #[allow(unused_imports)]
+    mod tests {
+        use super::*;
+    }
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -173,6 +182,17 @@ paths are absolute from the crate: `use crate::a::b`, never `use super::` — th
 
     **Case 3**
     ```rust
+    mod engine {
+        use super::Sink;
+    }
+    ```
+
+    **Case 4**
+    ```rust
+    #[cfg(test)]
+    fn helper() {}
+
+    #[allow(dead_code)]
     mod engine {
         use super::Sink;
     }
