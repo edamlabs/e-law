@@ -147,6 +147,14 @@ pub struct Promote {
     pub percent: u32,
 }
 
+/// The folders `deny` judges: only those holding a module of the language, at any depth.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Holding {
+    /// The language's module suffix, `.py`: a folder with no file ending in it is another language's and is not judged.
+    pub suffix: String,
+}
+
 /// The classes a twin check reads.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -217,6 +225,9 @@ pub struct TreeSpec {
     /// The entries banned: any entry matching one is a finding.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deny: Vec<Glob>,
+    /// Which of the folders `deny` names are judged: only those holding a module of the language; absent, every one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holding: Option<Box<Holding>>,
     /// The entries required.
     #[serde(default)]
     pub require: Vec<Glob>,

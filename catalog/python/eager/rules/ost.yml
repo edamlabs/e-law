@@ -323,11 +323,14 @@
     engine: tree
     dirs: ["src", "src/**"]
     deny: ["core/", "backends/", "clients/", "gateways/"]
+    holding: {suffix: ".py"}
   fix: {safety: none, reason: "what the folder held is infra, a provider or a class of its own, and only its author knows which"}
   cases:
     valid:
       - files:
           src/pkg/infra/context.py: "x = 1\n"
+      - files:
+          src/pkg/core/context.rs: "pub struct Context;\n"
     invalid:
       - files:
           src/pkg/core/context.py: "x = 1\n"

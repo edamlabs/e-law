@@ -11,7 +11,7 @@ Names, allowed and banned entries, required ones, categories, mirrors, companion
 check:
   engine: tree
   dirs: ["src/*/providers/drivers", "src/*/providers/adapters"]   # the directories judged
-  allow: ["*/"]                       # entries allowed; deny, require, name, categories, twins, units…
+  allow: ["*/"]                       # entries allowed; deny, require, name, holding, categories, twins, units…
 ```
 
 ## `pattern` — a shape in the code
