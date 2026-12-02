@@ -52,7 +52,7 @@
   categories: [providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, shared]
 
 - kind: need
-  home: ["src/**/ports.py"]
+  home: ["src/**/ports.py", "src/*/logic/ports/*.py", "src/*/api/ports/*.py"]
   bases: [typing.Protocol, typing_extensions.Protocol]
 
 - kind: op

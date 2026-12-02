@@ -33,6 +33,8 @@ The first release meant to be installed and kept: `uv tool install 'e-law[python
 - Seven rules tightened after an independent measure on code that did not shape them: 96% precision [93–97] over 430
   judged findings (`stratify.logic-companions`, `natures.door-tree`, `ost.ops-names`, `ost.ops-class`,
   `natures.src-layer`, `ost.public-section`, `ost.logic-in-class` for the `mcp/` and `worker/` doors).
+- `symbolon.protocol-home` accepts the promoted ports, `logic/ports/<cat>.py` and `api/ports/<cat>.py`, where
+  `natures.companion-promotion` sends them; there, as in `ports.py`, only Protocols stand.
 - A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
 - No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
 
