@@ -595,11 +595,19 @@
         code: "class Hit: ...\n"
       - path: src/pkg/providers/drivers/http/auth.py
         code: "class KeyAuth: ...\n"
+      - path: src/pkg/providers/drivers/model/embed/fast.py
+        code: "class FastEmbedDriver: ...\n"
+      - path: src/pkg/providers/drivers/insurer/azs/bank.py
+        code: "class Rates: ...\n"
     invalid:
       - path: src/pkg/providers/drivers/http/sign.py
         code: "class KeyAuth: ...\n"
       - path: src/pkg/providers/adapters/markdown/anytomd.py
         code: "class AnytomdDriver: ...\n"
+      - path: src/pkg/providers/adapters/model/embed/fast.py
+        code: "class Pool: ...\n"
+      - path: src/pkg/providers/drivers/insurer/azs/quote.py
+        code: "class Quote: ...\n"
 
 - id: natures.provider-surname
   message: "every class of a provider's module ends in its nature, Driver under drivers/, Adapter under adapters/: a class beside an entity carries its surname, or lives in models.py"
@@ -615,9 +623,13 @@
         code: "class PsqlpyDriver: ...\n\n\nclass PooledPsqlpyDriver(PsqlpyDriver): ...\n"
       - path: src/pkg/providers/drivers/database/models.py
         code: "class Row: ...\n"
+      - path: src/pkg/providers/drivers/insurer/azs/wires.py
+        code: "class SoapWire: ...\n"
     invalid:
       - path: src/pkg/providers/drivers/database/psqlpy.py
         code: "class PsqlpyDriver: ...\n\n\nclass Row: ...\n"
+      - path: src/pkg/providers/drivers/model/embed/fast.py
+        code: "class FastEmbedDriver: ...\n\n\nclass Pool: ...\n"
       - path: src/pkg/providers/adapters/markdown/anytomd.py
         code: "class AnytomdDriver: ...\n"
 
@@ -884,7 +896,7 @@
   severity: error
   check:
     engine: tree
-    dirs: ["src/*/engines", "src/*/processors", "src/*/providers", "src/*/providers/drivers", "src/*/providers/adapters"]
+    dirs: ["src/*/engines", "src/*/processors", "src/*/providers/drivers", "src/*/providers/adapters"]
     deny: ["models.py", "enums.py", "nodes.py", "models/", "enums/", "nodes/"]
   fix: {safety: none, reason: "which entity the file belongs to, or whether it is shared and goes to `models/<layer>.py`, is the author's to say"}
   cases:
@@ -936,7 +948,7 @@
   message: "a layer's root module holds the entity it is named for: `processors/catalog.py` holds `CatalogProcessor`, `engines/http.py` holds `HTTPEngine`; the module's name in CapWords (an acronym keeps its capitals), then the kind, and a second name is a second module"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
-    include: ["src/*/engines/*.py", "src/*/processors/*.py"]
+    include: ["src/*/engines/*.py", "src/*/processors/*.py", "src/*/engines/*/engine.py", "src/*/processors/*/processor.py"]
     exclude: *reserved
   severity: error
   check: {engine: profile, kinds: [engine, processor], aspect: stem}
@@ -949,7 +961,13 @@
         code: "class HTTPEngine: ...\n\n\nclass TieredHTTPEngine(HTTPEngine): ...\n"
       - path: src/pkg/processors/scan/processor.py
         code: "class ScanProcessor: ...\n"
+      - path: src/pkg/engines/ocr/engine.py
+        code: "class OCREngine: ...\n"
     invalid:
+      - path: src/pkg/processors/wrong/processor.py
+        code: "class FooProcessor: ...\n"
+      - path: src/pkg/engines/key/engine.py
+        code: "class LockEngine: ...\n"
       - path: src/pkg/processors/catalog.py
         code: "class ReaderProcessor: ...\n"
       - path: src/pkg/processors/catalog.py
@@ -2233,6 +2251,146 @@
           src/pkg/providers/adapters/model/chat/gemini.py: "class GeminiChatAdapter: ...\n"
           src/pkg/providers/adapters/model/chat/google.py: "from langchain_google_genai import ChatGoogleGenerativeAI\n\n\nclass GoogleChat(ChatGoogleGenerativeAI):\n    def invoke(self) -> None: ...\n"
 
+- id: natures.processor-single
+  message: "a module that holds a Processor holds that one class: each other class goes to the companion it is — the handle the processor hands out open to `handle.py`, a corrected third-party class to `vendor.py`, a wire to `wires.py`, a model or an enum to `models.py`, a family's abstract base to `base.py`, another Processor to a module of its own; the finding names the companion the class reads as"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/processors", "src/*/processors/*", "src/*/processors/*/*"]
+    companions: {kind: processor, judge: single}
+  fix: {safety: none, reason: "the split routes every companion to `models.py` only, and which companion a class is (the handle above all) is read off its shape, never proven: the move is the author's"}
+  cases:
+    valid:
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/models.py: "class Row: ...\n\n\nclass Page: ...\n"
+      - files:
+          src/pkg/processors/catalog.py: "class CatalogProcessor: ...\n"
+    invalid:
+      - files:
+          src/pkg/processors/catalog.py: "class CatalogProcessor: ...\n\n\nclass OtherProcessor: ...\n"
+      - files:
+          src/pkg/processors/catalog.py: "class Row: ...\n\n\nclass CatalogProcessor: ...\n"
+      - files:
+          src/pkg/processors/scan/processor.py: "class Page: ...\n\n\nclass ScanProcessor: ...\n"
+
+- id: natures.engine-single
+  message: "a module that holds a Engine holds that one class: each other class goes to the companion it is — the handle the engine hands out open to `handle.py`, a corrected third-party class to `vendor.py`, a wire to `wires.py`, a model or an enum to `models.py`, a family's abstract base to `base.py`, another Engine to a module of its own; the finding names the companion the class reads as"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/engines", "src/*/engines/*", "src/*/engines/*/*"]
+    companions: {kind: engine, judge: single}
+  fix: {safety: none, reason: "the split routes every companion to `models.py` only, and which companion a class is (the handle above all) is read off its shape, never proven: the move is the author's"}
+  cases:
+    valid:
+      - files:
+          src/pkg/engines/scan/engine.py: "class ScanEngine: ...\n"
+          src/pkg/engines/scan/models.py: "class Row: ...\n\n\nclass Page: ...\n"
+      - files:
+          src/pkg/engines/catalog.py: "class CatalogEngine: ...\n"
+    invalid:
+      - files:
+          src/pkg/engines/catalog.py: "class CatalogEngine: ...\n\n\nclass OtherEngine: ...\n"
+      - files:
+          src/pkg/engines/catalog.py: "class Row: ...\n\n\nclass CatalogEngine: ...\n"
+      - files:
+          src/pkg/engines/scan/engine.py: "class Page: ...\n\n\nclass ScanEngine: ...\n"
+
+- id: natures.driver-flat
+  message: "a companion of a Driver package is one level: `models/`, `nodes/`, `wires/` and the rest hold modules only, never a folder — fold a deeper tree into the companion's modules, or lift what is an entity of its own out of the package"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/drivers/**"]
+    companions: {kind: driver, judge: flat}
+  fix: {safety: none, reason: "which module the deeper files fold into, or whether they are an entity of their own, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/drivers/store/database/psycopg/driver.py: "class ScanDriver: ...\n"
+          src/pkg/providers/drivers/store/database/psycopg/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/providers/drivers/store/database/psycopg/models/row.py: "class Row: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/drivers/store/database/psycopg/driver.py: "class ScanDriver: ...\n"
+          src/pkg/providers/drivers/store/database/psycopg/models/deep/row.py: "class Row: ...\n"
+      - files:
+          src/pkg/providers/drivers/store/database/psycopg/driver.py: "class ScanDriver: ...\n"
+          src/pkg/providers/drivers/store/database/psycopg/nodes/deep/read.py: "class ReadNode: ...\n"
+
+- id: natures.adapter-flat
+  message: "a companion of a Adapter package is one level: `models/`, `nodes/`, `wires/` and the rest hold modules only, never a folder — fold a deeper tree into the companion's modules, or lift what is an entity of its own out of the package"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/adapters/**"]
+    companions: {kind: adapter, judge: flat}
+  fix: {safety: none, reason: "which module the deeper files fold into, or whether they are an entity of their own, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/adapters/store/database/psycopg/adapter.py: "class ScanAdapter: ...\n"
+          src/pkg/providers/adapters/store/database/psycopg/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/providers/adapters/store/database/psycopg/models/row.py: "class Row: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/adapters/store/database/psycopg/adapter.py: "class ScanAdapter: ...\n"
+          src/pkg/providers/adapters/store/database/psycopg/models/deep/row.py: "class Row: ...\n"
+      - files:
+          src/pkg/providers/adapters/store/database/psycopg/adapter.py: "class ScanAdapter: ...\n"
+          src/pkg/providers/adapters/store/database/psycopg/nodes/deep/read.py: "class ReadNode: ...\n"
+
+- id: natures.engine-flat
+  message: "a companion of a Engine package is one level: `models/`, `nodes/`, `wires/` and the rest hold modules only, never a folder — fold a deeper tree into the companion's modules, or lift what is an entity of its own out of the package"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/engines/**"]
+    companions: {kind: engine, judge: flat}
+  fix: {safety: none, reason: "which module the deeper files fold into, or whether they are an entity of their own, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/engines/lock/engine.py: "class ScanEngine: ...\n"
+          src/pkg/engines/lock/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/engines/lock/models/row.py: "class Row: ...\n"
+    invalid:
+      - files:
+          src/pkg/engines/lock/engine.py: "class ScanEngine: ...\n"
+          src/pkg/engines/lock/models/deep/row.py: "class Row: ...\n"
+      - files:
+          src/pkg/engines/lock/engine.py: "class ScanEngine: ...\n"
+          src/pkg/engines/lock/nodes/deep/read.py: "class ReadNode: ...\n"
+
+- id: natures.processor-flat
+  message: "a companion of a Processor package is one level: `models/`, `nodes/`, `wires/` and the rest hold modules only, never a folder — fold a deeper tree into the companion's modules, or lift what is an entity of its own out of the package"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/processors/**"]
+    companions: {kind: processor, judge: flat}
+  fix: {safety: none, reason: "which module the deeper files fold into, or whether they are an entity of their own, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/nodes/read.py: "class ReadNode: ...\n"
+          src/pkg/processors/scan/models/row.py: "class Row: ...\n"
+    invalid:
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/models/deep/row.py: "class Row: ...\n"
+      - files:
+          src/pkg/processors/scan/processor.py: "class ScanProcessor: ...\n"
+          src/pkg/processors/scan/nodes/deep/read.py: "class ReadNode: ...\n"
+
 - id: natures.driver-single
   message: "a module that holds a Driver holds that one class: each other class goes to the companion it is — the handle the driver hands out open (a signed client, a transaction, a session) to `handle.py`, a corrected third-party class to `vendor.py`, a wire to `wires.py`, a model or an enum to `models.py`, a family's abstract base to `base.py`, another Driver to a brand module of its own; the finding names the companion the class reads as"
   tags: {law: "1", set: OST, principle: Rooted}
@@ -2441,6 +2599,56 @@
           src/pkg/infra/helpers.py: "def run(): ...\n"
       - files:
           src/pkg/infra/cache/store.py: "class Store: ...\n"
+
+- id: natures.door-root
+  message: "`api/` is the HTTP door, a closed set — app.py, deps.py, state.py, models/, ports/, lifespan/, middlewares/, router/, docs.py, security.py, and those the project adds in `[tool.law.profiles.api] categories`; anything else belongs to a layer, or is a new piece of the door declared first"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/api"]
+    only: ["[!_]*/", "[!_]*.py"]
+    categories: [api]
+  fix: {safety: none, reason: "which layer a stray door module belongs to, or whether it is a new piece of the door, is the author's to say"}
+  cases:
+    profiles:
+      api: {categories: [sockets]}
+    valid:
+      - files:
+          src/pkg/api/app.py: "APP = 1\n"
+          src/pkg/api/router/health.py: "ROUTE = 1\n"
+          src/pkg/api/lifespan/providers/drivers.py: "ROOT = 1\n"
+          src/pkg/api/middlewares/stack.py: "STACK = 1\n"
+      - files:
+          src/pkg/api/sockets/chat.py: "SOCKET = 1\n"
+    invalid:
+      - files:
+          src/pkg/api/helpers.py: "def run(): ...\n"
+      - files:
+          src/pkg/api/stuff/store.py: "class Store: ...\n"
+
+- id: natures.providers-root
+  message: "`providers/` holds its two natures and its pure state branch: `drivers/` (the work happens outside the process), `adapters/` (a library runs inside it) and `state.py` (read by the layer alone); a loose module or any other folder is no provider — it belongs to a nature, or to another layer"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers"]
+    allow: ["drivers/", "adapters/", "state.py", "__init__.py"]
+  fix: {safety: none, reason: "which nature a stray module belongs to, and whether it is a driver or an adapter at all, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/providers/drivers/store/database.py: "class DatabaseDriver: ...\n"
+          src/pkg/providers/adapters/model/embed.py: "class EmbedAdapter: ...\n"
+          src/pkg/providers/state.py: "class ProvidersState: ...\n"
+    invalid:
+      - files:
+          src/pkg/providers/loose.py: "class Loose: ...\n"
+      - files:
+          src/pkg/providers/other/store.py: "class Store: ...\n"
+      - files:
+          src/pkg/providers/models.py: "class Row: ...\n"
 
 - id: natures.infra-config
   message: "`infra/config/` holds the settings clusters: one per layer that has knobs (`base`, `providers`, `logic`, `infra`…), and any other cluster named by the subject it configures (`theme`, `agent`) once the project declares it in `[tool.law.profiles.config] categories`; an undeclared cluster is a piece of configuration nobody can find"
@@ -2659,7 +2867,7 @@
           src/pkg/infra/errors.py: "class AppError(Exception): ...\n\n\nclass StoreError(AppError): ...\n\n\nclass GhostError(AppError): ...\n"
           src/pkg/engines/store.py: "from pkg.infra.errors import StoreError\n\n\ndef save() -> None:\n    raise StoreError\n"
 - id: natures.middleware-hook
-  message: "middlewares are cut by when they apply, in LangChain v1's own words: `logic/middlewares/` holds only `before/` (before_agent, before_model), `wrap/` (wrap_model_call, wrap_tool_call) and `after/` (after_model, after_agent), and each middleware sits in the folder of its main hook — the one its `HOOK: ClassVar[str]` names, which it must override, or else its first hook in that order; what it applies to (agent, model, tool) is the hook's to say, never a folder"
+  message: "middlewares are cut by when they apply, in LangChain v1's own words: `logic/middlewares/` holds only `before/` (before_agent, before_model), `wrap/` (wrap_model_call, wrap_tool_call) and `after/` (after_model, after_agent), and each middleware sits in the folder of its main hook — the one its `HOOK` names (a string, or a member of a `StrEnum` of hooks), which it must override, or else its first hook in that order; what it applies to (agent, model, tool) is the hook's to say, never a folder"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
@@ -2688,6 +2896,8 @@
           src/pkg/logic/middlewares/wrap/held.py: "class HeldMiddleware(AgentMiddleware):\n    async def awrap_tool_call(self, request, handler): ...\n\n    async def aafter_agent(self, state): ...\n"
       - files:
           src/pkg/logic/middlewares/after/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    HOOK: ClassVar[str] = 'after_model'\n\n    async def abefore_agent(self, state): ...\n\n    async def aafter_model(self, state): ...\n"
+      - files:
+          src/pkg/logic/middlewares/after/check.py: "class CheckMiddleware(AgentMiddleware):\n    HOOK: ClassVar[Hook] = Hook.AFTER_MODEL\n\n    async def abefore_agent(self, state): ...\n\n    async def aafter_model(self, state): ...\n"
     invalid:
       - files:
           src/pkg/logic/middlewares/after/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n\n    async def aafter_model(self, state): ...\n"
@@ -2699,3 +2909,24 @@
           src/pkg/logic/middlewares/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    async def aafter_model(self, state): ...\n"
       - files:
           src/pkg/logic/middlewares/wrap/heard.py: "class HeardMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n\n    async def awrap_model_call(self, request, handler): ...\n"
+- id: natures.middleware-alone
+  message: "a middleware package holds one middleware: under `logic/middlewares/<hook>/<name>/`, a second `*Middleware` — a package nested in it (`<name>/<sub>/middleware.py`) — is another middleware, and goes to the folder of its own hook as a package of its own; what both read is declared once and shared by name"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/middlewares/*/*"]
+    alone: Middleware
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "which hook the nested middleware belongs to is read from what it overrides: a move, not built"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/middlewares/before/ingest/middleware.py: "class IngestMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n"
+          src/pkg/logic/middlewares/before/ingest/models.py: "class Read: ...\n"
+          src/pkg/logic/middlewares/wrap/gate/middleware.py: "class GateMiddleware(AgentMiddleware):\n    async def awrap_model_call(self, request, handler): ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/middlewares/wrap/gate/middleware.py: "class GateMiddleware(AgentMiddleware):\n    async def awrap_model_call(self, request, handler): ...\n"
+          src/pkg/logic/middlewares/wrap/gate/read/middleware.py: "class ReadMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n"

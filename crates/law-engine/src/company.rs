@@ -89,6 +89,22 @@ impl Company {
         companion(dir) || dir.parent().is_some_and(companion)
     }
 
+    /// A companion's folder holds modules only: each entry of it that is no Python module is a finding. Silent for any
+    /// other judge, and for a directory that is no companion's folder.
+    pub(crate) fn flat(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>) -> Vec<Verdict> {
+        let folder = self.named(dir) && dir.parent().is_some_and(|parent| self.packaged(root, parent));
+        entries
+            .iter()
+            .filter(|_| folder && self.judge == Judge::Flat)
+            .filter(|entry| !entry.ends_with(PYTHON))
+            .map(|entry| {
+                let name = dir.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+                let detail = format!("{entry} sits in {name}/, a companion: a companion holds modules only, one level");
+                (dir.join(entry.trim_end_matches(SLASH)), Sink::origin(), detail)
+            })
+            .collect()
+    }
+
     /// The Python modules an entry is made of: itself, or every module below the folder.
     fn modules(root: &Path, path: &Path) -> Vec<PathBuf> {
         match fs::read_dir(root.join(path)) {
@@ -430,6 +446,7 @@ impl Company {
             Judge::Free => self.free(root, dir, entries),
             Judge::Lone => self.lone(root, dir, entries),
             Judge::Single => self.single(root, dir, entries, ancestry),
+            Judge::Flat => Vec::new(),
             Judge::Shared => self.shared(root, dir, entries, ancestry),
             Judge::Entity { allowed } => self.entities(root, dir, entries, allowed),
             Judge::Vendor { home, data } => {

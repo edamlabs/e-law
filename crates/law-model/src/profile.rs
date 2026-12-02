@@ -103,7 +103,8 @@ pub enum Aspect {
     /// No entity class writes a name of the profile's `never` among its own direct bases.
     Barred,
     /// A module holds a class named for it: the module's name in `CapWords`, then the suffix. Case is not judged, so an
-    /// acronym keeps its capitals (`http.py` holds `HTTPDriver`).
+    /// acronym keeps its capitals (`http.py` holds `HTTPDriver`). A module named for the kind itself (`processor.py`) is
+    /// named by its folder: `ocr/processor.py` holds `OCRProcessor`.
     Stem,
 }
 

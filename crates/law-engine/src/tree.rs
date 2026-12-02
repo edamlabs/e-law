@@ -584,7 +584,8 @@ impl TreeRule {
         }
     }
 
-    /// The string a class's body binds to `name` at its top level, when it binds one: `HOOK: ClassVar[str] = "x"`.
+    /// The string a class's body binds to `name` at its top level, when it binds one: `HOOK: ClassVar[str] = "x"`, or
+    /// a member of a bank of hooks, `Hook.AFTER_MODEL`, read as its name in lowercase.
     fn bound(text: &str, class: &str, name: &str) -> Option<String> {
         let tree = SupportLang::Python.ast_grep(text);
         let root = tree.root();
@@ -600,7 +601,11 @@ impl TreeRule {
             .text()
             .trim_matches(['"', '\''])
             .to_owned();
-        Some(found)
+        Some(
+            found
+                .rsplit_once('.')
+                .map_or(found.clone(), |(_, member)| member.to_lowercase()),
+        )
     }
 
     /// A folder cut by hooks: at its root only the hooks' folders and the companions; under a hook's folder, each
@@ -766,7 +771,11 @@ impl TreeRule {
     }
 
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
-        if self.company.as_ref().is_some_and(|company| company.skips(root, dir)) {
+        if let Some(company) = self.company.as_ref().filter(|company| company.skips(root, dir)) {
+            company
+                .flat(root, dir, entries)
+                .into_iter()
+                .for_each(|(path, span, detail)| sink.report(&self.rule, &path, span, Some(&detail), None));
             return;
         }
         self.spec

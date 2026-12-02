@@ -238,7 +238,8 @@ pub enum CatalogCommand {
 /// What `law exceptions` does.
 #[derive(Debug, Subcommand)]
 pub enum ExceptionsCommand {
-    /// Print one `[[exception]]` per unlicensed pragma, its reason from the `###` line above it, `approved` empty.
+    /// Print one `[[exception]]` per file, rule and reason of the unlicensed pragmas, its reason from the `###` line
+    /// above them, `approved` empty.
     Init(ExceptionsInitArgs),
 }
 

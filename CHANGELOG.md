@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-02
+
+The eager catalog covers every structure gate a consumer retired for e-law: 237 rules, 1175 cases.
+
+### Added
+
+- `natures.door-root`: `api/` is a closed set (app, deps, state, models, ports, lifespan, middlewares, router, docs,
+  security), a project adds in `[tool.law.profiles.api] categories`.
+- `ost.ops-depth`: a stratified ops category holds modules, no folder.
+- `natures.providers-root`: `providers/` holds `drivers/`, `adapters/` and a pure `state.py`.
+- `natures.{driver,adapter,engine,processor}-flat`: a companion folder of an entity package holds modules only.
+- `natures.processor-single`, `natures.engine-single`: a module holding the entity holds that one class.
+- `natures.middleware-alone`: a middleware package nests no other middleware.
+- `ost.private-class-docstring` (warning).
+- `law exceptions init` folds the pragmas of one file, rule and reason into one exception, their lines listed above it.
+- A middleware's `HOOK` may be a member of a `StrEnum` of hooks (`Hook.AFTER_MODEL`).
+
+### Changed
+
+- `natures.entity-stem` judges `processor.py` and `engine.py` against their folder (`ocr/engine.py` holds
+  `OCREngine`).
+- The driver and adapter profiles reach a brand module one level deeper (`providers/<nature>/<category>/<brand>/*.py`).
+- `symbolon.ports-only-protocols` reads every module under `ports/`.
+
 ## [0.5.2] - 2026-12-02
 
 ### Fixed
@@ -54,7 +78,8 @@ The first release meant to be installed and kept: `uv tool install 'e-law[python
 - A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
 - No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
 
-[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/edamlabs/e-law/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/edamlabs/e-law/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/edamlabs/e-law/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/edamlabs/e-law/releases/tag/v0.5.0

@@ -27,6 +27,7 @@ struct Unlicensed {
     path: PathBuf,
     line: usize,
     reason: Option<String>,
+    lines: Vec<usize>,
 }
 
 impl Unlicensed {
@@ -49,6 +50,7 @@ impl Unlicensed {
             reason: Self::reason(&root.join(&finding.path), line),
             path: finding.path.clone(),
             line,
+            lines: vec![line],
         })
     }
 
@@ -66,6 +68,24 @@ impl Unlicensed {
             .filter(|reason| !reason.is_empty())
     }
 
+    /// The pragmas of one file, one rule and one reason folded into one exception, which licenses them all; a bare
+    /// pragma stays alone, at its line.
+    fn folded(found: Vec<Self>) -> Vec<Self> {
+        found.into_iter().fold(Vec::new(), |mut kept: Vec<Self>, pragma| {
+            let twin = kept.iter_mut().find(|held| {
+                pragma.rule.is_some()
+                    && held.rule == pragma.rule
+                    && held.path == pragma.path
+                    && held.reason == pragma.reason
+            });
+            match twin {
+                Some(held) => held.lines.push(pragma.line),
+                None => kept.push(pragma),
+            }
+            kept
+        })
+    }
+
     /// A TOML basic string: JSON's escapes are TOML's.
     fn quoted(text: &str) -> String {
         serde_json::to_string(text).unwrap_or_default()
@@ -75,6 +95,10 @@ impl Unlicensed {
         let path = Self::quoted(&self.path.display().to_string());
         match &self.rule {
             Some(rule) => {
+                if self.lines.len() > 1 {
+                    let lines: Vec<String> = self.lines.iter().map(ToString::to_string).collect();
+                    writeln!(out, "### {} pragmas: lines {}", self.lines.len(), lines.join(", "))?;
+                }
                 writeln!(out, "{header}")?;
                 writeln!(out, "rule = {}", Self::quoted(rule))?;
                 writeln!(out, "path = {path}")?;
@@ -104,7 +128,7 @@ impl ExceptionsInitArgs {
         let outcome = run.check(&[], now.timestamp());
         let root = opened.root();
         let mut seen = BTreeSet::new();
-        let pragmas: Vec<Unlicensed> = outcome
+        let found: Vec<Unlicensed> = outcome
             .report
             .findings
             .iter()
@@ -112,6 +136,7 @@ impl ExceptionsInitArgs {
             .filter_map(|finding| Unlicensed::of(finding, root))
             .filter(|pragma| seen.insert((pragma.rule.clone(), pragma.path.clone(), pragma.line)))
             .collect();
+        let pragmas = Unlicensed::folded(found);
         let project = &opened.loaded.project;
         let header = if project.path.file_name().is_some_and(|name| name == PYPROJECT) {
             TOOL
@@ -133,15 +158,15 @@ impl ExceptionsInitArgs {
             }
             writeln!(
                 out,
-                "### One exception per unlicensed pragma: sign `approved` for each before it loads, or delete it.\n"
+                "### One exception per file, rule and reason of the unlicensed pragmas: sign `approved` for each before it loads, or delete it.\n"
             )?;
             pragmas.iter().try_for_each(|pragma| pragma.write(header, out))
         })?;
         Ok(Exit::Clean)
     }
 
-    /// One `[[exception]]` per unlicensed pragma of the project, to stdout: its reason taken from the `### …` line
-    /// above it, `approved` left for the owner to sign.
+    /// One `[[exception]]` per file, rule and reason of the project's unlicensed pragmas, to stdout: its reason taken
+    /// from the `### …` line above each, `approved` left for the owner to sign.
     #[must_use]
     pub fn run(&self) -> Exit {
         self.scaffolded().unwrap_or_else(|exit| exit)

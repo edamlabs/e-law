@@ -202,7 +202,9 @@ impl ProfileRule {
                     sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
                 }),
             Aspect::Stem => {
-                let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+                let own = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+                let folder = path.parent().and_then(Path::file_name).and_then(|name| name.to_str());
+                let stem = folder.filter(|_| flat(own) == flat(suffix)).unwrap_or(own);
                 let wanted = flat(stem);
                 let held = classes.iter().any(|(class, _)| {
                     class
@@ -211,7 +213,7 @@ impl ProfileRule {
                         .is_some_and(|name| !name.is_empty() && flat(name) == wanted)
                 });
                 if !held {
-                    let detail = format!("{stem}.py holds no class named for it: <{stem}>{suffix}");
+                    let detail = format!("{own}.py holds no class named for it: <{stem}>{suffix}");
                     sink.report(&self.rule, path, Sink::origin(), Some(&detail), None);
                 }
             }
