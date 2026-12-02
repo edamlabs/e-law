@@ -127,6 +127,9 @@ pub struct Hooks {
     /// The module stems allowed beside the hooks' folders.
     #[serde(default)]
     pub beside: Vec<String>,
+    /// The class attribute that declares an entity's main hook by a method's name (`HOOK: ClassVar[str] =
+    /// "after_model"`): when bound, it rules over the first override, and must name a hook the class overrides.
+    pub declared: String,
     /// The hooks, in the order they run.
     pub order: Vec<Hook>,
 }

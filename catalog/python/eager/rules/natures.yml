@@ -2659,7 +2659,7 @@
           src/pkg/infra/errors.py: "class AppError(Exception): ...\n\n\nclass StoreError(AppError): ...\n\n\nclass GhostError(AppError): ...\n"
           src/pkg/engines/store.py: "from pkg.infra.errors import StoreError\n\n\ndef save() -> None:\n    raise StoreError\n"
 - id: natures.middleware-hook
-  message: "middlewares are cut by when they apply, in LangChain v1's own words: `logic/middlewares/` holds only `before/` (before_agent, before_model), `wrap/` (wrap_model_call, wrap_tool_call) and `after/` (after_model, after_agent), and each middleware sits in the folder of its first hook in that order; what it applies to (agent, model, tool) is the hook's to say, never a folder"
+  message: "middlewares are cut by when they apply, in LangChain v1's own words: `logic/middlewares/` holds only `before/` (before_agent, before_model), `wrap/` (wrap_model_call, wrap_tool_call) and `after/` (after_model, after_agent), and each middleware sits in the folder of its main hook — the one its `HOOK: ClassVar[str]` names, which it must override, or else its first hook in that order; what it applies to (agent, model, tool) is the hook's to say, never a folder"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
@@ -2669,6 +2669,7 @@
       anchor: middlewares
       suffix: Middleware
       beside: [ports, models, bank, base]
+      declared: HOOK
       order:
         - {folder: before, methods: [before_agent, abefore_agent, before_model, abefore_model]}
         - {folder: wrap, methods: [wrap_model_call, awrap_model_call, wrap_tool_call, awrap_tool_call]}
@@ -2685,7 +2686,13 @@
           src/pkg/logic/middlewares/models.py: "class Seen: ...\n"
       - files:
           src/pkg/logic/middlewares/wrap/held.py: "class HeldMiddleware(AgentMiddleware):\n    async def awrap_tool_call(self, request, handler): ...\n\n    async def aafter_agent(self, state): ...\n"
+      - files:
+          src/pkg/logic/middlewares/after/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    HOOK: ClassVar[str] = 'after_model'\n\n    async def abefore_agent(self, state): ...\n\n    async def aafter_model(self, state): ...\n"
     invalid:
+      - files:
+          src/pkg/logic/middlewares/after/introspection/middleware.py: "class IntrospectionMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n\n    async def aafter_model(self, state): ...\n"
+      - files:
+          src/pkg/logic/middlewares/after/probe.py: "class ProbeMiddleware(AgentMiddleware):\n    HOOK: ClassVar[str] = 'after_agent'\n\n    async def aafter_model(self, state): ...\n"
       - files:
           src/pkg/logic/middlewares/heard.py: "class HeardMiddleware(AgentMiddleware):\n    async def abefore_agent(self, state): ...\n"
       - files:

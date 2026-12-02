@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Edit, Expression, Fix, FixPolicy, Hooks, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
+use law_model::{Edit, Expression, Fix, FixPolicy, Hook, Hooks, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
 
 use crate::ancestry::Ancestry;
 use crate::brand::Brand;
@@ -24,6 +24,13 @@ const PYTHON: &str = ".py";
 const BASE: &str = "base.py";
 const DUNDER: &str = "__";
 const IES: &str = "ies";
+const ASYNC: &str = "a";
+const CLASS_DEFINITION: &str = "class_definition";
+const NAME_FIELD: &str = "name";
+const BODY_FIELD: &str = "body";
+const ASSIGNMENT: &str = "assignment";
+const LEFT_FIELD: &str = "left";
+const RIGHT_FIELD: &str = "right";
 const IDENTIFIER: &str = "identifier";
 const PROVIDERS: &str = "providers";
 const DRIVERS: &str = "drivers";
@@ -553,13 +560,47 @@ impl TreeRule {
             });
     }
 
-    /// The hook a class applies at: the first, in the hooks' order, whose methods it overrides.
-    fn applies<'h>(hooks: &'h Hooks, class: &Class) -> Option<&'h str> {
-        hooks
-            .order
-            .iter()
-            .find(|hook| class.methods.iter().any(|method| hook.methods.contains(&method.name)))
-            .map(|hook| hook.folder.as_str())
+    /// The hook a class applies at, and whether it overrides it: the hook its declared method names, or else the
+    /// first, in the hooks' order, whose methods it overrides.
+    fn applies<'h>(hooks: &'h Hooks, class: &Class, declared: Option<&str>) -> Option<(&'h str, bool)> {
+        let overrides = |hook: &Hook| class.methods.iter().any(|method| hook.methods.contains(&method.name));
+        match declared {
+            Some(method) => hooks
+                .order
+                .iter()
+                .find(|hook| hook.methods.iter().any(|name| name == method))
+                .map(|hook| {
+                    let own = class
+                        .methods
+                        .iter()
+                        .any(|written| written.name == method || written.name.strip_prefix(ASYNC) == Some(method));
+                    (hook.folder.as_str(), own)
+                }),
+            None => hooks
+                .order
+                .iter()
+                .find(|hook| overrides(hook))
+                .map(|hook| (hook.folder.as_str(), true)),
+        }
+    }
+
+    /// The string a class's body binds to `name` at its top level, when it binds one: `HOOK: ClassVar[str] = "x"`.
+    fn bound(text: &str, class: &str, name: &str) -> Option<String> {
+        let tree = SupportLang::Python.ast_grep(text);
+        let root = tree.root();
+        let found = root
+            .dfs()
+            .filter(|node| node.kind() == CLASS_DEFINITION)
+            .find(|node| node.field(NAME_FIELD).is_some_and(|named| named.text() == class))?
+            .field(BODY_FIELD)?
+            .children()
+            .filter_map(|statement| statement.children().find(|inner| inner.kind() == ASSIGNMENT))
+            .find(|assignment| assignment.field(LEFT_FIELD).is_some_and(|left| left.text() == name))?
+            .field(RIGHT_FIELD)?
+            .text()
+            .trim_matches(['"', '\''])
+            .to_owned();
+        Some(found)
     }
 
     /// A folder cut by hooks: at its root only the hooks' folders and the companions; under a hook's folder, each
@@ -598,18 +639,26 @@ impl TreeRule {
             .for_each(|entry| {
                 let path = dir.join(entry);
                 let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
-                Outline::new(&path, &SupportLang::Python.ast_grep(text).root())
+                Outline::new(&path, &SupportLang::Python.ast_grep(text.as_str()).root())
                     .classes
                     .values()
                     .filter(|class| class.name.ends_with(hooks.suffix.as_str()))
-                    .filter_map(|class| Self::applies(hooks, class).map(|hook| (class, hook)))
-                    .filter(|(_, hook)| hook != folder)
-                    .for_each(|(class, hook)| {
-                        let detail = format!(
-                            "{} applies first at {hook}: it goes under {hook}/, not {folder}/",
-                            class.name
-                        );
-                        sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+                    .for_each(|class| {
+                        let declared = Self::bound(&text, &class.name, &hooks.declared);
+                        let detail = match (declared.as_deref(), Self::applies(hooks, class, declared.as_deref())) {
+                            (Some(method), None) => Some(format!("{} declares {method}, which is no hook", class.name)),
+                            (Some(method), Some((_, false))) => {
+                                Some(format!("{} declares {method} and does not override it", class.name))
+                            }
+                            (_, Some((hook, _))) if hook != *folder => Some(format!(
+                                "{} applies at {hook}: it goes under {hook}/, not {folder}/ (declare `{}` to name its main hook)",
+                                class.name, hooks.declared
+                            )),
+                            _ => None,
+                        };
+                        if let Some(detail) = detail {
+                            sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+                        }
                     });
             });
     }
