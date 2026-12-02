@@ -553,7 +553,7 @@
         code: "import typing_extensions as te\n\n\nclass SummaryFile(te.Protocol[int]): ...\n"
 
 - id: symbolon.ports-only-protocols
-  message: "`ports.py` holds only Protocols: a class of it names `typing.Protocol` among its own bases; a value a port names sits in `models.py`"
+  message: "`ports.py` and every module under the project's `ports/` hold only Protocols: a class of them names `typing.Protocol` among its own bases; a value a port names sits in `models.py`"
   tags: {law: "9", set: SYMBOLON, principle: Expressive}
   severity: error
   check: {engine: profile, kinds: [need], aspect: bases}
@@ -564,9 +564,15 @@
         code: "from typing import Protocol\n\n\nclass IngestFile(Protocol):\n    text: str\n"
       - path: src/pkg/logic/middlewares/ports.py
         code: "import typing\n\nfrom pkg.ports.base import Provider\n\n\nclass AttachedFile(Provider, typing.Protocol): ...\n"
+      - path: src/pkg/ports/providers/store.py
+        code: "from typing import Protocol\n\n\nclass StorePort(Protocol): ...\n\n\nclass StoreRow(Protocol):\n    text: str\n"
     invalid:
       - path: src/pkg/processors/ingest/ports.py
         code: "from dataclasses import dataclass\n\n\n@dataclass\nclass IngestRead:\n    text: str\n"
+      - path: src/pkg/ports/providers/store.py
+        code: "class Row: ...\n"
+      - path: src/pkg/ports/engines.py
+        code: "class Thing: ...\n"
       - path: src/pkg/processors/ingest/ports.py
         code: "from enum import StrEnum\n\n\nclass Kind(StrEnum):\n    A = \"a\"\n"
 

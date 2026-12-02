@@ -771,7 +771,11 @@ impl TreeRule {
     }
 
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
-        if self.company.as_ref().is_some_and(|company| company.skips(root, dir)) {
+        if let Some(company) = self.company.as_ref().filter(|company| company.skips(root, dir)) {
+            company
+                .flat(root, dir, entries)
+                .into_iter()
+                .for_each(|(path, span, detail)| sink.report(&self.rule, &path, span, Some(&detail), None));
             return;
         }
         self.spec

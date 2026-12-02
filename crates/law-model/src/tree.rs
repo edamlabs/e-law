@@ -48,6 +48,9 @@ pub enum Judge {
     /// A module that holds an entity and is no companion holds that one class: each other top-level class is a
     /// finding, routed to the companion it reads as.
     Single,
+    /// A declared companion's folder holds modules only: each entry of it that is no Python module, a folder above all,
+    /// is a finding at the entry — a companion is one level, never a tree.
+    Flat,
     /// A declared companion beside brand files that fewer than two brands read, directly or through another companion
     /// of the folder: the one brand that reads it owns it, and none does when no brand reads it.
     Shared,

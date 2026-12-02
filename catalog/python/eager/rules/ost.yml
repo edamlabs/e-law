@@ -812,6 +812,32 @@
     invalid:
       - "class A: ...\n"
 
+- id: ost.private-class-docstring
+  message: "every class says what it is, the private ones too: a class named `_Name` opens with a docstring (ruff's D101 reads public classes only)"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py", "scripts/**/*.py"]
+  severity: warning
+  check:
+    engine: pattern
+    rule:
+      kind: class_definition
+      has: {field: name, regex: '^_'}
+      not:
+        has:
+          field: body
+          has: {kind: expression_statement, nthChild: 1, has: {kind: string}}
+  fix: {safety: none, reason: "a docstring is its author's: only they know what the class is"}
+  cases:
+    valid:
+      - "class _Hidden:\n    \"\"\"A hidden thing.\"\"\"\n"
+      - "class A: ...\n"
+      - "class _Hidden:\n    \"\"\"A hidden thing.\"\"\"\n\n    x: int = 1\n"
+    invalid:
+      - "class _Hidden: ...\n"
+      - "class _Hidden:\n    x: int = 1\n"
+      - "class _Hidden:\n    x: int = 1\n\n    \"\"\"Not first.\"\"\"\n"
+
 - id: ost.method-docstring
   message: "every public method says what it does: it has a docstring (an `@overload` and a setter are exempt)"
   tags: {law: "1", set: OST, principle: Rooted}
@@ -1029,6 +1055,24 @@
         code: "def date_years(start: Date, end: Date) -> int: ...\n"
       - path: src/pkg/ops/pattern/date.py
         code: "def parse_date(text: str) -> Date: ...\n"
+
+- id: ost.ops-depth
+  message: "`ops/` stratifies once: a category folder, `ops/<category>/<what>.py`, holds one-word modules and no folder — a deeper tree is a second stratification, and the module that would carry it is a new category or a longer name"
+  tags: {law: "1", set: [OST, GENOS], principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/ops/*"]
+    allow: ["*.py"]
+  fix: {safety: none, reason: "which module the deeper files fold into, or whether they are a category of their own, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/ops/pattern/date.py: "def pattern_date(text: str) -> Date: ...\n"
+          src/pkg/ops/pattern/text.py: "def pattern_text(text: str) -> str: ...\n"
+    invalid:
+      - files:
+          src/pkg/ops/pattern/sub/date.py: "def pattern_sub_date(text: str) -> Date: ...\n"
 
 - id: ost.ops-category
   message: "a module or a folder of `ops/` names a category of the house's closed registry (algorithm, compose, crypto, file, hash, image, lexical, parser, pattern, registry, snap, tui, wrappers — e-arkhetypo common, docs/index.md): `ops/parser.py`, `ops/pattern/`, never `ops/net.py`, `ops/money.py` or `ops/text.py`; what a module holds joins the category it is, and a new category is a decision recorded in the registry first, then declared in `[tool.law.profiles.op] categories` (`[profiles.op]` in law.toml)"
