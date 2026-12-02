@@ -909,7 +909,7 @@
   tags: {law: "22", set: OST, principle: Rooted}
   scope:
     include: ["src/*/*/state.py", "src/*/logic/*/state.py"]
-    exclude: ["src/*/infra/state.py", "src/*/api/state.py", "src/*/providers/state.py", "src/*/logic/infra/state.py"]
+    exclude: ["src/*/infra/state.py", "src/*/api/state.py", "src/*/providers/state.py", "src/*/logic/infra/state.py", "src/*/logic/ports/state.py", "src/*/api/ports/state.py"]
   severity: warning
   check:
     engine: parity
@@ -919,6 +919,9 @@
   fix: {safety: none, reason: "a ghost branch is a module not yet written or a name gone stale, and only its author knows which"}
   cases:
     valid:
+      - files:
+          src/pkg/logic/ports/state.py: "from typing import Protocol\n\n\nclass StatePort(Protocol): ...\n"
+          src/pkg/logic/ports/agents.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
       - files:
           src/pkg/engines/state.py: "class EnginesState:\n    cache: CacheEngine\n    lock: LockEngine\n"
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"

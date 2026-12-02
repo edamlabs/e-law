@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-02
+
+### Fixed
+
+- A project that declares no tach modules (no `tach.toml`, no `[tool.tach]`) no longer faults the tach rules: they
+  have no boundaries to judge there, and tach is not run.
+- `ost.state-mirrors-tree` leaves a promoted `logic/ports/state.py` (or `api/ports/state.py`) alone: it is the port of
+  the `state` category, not a layer's state branch.
+
 ## [0.5.4] - 2026-12-02
 
 ### Changed
@@ -85,7 +94,8 @@ The first release meant to be installed and kept: `uv tool install 'e-law[python
 - A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
 - No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
 
-[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.4...HEAD
+[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.5...HEAD
+[0.5.5]: https://github.com/edamlabs/e-law/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/edamlabs/e-law/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/edamlabs/e-law/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/edamlabs/e-law/compare/v0.5.1...v0.5.2

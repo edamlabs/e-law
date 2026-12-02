@@ -416,3 +416,20 @@ fn tach_engine_reads_a_module_tach_cannot_find_as_a_configuration_warning_not_a_
     assert_eq!(found(&sink), Vec::new());
     Ok(())
 }
+
+#[test]
+fn tach_engine_judges_nothing_where_the_project_declares_no_tach_modules() -> Outcome {
+    let root = Root::new(
+        TACH_RULES,
+        &Said {
+            ext_err: "Configuration file not found. Run 'tach init' to get started!\n".to_owned(),
+            ext_code: 1,
+            ..Said::default()
+        },
+        &[("src/pkg/a.py", "x = 1\n")],
+    )?;
+    let sink = run(&root, &["t.external"], &["."])?;
+    assert_eq!(faults(&sink), Vec::<String>::new());
+    assert_eq!(found(&sink), Vec::new());
+    Ok(())
+}
