@@ -10,6 +10,8 @@
   have no boundaries to judge there, and tach is not run.
 - `ost.state-mirrors-tree` leaves a promoted `logic/ports/state.py` (or `api/ports/state.py`) alone: it is the port of
   the `state` category, not a layer's state branch.
+- `ost.tests-mirror-src` exempts `test_contract*.py`: a port's contract test runs every brand through one port and
+  mirrors no single module, as a parity test does not.
 
 ## [0.5.4] - 2026-12-02
 

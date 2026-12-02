@@ -974,10 +974,13 @@
   check:
     engine: tree
     dirs: ["tests/unit/**", "tests/integration/**"]
-    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py", "test_purity*.py"]}
+    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py", "test_purity*.py", "test_contract*.py"]}
   fix: {safety: none, reason: "whether the test moves, is renamed or tests a module that was never written is the author's"}
   cases:
     valid:
+      - files:
+          src/pkg/providers/drivers/blob/gcs.py: "x = 1\n"
+          tests/unit/pkg/providers/drivers/blob/test_contract.py: "async def test_contract_every_brand_meets_the_port(): ...\n"
       - files:
           src/pkg/a/b.py: "x = 1\n"
           tests/unit/pkg/a/test_b.py: "async def test_b() -> None: ...\n"
