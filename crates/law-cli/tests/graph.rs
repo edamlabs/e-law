@@ -222,6 +222,32 @@ fn graph_cycle_from_package_import_of_a_name_is_an_edge_to_the_package() -> Outc
 }
 
 #[test]
+fn graph_cycle_from_package_import_of_a_stub_submodule_is_no_edge_to_the_package() -> Outcome {
+    let out = cycles(&[
+        ("src/pkg/__init__.py", "from pkg.a import A\n"),
+        ("src/pkg/a.py", "from pkg import _native\n"),
+        ("src/pkg/_native.pyi", "def f() -> int: ...\n"),
+    ])?;
+    assert!(passed(&out));
+    Ok(())
+}
+
+#[test]
+fn graph_cycle_from_package_import_of_a_compiled_submodule_is_no_edge_to_the_package() -> Outcome {
+    let project = project(
+        ROOTS,
+        &cycle_rule(false),
+        &[
+            ("src/pkg/__init__.py", "from pkg.a import A\n"),
+            ("src/pkg/a.py", "from pkg import _native\n"),
+        ],
+    )?;
+    project.bytes("src/pkg/_native.cpython-312-x86_64-linux-gnu.so", b"")?;
+    assert!(passed(&project.check(&[])?));
+    Ok(())
+}
+
+#[test]
 fn graph_cycle_through_a_dotted_import_is_an_edge_to_the_last_module() -> Outcome {
     let out = cycles(&[
         ("src/pkg/x.py", "import pkg.sub.c\n"),
@@ -698,6 +724,28 @@ fn graph_orphan_the_entries_are_doors_and_never_judged() -> Outcome {
             ("src/pkg/other.py", "x = 1\n"),
         ])?,
         ["src/pkg/other.py"]
+    );
+    Ok(())
+}
+
+#[test]
+fn graph_orphan_a_main_guard_or_a_pep_723_script_is_an_entry() -> Outcome {
+    assert_eq!(
+        orphans(&[
+            ("src/pkg/main.py", "x = 1\n"),
+            (
+                "src/pkg/tool.py",
+                "def run():\n    pass\n\n\nif __name__ == \"__main__\":\n    run()\n"
+            ),
+            ("src/pkg/single.py", "if '__main__' == __name__:\n    pass\n"),
+            ("src/pkg/script.py", "# /// script\n# dependencies = []\n# ///\nx = 1\n"),
+            (
+                "src/pkg/nested.py",
+                "def f():\n    if __name__ == \"__main__\":\n        pass\n"
+            ),
+            ("src/pkg/other.py", "x = 1\n"),
+        ])?,
+        ["src/pkg/nested.py", "src/pkg/other.py"]
     );
     Ok(())
 }

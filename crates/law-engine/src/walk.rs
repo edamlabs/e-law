@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ignore::{DirEntry, WalkBuilder};
 use law_model::Language;
@@ -8,6 +9,7 @@ use crate::fault::Fault;
 use crate::tree::SKIPPED;
 
 pub(crate) const PYTHON: &str = "py";
+const PROJECT_MARKERS: [&str; 2] = ["pyproject.toml", "law.toml"];
 
 /// What a walk found under the project root: Python files and directories, each from the root, in order.
 #[derive(Debug, Default)]
@@ -18,6 +20,9 @@ pub struct Walk {
     pub others: Vec<PathBuf>,
     /// The directories, the root itself left out.
     pub dirs: Vec<PathBuf>,
+    /// The directories below a start that hold a project of their own (a `pyproject.toml` or a `law.toml`), left
+    /// unwalked: each is checked from its own root.
+    pub nested: Vec<PathBuf>,
     /// The paths that could not be walked.
     pub faults: Vec<Fault>,
 }
@@ -25,6 +30,13 @@ pub struct Walk {
 impl Walk {
     fn kept(entry: &DirEntry) -> bool {
         entry.file_name() != SKIPPED
+    }
+
+    /// Whether a directory below a start is a project of its own; a start itself is what was asked for, never nested.
+    fn nests(entry: &DirEntry) -> bool {
+        entry.depth() > 0
+            && entry.file_type().is_some_and(|kind| kind.is_dir())
+            && PROJECT_MARKERS.iter().any(|marker| entry.path().join(marker).is_file())
     }
 
     fn take(&mut self, root: &Path, entry: Result<DirEntry, ignore::Error>) {
@@ -63,11 +75,26 @@ impl Walk {
         starts.for_each(|start| {
             builder.add(start);
         });
+        let nested = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&nested);
+        let owner = root.to_owned();
         builder
             .require_git(false)
-            .filter_entry(Self::kept)
+            .filter_entry(move |entry| {
+                let nests = Self::nests(entry);
+                if nests {
+                    let relative = entry.path().strip_prefix(&owner).unwrap_or(entry.path());
+                    seen.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(relative.to_owned());
+                }
+                Self::kept(entry) && !nests
+            })
             .build()
             .for_each(|entry| walk.take(root, entry));
+        walk.nested = std::mem::take(&mut *nested.lock().unwrap_or_else(PoisonError::into_inner));
+        walk.nested.sort();
+        walk.nested.dedup();
         walk.files.sort();
         walk.files.dedup();
         walk.others.sort();

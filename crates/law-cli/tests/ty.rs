@@ -422,6 +422,44 @@ fn ty_stub_result_is_signed_by_the_rule_with_the_composed_message() -> Outcome {
     Ok(())
 }
 
+const UNRESOLVED: [&str; 2] = ["unresolved-import", "import-not-found"];
+
+fn unresolved(project: &Project, rule: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let root = canonical(project)?;
+    Ok(sarif(&format!("file://{root}/pkg/a.py"), rule, 1, 1))
+}
+
+#[test]
+fn ty_without_an_environment_drops_unresolved_imports_and_says_so_once() -> Outcome {
+    let project = project(ANY)?;
+    project.file("pkg/a.py", "import a\n")?;
+    for rule in UNRESOLVED {
+        logging_stub(&project, "9.9.9", &unresolved(&project, rule)?)?;
+        let out = project.check_on(&stub_path(&project)?, &["--output-format", "json"])?;
+        assert_eq!(findings(&out)?.len(), 0, "{rule}: {out:?}");
+        assert_eq!(out.code, 2, "{rule}: {out:?}");
+        assert_eq!(
+            out.stderr,
+            "ty: ran without an environment (no .venv), so its unresolved imports are left out (1); install the project's dependencies so ty resolves them\n"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn ty_with_an_environment_keeps_unresolved_imports() -> Outcome {
+    let project = project(ANY)?;
+    project.file("pkg/a.py", "import a\n")?;
+    project.dir(".venv")?;
+    for rule in UNRESOLVED {
+        logging_stub(&project, "9.9.9", &unresolved(&project, rule)?)?;
+        let out = project.check_on(&stub_path(&project)?, &["--output-format", "json"])?;
+        assert_eq!(findings(&out)?.len(), 1, "{rule}: {out:?}");
+        assert_eq!((out.stderr.as_str(), out.code), ("", 1));
+    }
+    Ok(())
+}
+
 #[test]
 fn ty_stub_warning_and_note_are_no_finding_and_an_error_is() -> Outcome {
     let project = project(ANY)?;

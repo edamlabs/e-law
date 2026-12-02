@@ -91,6 +91,8 @@ pub struct Outcome {
     pub declined: Vec<(Safety, Fault)>,
     /// The phases, in the order they ended.
     pub timings: Vec<Timing>,
+    /// The projects of their own the walk left alone, from the project root.
+    pub nested: Vec<PathBuf>,
 }
 
 impl Run {
@@ -528,10 +530,16 @@ impl Run {
         let root = fs::canonicalize(&self.root)
             .map_err(|error| faults.push(Fault::io(&self.root, &error)))
             .unwrap_or_else(|()| self.root.clone());
-        let explicit = !paths.is_empty();
         let mut timings = Vec::new();
         let started = Instant::now();
-        let starts = Self::starts(&root, if explicit { paths } else { &self.roots }, &mut faults);
+        let asked = Self::starts(&root, paths, &mut faults);
+        // The project root named as a path is the project itself: the configured roots apply.
+        let explicit = !paths.is_empty() && !asked.iter().any(|start| start.as_os_str() == HERE);
+        let starts = if explicit {
+            asked
+        } else {
+            Self::starts(&root, &self.roots, &mut faults)
+        };
         let walk = Walk::new(&root, &starts);
         timings.push(Timing::new(WALK, started.elapsed()));
         faults.extend(walk.faults);
@@ -609,6 +617,7 @@ impl Run {
             graph,
             declined,
             timings,
+            nested: walk.nested,
         }
     }
 }

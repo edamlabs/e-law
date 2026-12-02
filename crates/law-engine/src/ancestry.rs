@@ -230,6 +230,18 @@ impl Ancestry {
         .map(|(path, _, _)| path)
     }
 
+    /// Whether a dotted name is a submodule no `.py` holds but a compiled extension or a `.pyi` stub does, beside the
+    /// modules of a source root or of the project root: a module the graph draws no node for, yet one that exists.
+    pub(crate) fn native(&self, module: &str) -> bool {
+        let relative: PathBuf = module.split(DOT).collect();
+        self.roots
+            .iter()
+            .map(PathBuf::as_path)
+            .chain([Path::new("")])
+            .map(|root| self.root.join(root).join(&relative))
+            .any(|base| base.with_extension(STUB).is_file() || Self::compiled(&base))
+    }
+
     fn dotted(relative: &Path) -> String {
         let stem = relative.with_extension("");
         let parts: Vec<&str> = stem.iter().filter_map(|part| part.to_str()).collect();

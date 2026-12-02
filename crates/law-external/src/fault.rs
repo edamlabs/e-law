@@ -89,6 +89,15 @@ pub enum Failure {
         /// What the tool said.
         message: String,
     },
+    /// ty ran with no environment to resolve imports in: its unresolved imports say nothing of the code, so they are
+    /// left out of the report, and the run says so.
+    #[error(
+        "ran without an environment (no .venv), so its unresolved imports are left out ({dropped}); install the project's dependencies so ty resolves them"
+    )]
+    Environmentless {
+        /// How many unresolved imports ty reported and the run left out.
+        dropped: usize,
+    },
     /// A file that could not be read or written.
     #[error("{}: {message}", path.display())]
     Io {
