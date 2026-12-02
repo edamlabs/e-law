@@ -78,6 +78,8 @@ pub use shape::{Alone, Body, Classes, Constants, Functions, ShapeSpec, Split, Te
 pub use span::{Position, Span};
 pub use tach::TachSpec;
 pub use tags::Tags;
-pub use tree::{Capability, Companions, Crowd, Fold, Judge, Mirror, Ported, Promote, TreeRemedy, TreeSpec, Twin, Used};
+pub use tree::{
+    Capability, Companions, Crowd, Fold, Hook, Hooks, Judge, Mirror, Ported, Promote, TreeRemedy, TreeSpec, Twin, Used,
+};
 pub use trial::{CaseKind, Trial, Trials, Untested};
 pub use ty::TySpec;

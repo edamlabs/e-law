@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Edit, Expression, Fix, FixPolicy, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
+use law_model::{Edit, Expression, Fix, FixPolicy, Hooks, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
 
 use crate::ancestry::Ancestry;
 use crate::brand::Brand;
@@ -553,6 +553,67 @@ impl TreeRule {
             });
     }
 
+    /// The hook a class applies at: the first, in the hooks' order, whose methods it overrides.
+    fn applies<'h>(hooks: &'h Hooks, class: &Class) -> Option<&'h str> {
+        hooks
+            .order
+            .iter()
+            .find(|hook| class.methods.iter().any(|method| hook.methods.contains(&method.name)))
+            .map(|hook| hook.folder.as_str())
+    }
+
+    /// A folder cut by hooks: at its root only the hooks' folders and the companions; under a hook's folder, each
+    /// entity applying at that hook.
+    fn hooked(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(hooks) = &self.spec.hooks else {
+            return;
+        };
+        let parts: Vec<&str> = dir.components().filter_map(|part| part.as_os_str().to_str()).collect();
+        let Some(at) = parts.iter().position(|part| *part == hooks.anchor) else {
+            return;
+        };
+        let folders: Vec<&str> = hooks.order.iter().map(|hook| hook.folder.as_str()).collect();
+        let Some(folder) = parts.get(at + 1) else {
+            entries
+                .iter()
+                .filter(|entry| {
+                    entry.strip_suffix('/').is_none_or(|name| !folders.contains(&name))
+                        && entry.strip_suffix(PYTHON).is_none_or(|stem| {
+                            !stem.starts_with(DUNDER) && !hooks.beside.iter().any(|kept| kept == stem)
+                        })
+                })
+                .for_each(|entry| {
+                    let detail = format!(
+                        "{entry} sits beside the hooks: every {} goes under {}/, the folder of when it applies",
+                        hooks.suffix,
+                        folders.join("/, ")
+                    );
+                    self.found(root, dir, entry, &detail, sink);
+                });
+            return;
+        };
+        entries
+            .iter()
+            .filter(|entry| entry.ends_with(PYTHON) && !entry.starts_with(DUNDER))
+            .for_each(|entry| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                Outline::new(&path, &SupportLang::Python.ast_grep(text).root())
+                    .classes
+                    .values()
+                    .filter(|class| class.name.ends_with(hooks.suffix.as_str()))
+                    .filter_map(|class| Self::applies(hooks, class).map(|hook| (class, hook)))
+                    .filter(|(_, hook)| hook != folder)
+                    .for_each(|(class, hook)| {
+                        let detail = format!(
+                            "{} applies first at {hook}: it goes under {hook}/, not {folder}/",
+                            class.name
+                        );
+                        sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+                    });
+            });
+    }
+
     /// The classes of a directory written twice: the same body but for their name, each a finding naming the other.
     fn twinned(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
         let Some(twin) = &self.spec.twin else {
@@ -734,6 +795,7 @@ impl TreeRule {
         self.twinned(root, dir, entries, sink);
         self.promoted(root, dir, entries, sink);
         self.unused(root, dir, entries, sink);
+        self.hooked(root, dir, entries, sink);
         self.spec.units.iter().for_each(|fold| {
             Folding(fold)
                 .judge(root, dir, entries)

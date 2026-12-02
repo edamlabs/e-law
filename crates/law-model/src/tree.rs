@@ -105,6 +105,32 @@ pub struct Used {
     pub when: String,
 }
 
+/// One hook: its folder and the methods that override it, sync and async.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hook {
+    /// The folder of the entities that apply there: `before`.
+    pub folder: String,
+    /// The methods of the hook: `before_agent`, `abefore_agent`.
+    pub methods: Vec<String>,
+}
+
+/// The folder cut by hooks, the suffix of its entities, the companions beside the hooks' folders, and the hooks in the
+/// order they run.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hooks {
+    /// The folder's name: `middlewares`.
+    pub anchor: String,
+    /// The suffix of an entity class: `Middleware`.
+    pub suffix: String,
+    /// The module stems allowed beside the hooks' folders.
+    #[serde(default)]
+    pub beside: Vec<String>,
+    /// The hooks, in the order they run.
+    pub order: Vec<Hook>,
+}
+
 /// The companion a promotion moves, and the share of categories past which it moves.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -261,6 +287,12 @@ pub struct TreeSpec {
     /// subclass, an `except`, a `raise`, an annotation and a facade's re-export each name it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub used: Option<Box<Used>>,
+    /// Whether the entities under a folder are cut by when they apply: the folder (`anchor`) holds only the hooks'
+    /// folders and the companions named in `beside`, and a class ending in `suffix` under a hook's folder overrides
+    /// first, in the hooks' order, a method of that hook — the first override is where it applies; a class that
+    /// overrides none is not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hooks: Option<Box<Hooks>>,
     /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
     /// (its companions) and dunder files not counted, nor its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]

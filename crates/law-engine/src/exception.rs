@@ -32,7 +32,7 @@ pub struct ExceptionLedger {
 
 impl ExceptionLedger {
     fn silences(exception: &Exception, finding: &Finding) -> bool {
-        exception.reach() == Reach::File
+        matches!(exception.reach(), Reach::File | Reach::Standing)
             && exception.rule().chooses(&finding.rule, &finding.tags)
             && exception.path().is_some_and(|glob| glob.matches(&finding.path))
     }
@@ -250,7 +250,8 @@ impl ExceptionLedger {
         });
     }
 
-    /// One finding per live exception that held nothing, signed by the reserved rule, at the exceptions file; a `file`
+    /// One finding per live exception that held nothing, signed by the reserved rule, at the exceptions file, but a
+    /// `standing` one, which holds a lifted limit before anything passes it; a `file`
     /// exception is not judged only when it chooses a loaded rule (the reserved ones among them) and none of the
     /// admitted ones, since its rules did not run: one choosing no loaded rule at all is always unused.
     pub fn unused(
@@ -270,7 +271,7 @@ impl ExceptionLedger {
         self.live
             .iter()
             .zip(used)
-            .filter(|(exception, used)| !**used && judged(exception))
+            .filter(|(exception, used)| !**used && exception.reach() != Reach::Standing && judged(exception))
             .for_each(|(exception, _)| {
                 let detail = Self::detail(exception);
                 sink.report(rule, &self.file, Sink::origin(), Some(&detail), None);

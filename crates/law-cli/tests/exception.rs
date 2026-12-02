@@ -164,3 +164,16 @@ fn exception_without_path_or_symbol_is_a_fault() -> Outcome {
     assert!(out.stderr.contains(FILE), "{}", out.stderr);
     Ok(())
 }
+
+#[test]
+fn exception_standing_silences_what_grows_and_is_never_unused() -> Outcome {
+    let project = project(&format!(
+        "{}{}",
+        exception("t.elif", "path = \"src/pkg/*.py\"\nreach = \"standing\"", None),
+        exception("t.elif", "path = \"src/later/*.py\"\nreach = \"standing\"", None)
+    ))?;
+    let out = project.check(&[])?;
+    assert_eq!(out.stdout, "All checks passed.\n");
+    assert!(passed(&out));
+    Ok(())
+}
