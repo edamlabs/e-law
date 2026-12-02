@@ -6,10 +6,15 @@ build-backend = "maturin"
 name = "e-law"
 dynamic = ["version"]
 description = "Checks a project against its law"
+keywords = ["linter", "architecture", "code-quality", "rules", "ast-grep", "python", "rust", "eager"]
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/edamlabs/e-law"
+Changelog = "https://github.com/edamlabs/e-law/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 ### the external engines a language's catalogs call: `uv tool install 'e-law[python]'`
