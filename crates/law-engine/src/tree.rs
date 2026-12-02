@@ -204,6 +204,27 @@ impl TreeRule {
             });
     }
 
+    /// A directory past its crowd: more flat modules than the spec allows, its companions and dunders not counted.
+    fn crowded(&self, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(crowd) = &self.spec.crowd else {
+            return;
+        };
+        let flat: Vec<&str> = entries
+            .iter()
+            .filter_map(|entry| entry.strip_suffix(PYTHON))
+            .filter(|stem| !stem.starts_with("__") && !crowd.beside.iter().any(|kept| kept == stem))
+            .collect();
+        if usize::try_from(crowd.most).is_ok_and(|most| flat.len() > most) {
+            let detail = format!(
+                "{} flat modules ({}), over {}: cut them into kinds, one folder a kind",
+                flat.len(),
+                flat.join(", "),
+                crowd.most
+            );
+            sink.report(&self.rule, dir, Sink::origin(), Some(&detail), None);
+        }
+    }
+
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
         if self.company.as_ref().is_some_and(|company| company.skips(root, dir)) {
             return;
@@ -287,6 +308,7 @@ impl TreeRule {
                     sink,
                 );
             });
+        self.crowded(dir, entries, sink);
         self.spec.units.iter().for_each(|fold| {
             Folding(fold)
                 .judge(root, dir, entries)

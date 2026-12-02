@@ -2436,7 +2436,7 @@
           src/pkg/infra/cache/store.py: "class Store: ...\n"
 
 - id: natures.infra-config
-  message: "`infra/config/` holds one settings cluster per layer that has knobs, each module named after its layer (`base`, `providers`, `logic`, `infra`…); a cluster named for anything else is a layer nobody has"
+  message: "`infra/config/` holds the settings clusters: one per layer that has knobs (`base`, `providers`, `logic`, `infra`…), and any other cluster named by the subject it configures (`theme`, `agent`) once the project declares it in `[tool.law.profiles.config] categories`; an undeclared cluster is a piece of configuration nobody can find"
   tags: {law: "16", set: BANKS, principle: Expressive}
   severity: error
   check:
@@ -2480,3 +2480,48 @@
         code: "class SignerTimeoutError(TimeoutError): ...\n"
       - path: src/pkg/logic/forms/errors.py
         code: "from pkg.infra.errors import AppError\n\n\nclass FormError(AppError): ...\n"
+
+- id: natures.domain-no-models-folder
+  message: "a domain folder holds its entities flat: `logic/domains/car/prequote.py`, never `logic/domains/car/models/prequote.py` — a `models/` level inside a domain says nothing `domains/` does not; drop it"
+  tags: {law: "1", set: [NATURES, KATOPTRON], principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/domains/*", "src/*/logic/domains/*/**"]
+    deny: ["models/"]
+  fix: {safety: none, reason: "the modules move up one level and every importer follows; a name the parent already holds is the author's to settle"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/domains/car/prequote.py: "class Prequote: ...\n"
+          src/pkg/logic/domains/car/models.py: "class Coverage: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/domains/car/models/prequote.py: "class Prequote: ...\n"
+
+- id: natures.logic-no-wire
+  message: "in `logic/`, data is native Python or pydantic, consonant with the graph runtime: `msgspec` and its wire encoding belong to the adapter at the door, never inside the business"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  scope:
+    include: ["src/*/logic/**/*.py"]
+  severity: error
+  check:
+    engine: pattern
+    rule:
+      any:
+        - kind: import_statement
+          has: {kind: dotted_name, regex: '^msgspec(\.|$)'}
+        - kind: import_from_statement
+          has: {field: module_name, regex: '^msgspec(\.|$)'}
+  fix: {safety: none, reason: "the value becomes pydantic or plain Python, and its encoding moves to the adapter that sends it: the author's design"}
+  cases:
+    valid:
+      - path: src/pkg/logic/forms/models.py
+        code: "from pydantic import BaseModel\n\n\nclass Answer(BaseModel): ...\n"
+      - path: src/pkg/providers/adapters/gate/agui/wires.py
+        code: "import msgspec\n\n\nclass EventWire(msgspec.Struct): ...\n"
+    invalid:
+      - path: src/pkg/logic/forms/models.py
+        code: "import msgspec\n\n\nclass Answer(msgspec.Struct): ...\n"
+      - path: src/pkg/logic/state/sale.py
+        code: "from msgspec import json\n"

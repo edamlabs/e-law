@@ -81,6 +81,17 @@ pub struct Companions {
     pub judge: Judge,
 }
 
+/// How many flat modules a directory may hold.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Crowd {
+    /// The most flat modules allowed.
+    pub most: u32,
+    /// The stems not counted: the companions that stand beside the modules.
+    #[serde(default)]
+    pub beside: Vec<String>,
+}
+
 /// When a module of a contract may hold several units — the strict tree folded: it is the twin of a module of the
 /// tree it mirrors (`models/<layer>/<path>/<stem>.py` beside `<layer>/<path>/<stem>.py`), its folder one unit a file
 /// would pass `part` files, it stays within `part` units and `lines` code lines, and each class sits under its own
@@ -158,6 +169,10 @@ pub struct TreeSpec {
     /// Whether a module `<x>.py` beside a folder `<x>/` is a finding, at the module: the folder is shadowed by it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub twins: bool,
+    /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
+    /// (its companions) and dunder files not counted, nor its folders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crowd: Option<Crowd>,
     /// One unit a file in each Python module of the directory, but a parity fold: a module holding several units passes
     /// only when every condition of the fold holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
