@@ -4,7 +4,7 @@ The `eager` rules whose own set is SYMBOLON.
 
 ### `natures.dead-error`
 
-an error nobody raises, catches or subclasses is dead: in an application (a package with `main.py`), every class of `infra/errors.py` is named somewhere else in `src/` — a `raise`, an `except`, a subclass, an annotation — or it is removed; a library's errors are its consumers' to catch and are not judged
+an error nobody raises, catches or subclasses is dead: in an application, every class of `infra/errors.py` is named somewhere else in `src/` — a `raise`, an `except`, a subclass, an annotation — or it is removed; a library's errors are its consumers' to catch and are not judged (`category = "library"`, or no `main.py` at the package root)
 
 | | |
 |---|---|
@@ -1595,7 +1595,7 @@ a Protocol always lives in a ports module, wherever it sits — the project's `p
 
 ### `symbolon.provider-lifecycle`
 
-a provider owns its lifecycle: `__aenter__`, `__aexit__` and `health`, its own or inherited
+a provider that holds state owns its lifecycle: `__aenter__`, `__aexit__` and `health`, its own or inherited; a stateless in-process adapter (no `__init__`, no fields, no context of its own) owes none
 
 | | |
 |---|---|
@@ -1635,22 +1635,52 @@ a provider owns its lifecycle: `__aenter__`, `__aexit__` and `health`, its own o
         async def health(self): ...
     ```
 
+    **Case 4**
+    ```python title="src/pkg/providers/adapters/codec/toml.py"
+    from typing import ClassVar
+
+
+    class TomlCodecAdapter:
+        format: ClassVar[str] = "toml"
+
+        def loads(self, data: bytes) -> dict[str, str]: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/providers/drivers/store/postgres.py"
+    class PostgresStoreDriver:
+        def __init__(self, url: str) -> None:
+            self._url = url
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/providers/adapters/codec/yaml.py"
+    from dataclasses import dataclass
+
+
+    @dataclass
+    class YamlCodecAdapter:
+        width: int
+    ```
+
+    **Case 3**
     ```python title="src/pkg/providers/drivers/web/serper.py"
     class SerperWebDriver:
         async def __aenter__(self): ...
         async def __aexit__(self, *exc): ...
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/providers/adapters/markdown/anytomd.py"
     class Base:
         async def health(self): ...
 
 
-    class AnytomdAdapter(Base): ...
+    class AnytomdAdapter(Base):
+        def __init__(self, model: str) -> None:
+            self._model = model
     ```
 
 
