@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-12-02
+
+### Fixed
+
+- e-law builds on Windows: the mirror's link is a symlink chosen by platform. Wheels ship for macOS (arm64, x86_64)
+  and Windows (x86_64) besides Linux, so a project testing on Windows no longer builds e-law from its sdist and fails
+  on `std::os::unix`. CI holds a Windows build.
+- e-law runs under its own law: `make law` (eager and rust/eager) is in the gate and in prek.
+
 ## [0.5.7] - 2026-12-02
 
 What an audit of nine repositories of the organisation showed e-law reading wrong.
