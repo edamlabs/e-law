@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-02
+
+### Fixed
+
+- The `python` extra asks for `ty>=0.0.110`, no longer `>=0.0.112`: the SARIF output e-law reads exists in ty since
+  0.0.92, and the whole suite passes on 0.0.110. A project whose dependency cooldown holds ty back can now install
+  `e-law[python]`.
+
 ## [0.5.1] - 2026-12-02
 
 ### Fixed
@@ -46,6 +54,7 @@ The first release meant to be installed and kept: `uv tool install 'e-law[python
 - A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
 - No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
 
-[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/edamlabs/e-law/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/edamlabs/e-law/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/edamlabs/e-law/releases/tag/v0.5.0
