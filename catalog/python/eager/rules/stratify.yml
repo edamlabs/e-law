@@ -1908,3 +1908,40 @@
           src/pkg/logic/state/draft.py: "x = 1\n"
           src/pkg/logic/state/held.py: "x = 1\n"
           src/pkg/logic/state/base.py: "x = 1\n"
+- id: stratify.thin-kind
+  message: "a folder is earned by what it holds, never by the wish to group: an entity with its companions, or a kind that groups entities; a folder of logic/ whose modules only declare — type aliases, models, enums, literals, no function, no class with a method of its own beyond the dunders, no class descending from the category's base.py — is a companion dressed as a folder, folded into the parent's models.py or bank.py; a category with one entity is OST, not a thin kind"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/*/*", "src/*/logic/*/*/**"]
+    thin: true
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "models.py or bank.py is the author's call, by what the modules declare"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/cards/base.py: "from pydantic import BaseModel\n\n\nclass Card(BaseModel): ...\n"
+          src/pkg/logic/cards/accept.py: "from pkg.logic.cards.base import Card\n\n\nclass AcceptCard(Card): ...\n"
+          src/pkg/logic/cards/models.py: "from pydantic import BaseModel\n\n\nclass PricePiece(BaseModel): ...\n"
+          src/pkg/logic/cards/prices/card.py: "from pkg.logic.cards.base import Card\n\n\nclass PricesCard(Card): ...\n"
+          src/pkg/logic/cards/prices/models.py: "from pydantic import BaseModel\n\n\nclass PricesItem(BaseModel): ...\n"
+      - files:
+          src/pkg/logic/domains/base.py: "from pydantic import BaseModel\n\n\nclass Domain(BaseModel): ...\n"
+          src/pkg/logic/domains/shared/prequote.py: "from pkg.logic.domains.base import Domain\n\n\nclass PersonPrequote(Domain): ...\n"
+          src/pkg/logic/domains/car/prequote.py: "from pkg.logic.domains.shared.prequote import PersonPrequote\n\n\nclass CarPrequote(PersonPrequote): ...\n"
+          src/pkg/logic/domains/car/quote.py: "from pkg.logic.domains.car.prequote import CarPrequote\n\n\nclass CarQuote(CarPrequote): ...\n"
+      - files:
+          src/pkg/logic/context/aivo.py: "from pydantic import BaseModel\n\n\nclass AivoContext(BaseModel): ...\n"
+      - files:
+          src/pkg/logic/forms/scan/base.py: "class Form: ...\n"
+          src/pkg/logic/forms/scan/plate.py: "from pkg.logic.forms.scan.base import Form\n\n\nclass PlateForm(Form): ...\n"
+      - files:
+          src/pkg/logic/tools/find/web.py: "async def find() -> None: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/cards/base.py: "from pydantic import BaseModel\n\n\nclass Card(BaseModel): ...\n"
+          src/pkg/logic/cards/accept.py: "from pkg.logic.cards.base import Card\n\n\nclass AcceptCard(Card): ...\n"
+          src/pkg/logic/cards/pieces/amount.py: "from typing import Annotated\n\nfrom pydantic import Field\n\ntype AmountPiece = Annotated[float, Field(ge=0)]\n"
+          src/pkg/logic/cards/pieces/price.py: "from pydantic import BaseModel\n\n\nclass PricePiece(BaseModel):\n    amount: float\n\n    def __str__(self) -> str: ...\n"

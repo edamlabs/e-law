@@ -169,6 +169,12 @@ pub struct TreeSpec {
     /// Whether a module `<x>.py` beside a folder `<x>/` is a finding, at the module: the folder is shadowed by it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub twins: bool,
+    /// Whether a directory of declarations is a finding, at the directory: one that holds modules and no folder, none
+    /// of them holding an entity — a function, a class with a method of its own beyond the dunders, or a class that
+    /// descends from a class of a `base.py` in it or above it. Its declarations are a companion of the parent's,
+    /// folded there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub thin: bool,
     /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
     /// (its companions) and dunder files not counted, nor its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
