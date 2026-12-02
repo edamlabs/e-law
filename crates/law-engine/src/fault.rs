@@ -102,8 +102,8 @@ pub enum Fault {
         /// The path.
         path: PathBuf,
     },
-    /// A module a fix would move, which cannot be moved with every import of it rewritten exactly.
-    #[error("{}: not moved: {why}", path.display())]
+    /// A module a fix would move, split or rename, which cannot be with every reference to it rewritten exactly.
+    #[error("{}: not fixed: {why}", path.display())]
     Unmovable {
         /// The module.
         path: PathBuf,

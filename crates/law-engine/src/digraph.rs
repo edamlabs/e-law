@@ -59,8 +59,10 @@ pub struct Graph {
 }
 
 impl Node {
-    fn of(ancestry: &Ancestry, outline: &Arc<Outline>) -> Option<(Self, Arc<Outline>)> {
-        let name = ancestry.named(&outline.path)?;
+    fn of(ancestry: &Ancestry, outline: &Arc<Outline>, wide: bool) -> Option<(Self, Arc<Outline>)> {
+        let name = ancestry
+            .named(&outline.path)
+            .or_else(|| wide.then(|| Ancestry::spelled(&outline.path)))?;
         let package = outline.path.file_stem().is_some_and(|stem| stem == PACKAGE);
         let node = Self {
             path: outline.path.clone(),
@@ -157,9 +159,19 @@ impl Graph {
     /// The graph of the modules outlined, each named and its imports resolved by the resolver handed in; a module
     /// outside every source root is no node.
     pub(crate) fn new(ancestry: &Ancestry, outlines: &[Arc<Outline>]) -> Self {
+        Self::built(ancestry, outlines, false)
+    }
+
+    /// The graph of every module outlined, one outside every source root named by its path from the project root
+    /// (`tests.unit.test_x`): what a rename or a move must reach, which no graph rule judges.
+    pub(crate) fn wide(ancestry: &Ancestry, outlines: &[Arc<Outline>]) -> Self {
+        Self::built(ancestry, outlines, true)
+    }
+
+    fn built(ancestry: &Ancestry, outlines: &[Arc<Outline>], wide: bool) -> Self {
         let mut read: Vec<(Node, Arc<Outline>)> = outlines
             .iter()
-            .filter_map(|outline| Node::of(ancestry, outline))
+            .filter_map(|outline| Node::of(ancestry, outline, wide))
             .collect();
         read.sort_by(|(a, _), (b, _)| a.path.cmp(&b.path));
         read.dedup_by(|(a, _), (b, _)| a.path == b.path);

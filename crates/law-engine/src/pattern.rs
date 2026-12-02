@@ -12,12 +12,14 @@ use serde_json::Value;
 
 use crate::engine::{FileEngine, Sink};
 use crate::fault::Fault;
+use crate::relocate::{Relocating, Way};
 use crate::scope::ScopeMatcher;
 use crate::source::{Source, Tree};
 
 const ID: &str = "id";
 const LANGUAGE: &str = "language";
 const IMPORTS: &str = "imports";
+const RENAME: &str = "rename";
 const IMPORT: &str = "import_statement";
 const FROM: &str = "import_from_statement";
 const FUTURE: &str = "future_import_statement";
@@ -36,6 +38,7 @@ pub struct PatternRule {
     scope: ScopeMatcher,
     config: RuleConfig<SupportLang>,
     safety: Option<Safety>,
+    suffix: Option<String>,
     imports: Vec<(String, String)>,
 }
 
@@ -54,6 +57,7 @@ impl PatternRule {
         let mut value = serde_json::to_value(spec).map_err(|error| bad(error.to_string()))?;
         if let Value::Object(map) = &mut value {
             map.remove(IMPORTS);
+            map.remove(RENAME);
             map.insert(ID.to_owned(), Value::from(rule.id.as_str()));
             map.insert(LANGUAGE.to_owned(), Value::from(rule.language.name()));
         }
@@ -70,10 +74,10 @@ impl PatternRule {
     }
 
     fn safety(rule: &Rule, spec: &PatternSpec) -> Result<Option<Safety>, Fault> {
-        match (&rule.fix, spec.fix.is_some()) {
-            (FixPolicy::Safe, true) => Ok(Some(Safety::Safe)),
-            (FixPolicy::Unsafe, true) => Ok(Some(Safety::Unsafe)),
-            (FixPolicy::None { .. }, false) => Ok(None),
+        match (&rule.fix, spec.fix.is_some(), spec.rename.is_some()) {
+            (FixPolicy::Safe, true, false) | (FixPolicy::Safe, false, true) => Ok(Some(Safety::Safe)),
+            (FixPolicy::Unsafe, true, false) | (FixPolicy::Unsafe, false, true) => Ok(Some(Safety::Unsafe)),
+            (FixPolicy::None { .. }, false, false) => Ok(None),
             _ => Err(Fault::FixMismatch { rule: rule.id.clone() }),
         }
     }
@@ -170,6 +174,16 @@ impl PatternRule {
         Some(Fix { safety, edits })
     }
 
+    /// What renames the classes this rule finds, when its fix does.
+    pub(crate) fn relocating(&self) -> Option<Relocating> {
+        let (safety, suffix) = self.safety.zip(self.suffix.clone())?;
+        Some(Relocating {
+            rule: self.rule.id.clone(),
+            safety,
+            way: Way::Suffix(suffix),
+        })
+    }
+
     /// A rule compiled, its fix policy checked against its spec.
     ///
     /// # Errors
@@ -185,6 +199,7 @@ impl PatternRule {
                 scope,
                 config,
                 safety,
+                suffix: spec.rename.as_ref().map(|rename| rename.suffix.clone()),
                 imports,
             }),
             (config, safety, imports) => Err([config.err(), safety.err(), imports.err()]

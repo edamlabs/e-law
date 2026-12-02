@@ -33,6 +33,7 @@ mod plan;
 mod pragma;
 mod profile;
 mod relocate;
+mod rename;
 mod reserved;
 mod run;
 mod scope;

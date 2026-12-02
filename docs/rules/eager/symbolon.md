@@ -1147,7 +1147,7 @@ a port is a Protocol: it names Protocol among its own bases
 
 ### `symbolon.port-suffix`
 
-every port ends in Port — a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), and the base of a nature too (`EnginePort`, `ProcessorPort`, `ProviderPort`, never `Engine`): no base is exempt; rename the class and every import of it
+every port ends in Port, in every ports module — the project's `ports/`, a package's or a category's `ports.py`: a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), the base of a nature (`EnginePort`, `ProcessorPort`, never `Engine`), an entity port and a need port of logic (`CheckPort`, `ClockPort`, never `Check` nor `MinuteView`): no base is exempt; rename the class and every import of it
 
 | | |
 |---|---|
@@ -1155,7 +1155,7 @@ every port ends in Port — a capability named for what the world offers (`Datab
 | Sets | SYMBOLON |
 | Severity | `error` |
 | Engine | `pattern` |
-| Fix | none — a rename rewrites every importer and every implementer, and the capability's name is the author's to choose |
+| Fix | `unsafe` |
 
 === "Passes"
 
@@ -1206,12 +1206,28 @@ every port ends in Port — a capability named for what the world offers (`Datab
     from typing import Protocol
 
 
-    class MinuteView(Protocol): ...
+    class MinutePort(Protocol): ...
     ```
 
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/logic/minutes/ports.py"
+    from typing import Protocol
+
+
+    class MinuteView(Protocol): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/middlewares/introspection/ports.py"
+    from typing import Protocol
+
+
+    class Check(Protocol): ...
+    ```
+
+    **Case 3**
     ```python title="src/pkg/ports/database.py"
     from typing import Protocol
 
@@ -1219,7 +1235,7 @@ every port ends in Port — a capability named for what the world offers (`Datab
     class Database(Protocol): ...
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/ports/database.py"
     import typing
 
@@ -1227,7 +1243,7 @@ every port ends in Port — a capability named for what the world offers (`Datab
     class PostgresDriver(Provider, typing.Protocol): ...
     ```
 
-    **Case 3**
+    **Case 5**
     ```python title="src/pkg/ports/engines.py"
     from typing import Protocol
 
@@ -1235,7 +1251,7 @@ every port ends in Port — a capability named for what the world offers (`Datab
     class Engine(Protocol): ...
     ```
 
-    **Case 4**
+    **Case 6**
     ```python title="src/pkg/ports/provider.py"
     from typing import Protocol
 
@@ -1243,12 +1259,116 @@ every port ends in Port — a capability named for what the world offers (`Datab
     class Provider(Protocol): ...
     ```
 
-    **Case 5**
+    **Case 7**
     ```python title="src/pkg/ports/providers/store.py"
     from typing import Protocol
 
 
     class Database(Protocol): ...
+    ```
+
+=== "Fixed — before"
+
+    **Case 1**
+    ```python title="src/pkg/app.py"
+    from pkg.ports.database import Database
+
+
+    def use(db: Database) -> Database:
+        return db
+    ```
+
+    ```python title="src/pkg/drivers/pg.py"
+    from pkg.ports.database import Database as Base
+
+
+    class PgDriver(Base): ...
+    ```
+
+    ```python title="src/pkg/other.py"
+    import pkg.ports.database as ports
+
+    NAME = "pkg.ports.database.Database"
+
+
+    def use(db: ports.Database) -> None: ...
+    ```
+
+    ```python title="src/pkg/ports/database.py"
+    from typing import Protocol
+
+    __all__ = ["Database"]
+
+
+    class Database(Protocol): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/middlewares/introspection/ports.py"
+    from typing import Protocol
+
+
+    class Check(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/introspection/runner.py"
+    from pkg.logic.middlewares.introspection.ports import Check
+
+
+    class Run:
+        check: Check
+    ```
+
+=== "Fixed — after"
+
+    **Case 1**
+    ```python title="src/pkg/app.py"
+    from pkg.ports.database import DatabasePort
+
+
+    def use(db: DatabasePort) -> DatabasePort:
+        return db
+    ```
+
+    ```python title="src/pkg/drivers/pg.py"
+    from pkg.ports.database import DatabasePort as Base
+
+
+    class PgDriver(Base): ...
+    ```
+
+    ```python title="src/pkg/other.py"
+    import pkg.ports.database as ports
+
+    NAME = "pkg.ports.database.DatabasePort"
+
+
+    def use(db: ports.DatabasePort) -> None: ...
+    ```
+
+    ```python title="src/pkg/ports/database.py"
+    from typing import Protocol
+
+    __all__ = ["DatabasePort"]
+
+
+    class DatabasePort(Protocol): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/middlewares/introspection/ports.py"
+    from typing import Protocol
+
+
+    class CheckPort(Protocol): ...
+    ```
+
+    ```python title="src/pkg/logic/middlewares/introspection/runner.py"
+    from pkg.logic.middlewares.introspection.ports import CheckPort
+
+
+    class Run:
+        check: CheckPort
     ```
 
 
