@@ -5,6 +5,7 @@ the working directory up.
 
 ```toml
 [tool.law]
+category = "library"                   # application (the default) or library: a rule may judge only one of them
 roots = ["src", "tests"]               # what is walked
 catalog = ["eager", "findr", "mine/"]  # built-in, installed, or a directory; a later one extends the earlier
 select = ["ALL"]                       # the rules run: ALL, an id, a glob (lexis.*), a tag (law=5)
@@ -36,6 +37,13 @@ extra = ["base", "root"]
 
 In `law.toml` the same tables drop the `tool.law.` prefix: `[rules]`, `[per-file-ignores]`, `[[exception]]`,
 `[profiles.driver]`.
+
+## A library or an application
+
+`category` says which part of the law binds the project. Most rules bind both. A few judge an application only —
+`natures.dead-error` (a library's errors are its consumers' to catch) and `natures.door-tree` (a library's door is a
+class its host mounts). `law rule` lists what the declared category runs; `law test` proves every rule whatever it
+declares.
 
 ## What a project sees
 

@@ -14,12 +14,15 @@ const PROTOCOL: [&str; 2] = ["typing.Protocol", "typing_extensions.Protocol"];
 const ABC: &str = "abc.ABC";
 const DOT: &str = ".";
 const OR: &str = " or ";
+const STATE: [&str; 4] = ["__init__", "__post_init__", "__enter__", "__aenter__"];
+const CLASS_VAR: [&str; 2] = ["ClassVar", "typing.ClassVar"];
 
 /// A `profile` rule with its scope and the profiles of its kinds.
 pub struct ProfileRule {
     rule: Rule,
     scope: ScopeMatcher,
     aspect: Aspect,
+    stateless: Vec<Kind>,
     profiles: Vec<Profile>,
 }
 
@@ -230,7 +233,22 @@ impl ProfileRule {
         }
     }
 
+    /// Whether a class holds no state: no constructor or context of its own line, no field in its body.
+    fn stateless(class: &Class, known: &Known<'_>) -> bool {
+        !STATE.iter().any(|name| known.methods.contains(name))
+            && class.bindings.iter().all(|binding| {
+                binding.valued
+                    || binding
+                        .annotation
+                        .as_deref()
+                        .is_some_and(|annotation| CLASS_VAR.iter().any(|var| annotation.starts_with(var)))
+            })
+    }
+
     fn judge(&self, path: &Path, profile: &Profile, class: &Class, known: &Known<'_>, sink: &mut Sink) {
+        if self.stateless.contains(&profile.kind) && Self::stateless(class, known) {
+            return;
+        }
         let span = class.span.clone();
         match self.aspect {
             Aspect::Methods if known.whole => self.lacks(path, class, &profile.methods, &known.methods, sink),
@@ -270,6 +288,7 @@ impl ProfileRule {
             rule: rule.clone(),
             scope,
             aspect: spec.aspect,
+            stateless: spec.stateless.clone(),
             profiles: spec
                 .kinds
                 .iter()

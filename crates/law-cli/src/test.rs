@@ -5,7 +5,9 @@ use crate::exit::Exit;
 
 impl TestArgs {
     fn tested(&self) -> Result<Exit, Exit> {
-        let opened = self.project.open(&self.catalogues)?;
+        let mut opened = self.project.open(&self.catalogues)?;
+        // ### A catalog proves every rule, whatever category the project around it declares.
+        opened.selection.category = None;
         let cases = opened.cases()?;
         let projects = opened.projects()?;
         let runner = TrialRunner::new(&opened.loaded, &opened.selection, cases, projects)

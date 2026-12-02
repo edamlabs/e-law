@@ -1,4 +1,4 @@
-use law_model::{Check, Level, Levels, Rule, RuleId, Selector, Tags};
+use law_model::{Category, Check, Level, Levels, Rule, RuleId, Selector, Tags};
 
 use crate::config::Config;
 
@@ -14,6 +14,8 @@ pub struct Selection {
     /// Only the rules an edit is checked by in milliseconds: none whose engine reads the whole project (graph, ty,
     /// tach).
     pub fast: bool,
+    /// The project's category: a rule scoped to others is not checked; none (a catalog's own trial) checks them all.
+    pub category: Option<Category>,
 }
 
 impl Selection {
@@ -28,6 +30,7 @@ impl Selection {
                 given: Vec::new(),
             },
             fast: false,
+            category: Some(config.category),
         }
     }
 
@@ -35,7 +38,10 @@ impl Selection {
     #[must_use]
     pub fn admits(&self, rule: &Rule) -> bool {
         let whole = matches!(rule.check, Check::Graph(_) | Check::Ty(_) | Check::Tach(_));
-        self.chooses(&rule.id, &rule.tags) && !(self.fast && whole)
+        let judged = self
+            .category
+            .is_none_or(|category| rule.category.is_empty() || rule.category.contains(&category));
+        judged && self.chooses(&rule.id, &rule.tags) && !(self.fast && whole)
     }
 
     /// Whether a rule of this id and these tags is checked; the engine's reserved rules have no catalogue entry.

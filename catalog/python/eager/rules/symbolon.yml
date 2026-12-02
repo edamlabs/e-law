@@ -487,12 +487,12 @@
           src/pkg/size.py: "size: int = 'one'\n"
 
 - id: symbolon.provider-lifecycle
-  message: "a provider owns its lifecycle: `__aenter__`, `__aexit__` and `health`, its own or inherited"
+  message: "a provider that holds state owns its lifecycle: `__aenter__`, `__aexit__` and `health`, its own or inherited; a stateless in-process adapter (no `__init__`, no fields, no context of its own) owes none"
   tags: {law: "4", set: SYMBOLON, principle: Asynchronous}
   scope:
     exclude: &reserved ["**/__init__.py", "**/models.py", "**/enums.py", "**/state.py", "**/nodes/**"]
   severity: error
-  check: {engine: profile, kinds: [driver, adapter], aspect: methods}
+  check: {engine: profile, kinds: [driver, adapter], aspect: methods, stateless: [adapter]}
   fix: {safety: none, reason: "what opening, closing and health mean for a resource is the provider's to write"}
   cases:
     valid:
@@ -502,11 +502,17 @@
         code: "class Pooled:\n    async def __aenter__(self): ...\n    async def __aexit__(self, *exc): ...\n\n\nclass SerperWebDriver(Pooled):\n    async def health(self): ...\n"
       - path: src/pkg/providers/drivers/web/serper.py
         code: "from contextlib import AbstractAsyncContextManager\n\n\nclass SerperWebDriver(AbstractAsyncContextManager):\n    async def health(self): ...\n"
+      - path: src/pkg/providers/adapters/codec/toml.py
+        code: "from typing import ClassVar\n\n\nclass TomlCodecAdapter:\n    format: ClassVar[str] = \"toml\"\n\n    def loads(self, data: bytes) -> dict[str, str]: ...\n"
     invalid:
+      - path: src/pkg/providers/drivers/store/postgres.py
+        code: "class PostgresStoreDriver:\n    def __init__(self, url: str) -> None:\n        self._url = url\n"
+      - path: src/pkg/providers/adapters/codec/yaml.py
+        code: "from dataclasses import dataclass\n\n\n@dataclass\nclass YamlCodecAdapter:\n    width: int\n"
       - path: src/pkg/providers/drivers/web/serper.py
         code: "class SerperWebDriver:\n    async def __aenter__(self): ...\n    async def __aexit__(self, *exc): ...\n"
       - path: src/pkg/providers/adapters/markdown/anytomd.py
-        code: "class Base:\n    async def health(self): ...\n\n\nclass AnytomdAdapter(Base): ...\n"
+        code: "class Base:\n    async def health(self): ...\n\n\nclass AnytomdAdapter(Base):\n    def __init__(self, model: str) -> None:\n        self._model = model\n"
 
 - id: symbolon.port-protocol
   message: "a port is a Protocol: it names Protocol among its own bases"

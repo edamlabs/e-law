@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::case::Cases;
+use crate::category::Category;
 use crate::check::Check;
 use crate::fix::FixPolicy;
 use crate::id::{Former, RuleId};
@@ -25,6 +26,9 @@ pub struct Rule {
     /// Its labels.
     #[serde(default)]
     pub tags: Tags,
+    /// The software categories it judges; none, every category.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub category: Vec<Category>,
     /// Where it looks.
     #[serde(default)]
     pub scope: Scope,
