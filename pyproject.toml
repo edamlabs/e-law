@@ -18,7 +18,7 @@ Changelog = "https://github.com/edamlabs/e-law/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 ### the external engines a language's catalogs call: `uv tool install 'e-law[python]'`
-python = ["ruff>=0.17.6", "ty>=0.0.112", "tach>=0.35.3"]
+python = ["ruff>=0.17.6", "ty>=0.0.110", "tach>=0.35.3"]
 ### the git hook runner
 git = ["prek>=0.5.4"]
 
