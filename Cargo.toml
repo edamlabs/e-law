@@ -4,19 +4,19 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.5.2"
+version = "0.5.3"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/edamlabs/e-law"
 rust-version = "1.94.0"
 
 [workspace.dependencies]
-law-model = { path = "crates/law-model", version = "0.5.2" }
-law-config = { path = "crates/law-config", version = "0.5.2" }
-law-engine = { path = "crates/law-engine", version = "0.5.2" }
-law-external = { path = "crates/law-external", version = "0.5.2" }
-law-fix = { path = "crates/law-fix", version = "0.5.2" }
-law-report = { path = "crates/law-report", version = "0.5.2" }
+law-model = { path = "crates/law-model", version = "0.5.3" }
+law-config = { path = "crates/law-config", version = "0.5.3" }
+law-engine = { path = "crates/law-engine", version = "0.5.3" }
+law-external = { path = "crates/law-external", version = "0.5.3" }
+law-fix = { path = "crates/law-fix", version = "0.5.3" }
+law-report = { path = "crates/law-report", version = "0.5.3" }
 ast-grep-config = "=0.51.3"
 ast-grep-core = "=0.51.3"
 ast-grep-language = { version = "=0.51.3", default-features = false, features = ["tree-sitter-python", "tree-sitter-rust"] }
