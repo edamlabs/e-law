@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ast_grep_language::{LanguageExt, SupportLang};
 use law_model::{Edit, Expression, Fix, FixPolicy, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
@@ -19,6 +20,8 @@ use crate::units::Folding;
 /// The directory name never read as an entry, nor checked as a directory.
 pub(crate) const SKIPPED: &str = "__pycache__";
 const PYTHON: &str = ".py";
+const BASE: &str = "base.py";
+const DUNDER: &str = "__";
 const COMMENT: &str = "comment";
 const STATEMENT: &str = "expression_statement";
 const STRING: &str = "string";
@@ -225,6 +228,50 @@ impl TreeRule {
         }
     }
 
+    /// Whether a module holds an entity: a function, a class with a method of its own beyond the dunders, or a class
+    /// whose line reaches a class of a `base.py` in `dir` or a directory above it — the part of a broken line that resolved
+    /// counts, for a library base unread breaks the line above the project's own.
+    fn holds(root: &Path, dir: &Path, entry: &str, ancestry: &Ancestry) -> bool {
+        let path = dir.join(entry);
+        let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+        let outline = Arc::new(Outline::new(&path, &SupportLang::Python.ast_grep(text).root()));
+        let bases: Vec<PathBuf> = dir.ancestors().map(|above| above.join(BASE)).collect();
+        !outline.functions.is_empty()
+            || outline.classes.values().any(|class| {
+                class.methods.iter().any(|method| !method.name.starts_with(DUNDER))
+                    || match ancestry.of(&outline, class) {
+                        Ok(line) => line.ancestors.clone(),
+                        Err(missing) => missing.resolved,
+                    }
+                    .iter()
+                    .any(|ancestor| bases.contains(&ancestor.outline.path))
+            })
+    }
+
+    /// A directory of declarations: modules and no folder, none of them holding an entity — a companion of the
+    /// parent's in a folder of its own.
+    fn thin(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
+        let modules: Vec<&String> = entries
+            .iter()
+            .filter(|entry| entry.ends_with(PYTHON) && !entry.starts_with(DUNDER))
+            .collect();
+        if self.spec.thin
+            && !modules.is_empty()
+            && !entries.iter().any(|entry| entry.ends_with('/'))
+            && !modules.iter().any(|entry| Self::holds(root, dir, entry, ancestry))
+        {
+            let detail = format!(
+                "{} only declare: no entity stands here, fold them into the parent's models.py or bank.py",
+                modules
+                    .iter()
+                    .map(|entry| entry.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            );
+            sink.report(&self.rule, dir, Sink::origin(), Some(&detail), None);
+        }
+    }
+
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
         if self.company.as_ref().is_some_and(|company| company.skips(root, dir)) {
             return;
@@ -309,6 +356,7 @@ impl TreeRule {
                 );
             });
         self.crowded(dir, entries, sink);
+        self.thin(root, dir, entries, ancestry, sink);
         self.spec.units.iter().for_each(|fold| {
             Folding(fold)
                 .judge(root, dir, entries)
