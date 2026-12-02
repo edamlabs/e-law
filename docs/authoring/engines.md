@@ -11,7 +11,7 @@ Names, allowed and banned entries, required ones, categories, mirrors, companion
 check:
   engine: tree
   dirs: ["src/*/providers/drivers", "src/*/providers/adapters"]   # the directories judged
-  allow: ["*/"]                       # entries allowed; deny, require, name, categories, twins, units…
+  allow: ["*/"]                       # entries allowed; deny, require, name, holding, categories, twins, units…
 ```
 
 ## `pattern` — a shape in the code
@@ -84,6 +84,20 @@ check: {engine: tach, code: UndeclaredDependency}
 ```
 
 Their findings take the rule's id, severity, levels and exceptions; their engines come with `e-law[python]`.
+
+A ruff rule may spare what ruff cannot: `exempt` is an ast-grep `rule`, and a diagnostic that starts inside a node it
+matches is no finding. `ost.method-docstring` spares a `Protocol` method whose body is `...` so:
+
+```yaml
+check:
+  engine: ruff
+  code: D102
+  exempt:
+    rule:
+      kind: function_definition
+      inside: {kind: class_definition, has: {field: superclasses, regex: '\bProtocol\b'}, stopBy: end}
+      has: {field: body, kind: block, regex: '^\.\.\.$'}
+```
 
 ## What reads which language
 

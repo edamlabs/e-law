@@ -19,6 +19,7 @@ pub(crate) struct Node {
     pub(crate) path: PathBuf,
     pub(crate) name: String,
     pub(crate) package: bool,
+    pub(crate) entry: bool,
 }
 
 /// An import of one module by another, where its first statement is written — one outside `if TYPE_CHECKING:` first —,
@@ -68,6 +69,7 @@ impl Node {
             path: outline.path.clone(),
             name,
             package,
+            entry: outline.entry,
         };
         Some((node, Arc::clone(outline)))
     }
@@ -83,19 +85,25 @@ impl Node {
 }
 
 impl Graph {
-    fn targets(package: &str, import: &Import) -> Vec<String> {
+    fn targets(ancestry: &Ancestry, package: &str, import: &Import) -> Vec<String> {
         let Some(module) = Ancestry::anchored(package, &import.module) else {
             return Vec::new();
         };
-        let named = import.names.iter().map(|name| {
-            if module.is_empty() {
-                name.clone()
-            } else {
-                format!("{module}{DOT}{name}")
-            }
-        });
-        std::iter::once(module.clone())
-            .filter(|module| !module.is_empty())
+        let named: Vec<String> = import
+            .names
+            .iter()
+            .map(|name| {
+                if module.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{module}{DOT}{name}")
+                }
+            })
+            .collect();
+        // A package whose every imported name is a compiled or stub submodule is reached through them, not itself.
+        let native = !named.is_empty() && named.iter().all(|name| ancestry.native(name));
+        std::iter::once(module)
+            .filter(|module| !module.is_empty() && !native)
             .chain(named)
             .collect()
     }
@@ -139,7 +147,7 @@ impl Graph {
             .statements
             .iter()
             .flat_map(|import| {
-                Self::targets(node.within(), import)
+                Self::targets(ancestry, node.within(), import)
                     .into_iter()
                     .filter_map(|module| {
                         let path = ancestry.project(&module, |path| index.contains_key(path))?;
@@ -312,8 +320,9 @@ impl Graph {
         Some(Cycle { modules, edge })
     }
 
-    /// The modules no other module imports: no edge reaches them but their own; a package's `__init__` reached too
-    /// when another module imports a module inside the package.
+    /// The modules no other module imports and none runs by itself (a `__main__` guard, a PEP 723 script): no edge
+    /// reaches them but their own; a package's `__init__` reached too when another module imports a module inside the
+    /// package.
     pub(crate) fn orphans(&self) -> Vec<usize> {
         let mut imported = vec![false; self.nodes.len()];
         let mut packages: HashSet<&str> = HashSet::new();
@@ -331,7 +340,9 @@ impl Graph {
         self.nodes
             .iter()
             .enumerate()
-            .filter(|(at, node)| !(imported[*at] || node.package && packages.contains(node.name.as_str())))
+            .filter(|(at, node)| {
+                !(imported[*at] || node.entry || node.package && packages.contains(node.name.as_str()))
+            })
             .map(|(at, _)| at)
             .collect()
     }

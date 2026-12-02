@@ -51,6 +51,15 @@ no `.unwrap()` or `.expect()` outside the tests: a failure is a typed error the 
     fn case() { Some(1).unwrap(); }
     ```
 
+    **Case 3**
+    ```rust
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn case() { Some(1).unwrap(); }
+    }
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -59,6 +68,13 @@ no `.unwrap()` or `.expect()` outside the tests: a failure is a typed error the 
     ```
 
     **Case 2**
+    ```rust
+    mod engine {
+        fn run(x: Option<u8>) -> u8 { x.unwrap() }
+    }
+    ```
+
+    **Case 3**
     ```rust
     fn run(x: Result<u8, E>) -> u8 { x.expect("a value") }
     ```

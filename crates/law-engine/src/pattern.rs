@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::error::Error;
+use std::fmt;
 use std::iter;
+use std::ops::Range;
 use std::path::Path;
 
 use ast_grep_config::{CombinedScan, GlobalRules, RuleConfig, SerializableRuleConfig};
@@ -40,6 +42,12 @@ pub struct PatternRule {
     safety: Option<Safety>,
     suffix: Option<String>,
     imports: Vec<(String, String)>,
+}
+
+/// An ast-grep rule compiled to tell which stretches of a Python text it matches: for an engine that judges by another
+/// tool's diagnostics and spares the ones standing inside what the rule matches.
+pub struct Covering {
+    config: RuleConfig<SupportLang>,
 }
 
 /// The `pattern` engine: every admitted rule of a file run in one ast-grep scan.
@@ -207,6 +215,35 @@ impl PatternRule {
                 .flatten()
                 .collect()),
         }
+    }
+}
+
+impl fmt::Debug for Covering {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Covering")
+            .field("rule", &self.config.id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Covering {
+    /// The rule of a spec compiled, named by the rule it belongs to.
+    ///
+    /// # Errors
+    /// When ast-grep does not compile the spec's `rule`, `constraints` or `utils`.
+    pub fn new(rule: &Rule, spec: &PatternSpec) -> Result<Self, Fault> {
+        PatternRule::compile(rule, spec).map(|config| Self { config })
+    }
+
+    /// The bytes of every node of the text the rule matches.
+    #[must_use]
+    pub fn spans(&self, text: &str) -> Vec<Range<usize>> {
+        crate::source::grammar(Language::Python)
+            .ast_grep(text)
+            .root()
+            .find_all(&self.config.matcher)
+            .map(|found| found.get_node().range())
+            .collect()
     }
 }
 

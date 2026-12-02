@@ -1,6 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use ast_grep_core::{Doc, Node};
+use ast_grep_language::{LanguageExt, SupportLang};
 use jiff::civil::Date;
 use law_model::{Edit, Exception, Finding, Fix, Former, Reach, RuleId, Safety, Tags};
 
@@ -10,6 +13,16 @@ use crate::pragma::{Form, Pragma};
 use crate::reserved::ReservedRule;
 
 const BARE: &str = "names no rule";
+const MEMBER: char = '.';
+const CLASS: &str = "class_definition";
+const FUNCTION: &str = "function_definition";
+const DECORATED: &str = "decorated_definition";
+const DEFINITION: &str = "definition";
+const NAME: &str = "name";
+const BODY: &str = "body";
+
+/// The byte range of the definition each symbol named by an exception has in each file; `None` where it has none.
+type Cut = BTreeMap<(PathBuf, String), Option<Range<usize>>>;
 
 /// The rules a run knows, as pragmas see them.
 #[derive(Debug, Clone)]
@@ -31,10 +44,58 @@ pub struct ExceptionLedger {
 }
 
 impl ExceptionLedger {
-    fn silences(exception: &Exception, finding: &Finding) -> bool {
+    /// The definition of a top-level function or class, or of `Class.method`, decorators included.
+    fn definition(text: &str, symbol: &str) -> Option<Range<usize>> {
+        let tree = SupportLang::Python.ast_grep(text);
+        let (head, member) = symbol
+            .split_once(MEMBER)
+            .map_or((symbol, None), |(head, member)| (head, Some(member)));
+        let found = Self::find(tree.root().children(), head)?;
+        let node = match member {
+            None => found,
+            Some(member) => {
+                let class = Self::inner(&found)?;
+                Self::find(class.field(BODY)?.children(), member)?
+            }
+        };
+        Some(node.range())
+    }
+
+    /// The definition a node holds: itself, or what a decorated one decorates.
+    fn inner<'t, D: Doc>(node: &Node<'t, D>) -> Option<Node<'t, D>> {
+        match &*node.kind() {
+            DECORATED => node.field(DEFINITION),
+            _ => Some(node.clone()),
+        }
+    }
+
+    /// The first function or class among the nodes that is named `name`.
+    fn find<'t, D: Doc>(nodes: impl Iterator<Item = Node<'t, D>>, name: &str) -> Option<Node<'t, D>> {
+        nodes
+            .filter(|node| matches!(&*node.kind(), CLASS | FUNCTION | DECORATED))
+            .find(|node| {
+                Self::inner(node)
+                    .and_then(|inner| inner.field(NAME))
+                    .is_some_and(|found| found.text() == name)
+            })
+    }
+
+    /// Whether a live `file` or `standing` exception drops the finding, a symbol's definition read once per file.
+    fn silences(
+        exception: &Exception,
+        finding: &Finding,
+        read: &dyn Fn(&Path) -> Option<String>,
+        cut: &mut Cut,
+    ) -> bool {
         matches!(exception.reach(), Reach::File | Reach::Standing)
             && exception.rule().chooses(&finding.rule, &finding.tags)
             && exception.path().is_some_and(|glob| glob.matches(&finding.path))
+            && exception.symbol().is_none_or(|symbol| {
+                cut.entry((finding.path.clone(), symbol.to_owned()))
+                    .or_insert_with(|| read(&finding.path).and_then(|text| Self::definition(&text, symbol)))
+                    .as_ref()
+                    .is_some_and(|range| range.start <= finding.span.bytes.start && finding.span.bytes.end <= range.end)
+            })
     }
 
     fn licenses(exception: &Exception, id: &RuleId, tags: &Tags, path: &Path) -> bool {
@@ -44,13 +105,18 @@ impl ExceptionLedger {
     }
 
     fn detail(exception: &Exception) -> String {
-        exception.path().map_or_else(
+        let place = exception.path().map(|path| {
+            exception
+                .symbol()
+                .map_or_else(|| path.to_string(), |symbol| format!("{path}::{symbol}"))
+        });
+        place.map_or_else(
             || format!("`{}`", exception.rule()),
-            |path| format!("`{}` at {path}", exception.rule()),
+            |place| format!("`{}` at {place}", exception.rule()),
         )
     }
 
-    fn mark(&self, used: &mut [bool], chosen: impl Fn(&Exception) -> bool) -> bool {
+    fn mark(&self, used: &mut [bool], mut chosen: impl FnMut(&Exception) -> bool) -> bool {
         self.live
             .iter()
             .zip(used.iter_mut())
@@ -128,12 +194,12 @@ impl ExceptionLedger {
     /// The exceptions of a file, from the project root, as of a day.
     ///
     /// # Errors
-    /// Every exception naming a `symbol`, which this cut does not resolve.
+    /// Every exception naming a `symbol` but no `path` to find it in.
     pub fn new(file: &Path, exceptions: &[Exception], today: Date) -> Result<Self, Vec<Fault>> {
         let symbols: Vec<Fault> = exceptions
             .iter()
-            .filter(|exception| exception.symbol().is_some())
-            .map(|exception| Fault::SymbolException {
+            .filter(|exception| exception.symbol().is_some() && exception.path().is_none())
+            .map(|exception| Fault::SymbolWithoutPath {
                 rule: exception.rule().clone(),
             })
             .collect();
@@ -158,12 +224,19 @@ impl ExceptionLedger {
         vec![false; self.live.len()]
     }
 
-    /// The findings no live `file` exception silences; each one that silenced marked in `used`.
+    /// The findings no live `file` exception silences, a `symbol` one reading its file through `read` (from the project
+    /// root) to find the definition; each one that silenced marked in `used`.
     #[must_use]
-    pub fn apply(&self, findings: Vec<Finding>, used: &mut [bool]) -> Vec<Finding> {
+    pub fn apply(
+        &self,
+        findings: Vec<Finding>,
+        used: &mut [bool],
+        read: &dyn Fn(&Path) -> Option<String>,
+    ) -> Vec<Finding> {
+        let mut cut = Cut::new();
         findings
             .into_iter()
-            .filter(|finding| !self.mark(used, |exception| Self::silences(exception, finding)))
+            .filter(|finding| !self.mark(used, |exception| Self::silences(exception, finding, read, &mut cut)))
             .collect()
     }
 

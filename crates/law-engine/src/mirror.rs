@@ -5,6 +5,10 @@ use law_model::Mirror;
 
 const TEST: &str = "test_";
 const PYTHON: &str = ".py";
+const STUB: &str = ".pyi";
+const PRIVATE: char = '_';
+const INIT: &str = "init";
+const PACKAGE: &str = "__init__";
 const ASPECT: char = '_';
 
 /// What a source root answers for one test file.
@@ -24,7 +28,16 @@ pub(crate) struct Mirroring<'a>(pub(crate) &'a Mirror);
 
 impl Verdict {
     fn of(base: &Path, shown: &Path, stem: &str, tier: &Path) -> Self {
-        let module = |name: &str| base.join(format!("{name}{PYTHON}")).is_file();
+        let module = |name: &str| {
+            let word = (name == INIT).then_some(PACKAGE);
+            let own = [format!("{name}{PYTHON}"), format!("{name}{STUB}")];
+            let private = [format!("{PRIVATE}{name}{PYTHON}"), format!("{PRIVATE}{name}{STUB}")];
+            own.into_iter()
+                .chain(private)
+                .chain(word.map(|word| format!("{word}{PYTHON}")))
+                .any(|file| base.join(file).is_file())
+        };
+        // A stub is a module, a private one is tested without its underscore, and `test_init` tests `__init__.py`.
         let aspect = stem.split_once(ASPECT);
         match aspect {
             _ if module(stem) => Self::Mirrors,

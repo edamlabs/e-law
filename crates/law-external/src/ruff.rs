@@ -2,12 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread;
 
 use law_config::{Loaded, Selection};
-use law_engine::{BatchEngine, CaseEngine, Sink};
-use law_model::{Check, Edit, Fix, Rule, RuleId};
+use law_engine::{BatchEngine, CaseEngine, Covering, Sink};
+use law_model::{Check, Edit, Fix, RuffSpec, Rule, RuleId};
 
 use crate::diagnostic::{RuffDiagnostic, RuffFix};
 use crate::fault::{Failure, Fault};
@@ -37,9 +39,13 @@ struct Group {
     route: RuffRoute,
 }
 
+/// The stretches of a file where each rule's exempt rule matches, by rule.
+type Spared = BTreeMap<RuleId, Vec<Range<usize>>>;
+
 /// The ruff engine: one `ruff check` per distinct settings set among the selected rules — rules without settings share
 /// one — over the codes those rules name, each diagnostic signed by the rules of its set it routes to, ruff's fix
-/// carried at the weaker of ruff's and the rule's safety.
+/// carried at the weaker of ruff's and the rule's safety; a diagnostic that starts inside what a rule's `exempt` rule
+/// matches is not that rule's finding.
 #[derive(Debug, Clone)]
 pub struct RuffEngine {
     path: PathBuf,
@@ -47,6 +53,7 @@ pub struct RuffEngine {
     project: PathBuf,
     groups: Vec<Group>,
     rules: Vec<RuleId>,
+    exempt: BTreeMap<RuleId, Arc<Covering>>,
 }
 
 impl RuffEngine {
@@ -116,6 +123,7 @@ impl RuffEngine {
         path: &Path,
         lines: &Lines<'_>,
         diagnostic: &RuffDiagnostic,
+        spared: &Spared,
         only: Option<&RuleId>,
         sink: &mut Sink,
     ) -> Result<(), Failure> {
@@ -131,6 +139,11 @@ impl RuffEngine {
             .route(&diagnostic.code, &diagnostic.message)
             .into_iter()
             .filter(|rule| only.is_none_or(|only| &rule.id == only))
+            .filter(|rule| {
+                !spared
+                    .get(&rule.id)
+                    .is_some_and(|covered| covered.iter().any(|stretch| stretch.contains(&span.bytes.start)))
+            })
             .try_for_each(|rule| {
                 let fix = diagnostic
                     .fix
@@ -150,20 +163,32 @@ impl RuffEngine {
         root: &Path,
         path: &Path,
         diagnostics: &[&RuffDiagnostic],
+        exempt: &BTreeMap<RuleId, Arc<Covering>>,
         only: Option<&RuleId>,
         sink: &mut Sink,
     ) -> Result<(), Failure> {
         let text = fs::read_to_string(root.join(path)).map_err(|error| Failure::io(path, &error))?;
         let lines = Lines::new(&text);
+        let spared: Spared = exempt
+            .iter()
+            .map(|(rule, covering)| (rule.clone(), covering.spans(&text)))
+            .collect();
         let failures: Vec<Failure> = diagnostics
             .iter()
-            .filter_map(|diagnostic| Self::signed(route, path, &lines, diagnostic, only, sink).err())
+            .filter_map(|diagnostic| Self::signed(route, path, &lines, diagnostic, &spared, only, sink).err())
             .collect();
         sink.faults.extend(failures.into_iter().map(Self::fault));
         Ok(())
     }
 
-    fn report(route: &RuffRoute, root: &Path, diagnostics: &[RuffDiagnostic], only: Option<&RuleId>, sink: &mut Sink) {
+    fn report(
+        route: &RuffRoute,
+        root: &Path,
+        diagnostics: &[RuffDiagnostic],
+        exempt: &BTreeMap<RuleId, Arc<Covering>>,
+        only: Option<&RuleId>,
+        sink: &mut Sink,
+    ) {
         let asked = route.codes();
         let mut files: BTreeMap<PathBuf, Vec<&RuffDiagnostic>> = BTreeMap::new();
         let failures: Vec<Failure> = diagnostics
@@ -190,7 +215,7 @@ impl RuffEngine {
             .collect();
         let read: Vec<Failure> = files
             .iter()
-            .filter_map(|(path, diagnostics)| Self::file(route, root, path, diagnostics, only, sink).err())
+            .filter_map(|(path, diagnostics)| Self::file(route, root, path, diagnostics, exempt, only, sink).err())
             .collect();
         sink.faults.extend(failures.into_iter().chain(read).map(Self::fault));
     }
@@ -216,7 +241,7 @@ impl RuffEngine {
             .and_then(|()| fs::write(&full, text))
             .map_err(|error| Failure::io(path, &error))?;
         let diagnostics = self.diagnostics(&root, group, &[path.to_owned()])?;
-        Self::report(&group.route, &root, &diagnostics, Some(rule), sink);
+        Self::report(&group.route, &root, &diagnostics, &self.exempt, Some(rule), sink);
         Ok(())
     }
 
@@ -225,6 +250,26 @@ impl RuffEngine {
             Check::Ruff(spec) => Some(spec.overrides()),
             _ => None,
         }
+    }
+
+    fn exempt(loaded: &Loaded, selection: &Selection) -> Result<BTreeMap<RuleId, Arc<Covering>>, Failure> {
+        loaded
+            .catalogues
+            .iter()
+            .flat_map(|catalogue| &catalogue.rules)
+            .filter(|rule| selection.admits(rule))
+            .filter_map(|rule| match &rule.check {
+                Check::Ruff(RuffSpec { exempt: Some(spec), .. }) => Some((rule, spec)),
+                _ => None,
+            })
+            .map(|(rule, spec)| {
+                Covering::new(rule, spec)
+                    .map(|covering| (rule.id.clone(), Arc::new(covering)))
+                    .map_err(|fault| Failure::Refused {
+                        message: fault.to_string(),
+                    })
+            })
+            .collect()
     }
 
     fn groups(loaded: &Loaded, selection: &Selection) -> Vec<Group> {
@@ -263,6 +308,7 @@ impl RuffEngine {
             tool: Tool::Ruff,
             failure,
         };
+        let exempt = Self::exempt(loaded, selection).map_err(fault)?;
         let path = Tool::Ruff
             .locate(root)
             .ok_or_else(|| fault(Failure::Missing { rules: rules.clone() }))?;
@@ -273,6 +319,7 @@ impl RuffEngine {
             project: root.clone(),
             groups,
             rules,
+            exempt,
         }))
     }
 }
@@ -310,7 +357,7 @@ impl BatchEngine for RuffEngine {
             .iter()
             .zip(results)
             .for_each(|(group, result)| match result {
-                Ok(diagnostics) => Self::report(&group.route, root, &diagnostics, None, sink),
+                Ok(diagnostics) => Self::report(&group.route, root, &diagnostics, &self.exempt, None, sink),
                 Err(failure) => sink.faults.push(Self::fault(failure)),
             });
     }

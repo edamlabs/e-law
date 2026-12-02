@@ -20,6 +20,7 @@ const PROFILE: &str = "profile:";
 const METRIC: &str = "metric:";
 const TIME: &str = "time:";
 const GRAPH: &str = "graph:";
+const NESTED: &str = "nested:";
 const PROBE: &str = "probe";
 const MILLIS: f64 = 1000.0;
 
@@ -131,6 +132,15 @@ impl CheckArgs {
         );
     }
 
+    fn nested(nested: &[PathBuf]) {
+        let named: Vec<String> = nested.iter().map(|path| path.display().to_string()).collect();
+        let _ = writeln!(
+            io::stderr().lock(),
+            "{NESTED} {} (projects of their own, checked from their own roots)",
+            named.join(", ")
+        );
+    }
+
     fn timings(timings: &[Timing]) {
         let mut err = io::stderr().lock();
         for timing in timings {
@@ -196,6 +206,10 @@ impl CheckArgs {
         if verbose {
             Self::census(&outcome.census, &environment);
             outcome.graph.into_iter().for_each(Self::graph);
+            Some(&outcome.nested[..])
+                .filter(|nested| !nested.is_empty())
+                .into_iter()
+                .for_each(Self::nested);
             Self::timings(&[Timing::new(PROBE, probe)]);
             Self::timings(&outcome.timings);
         }

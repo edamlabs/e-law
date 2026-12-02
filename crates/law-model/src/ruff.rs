@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::code::Code;
 use crate::expression::Expression;
+use crate::pattern::PatternSpec;
 use crate::setting::Setting;
 
 const EQUALS: &str = " = ";
@@ -41,6 +42,10 @@ pub struct RuffSpec {
     /// The fix e-law writes in place of ruff's; a rule that names one promises a `safe` or `unsafe` fix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remedy: Option<RuffRemedy>,
+    /// What ruff cannot spare: a diagnostic that starts inside a node this ast-grep rule matches is no finding of the
+    /// rule. Only the spec's `rule`, `constraints` and `utils` are read; its fix is ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exempt: Option<PatternSpec>,
 }
 
 impl RuffSpec {

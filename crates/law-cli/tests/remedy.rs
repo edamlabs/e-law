@@ -200,6 +200,47 @@ fn remedy_nest_moves_the_whole_folder_and_rewrites_its_importers() -> Outcome {
 }
 
 #[test]
+fn remedy_nest_takes_the_mirrored_tests_of_every_tier_and_the_tach_paths() -> Outcome {
+    let tach = "[[modules]]\npath = \"pkg.adapters\"\ndepends_on = []\n\n[[modules]]\npath = \"pkg.adapters.agui\"\ndepends_on = [{ path = \"pkg.adapters\" }]\n\n[[modules]]\npath = \"pkg.adapters_x\"\ndepends_on = []\n";
+    let project = world(
+        NEST,
+        &[
+            ("src/pkg/adapters/agui.py", "x = 1\n"),
+            ("src/pkg/adapters/store/redis.py", "y = 1\n"),
+            (
+                "tests/unit/pkg/adapters/test_agui.py",
+                "from pkg.adapters.agui import x\n",
+            ),
+            ("tests/integration/pkg/adapters/test_agui.py", "t = 1\n"),
+            ("tests/unit/pkg/adapters/store/test_redis.py", "t = 2\n"),
+            ("tests/unit/pkg/other/test_agui.py", "t = 3\n"),
+            ("tach.toml", tach),
+        ],
+    )?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "tests/unit/pkg/providers/adapters/test_agui.py")?,
+        "from pkg.providers.adapters.agui import x\n"
+    );
+    assert_eq!(
+        text(&project, "tests/integration/pkg/providers/adapters/test_agui.py")?,
+        "t = 1\n"
+    );
+    assert_eq!(
+        text(&project, "tests/unit/pkg/providers/adapters/store/test_redis.py")?,
+        "t = 2\n"
+    );
+    assert!(project.path().join("tests/unit/pkg/other/test_agui.py").exists());
+    assert!(!project.path().join("tests/unit/pkg/adapters/test_agui.py").exists());
+    assert_eq!(
+        text(&project, "tach.toml")?,
+        "[[modules]]\npath = \"pkg.providers.adapters\"\ndepends_on = []\n\n[[modules]]\npath = \"pkg.providers.adapters.agui\"\ndepends_on = [{ path = \"pkg.providers.adapters\" }]\n\n[[modules]]\npath = \"pkg.adapters_x\"\ndepends_on = []\n"
+    );
+    Ok(())
+}
+
+#[test]
 fn remedy_nest_onto_a_module_that_exists_writes_nothing() -> Outcome {
     let project = world(
         NEST,
@@ -278,6 +319,41 @@ fn remedy_absolute_leaves_what_climbs_above_the_root_and_a_file_outside_it() -> 
     assert_eq!(out.code, 1, "{out:?}");
     assert_eq!(text(&project, "src/top.py")?, "from . import a\nfrom .. import b\n");
     assert_eq!(text(&project, "scripts/run.py")?, "from . import a\n");
+    Ok(())
+}
+
+#[test]
+fn remedy_absolute_resolves_against_the_nearest_source_root_that_holds_the_file() -> Outcome {
+    let Some(path) = path_with(&[RUFF]) else {
+        return skip(RUFF);
+    };
+    let project = Project::with_rules("[\".\"]", RELATIVE)?;
+    project.file("shop/src/pkg/sub/mod.py", "from . import a\nfrom ..up import d\n")?;
+    project.file("my-app/src/pkg/mod.py", "from . import a\n")?;
+    let out = project.run_on(&path, &["check", "--fix"])?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "shop/src/pkg/sub/mod.py")?,
+        "from pkg.sub import a\nfrom pkg.up import d\n"
+    );
+    assert_eq!(text(&project, "my-app/src/pkg/mod.py")?, "from pkg import a\n");
+    Ok(())
+}
+
+#[test]
+fn remedy_absolute_offers_no_fix_where_the_name_would_not_be_an_identifier() -> Outcome {
+    let Some(path) = path_with(&[RUFF]) else {
+        return skip(RUFF);
+    };
+    let project = Project::with_rules("[\".\"]", RELATIVE)?;
+    project.file("my-app/pkg/mod.py", "from . import a\n")?;
+    project.file("2fast/mod.py", "from .b import c\n")?;
+    project.file("lib/class/mod.py", "from . import a\n")?;
+    let out = project.run_on(&path, &["check", "--fix", "--unsafe-fixes"])?;
+    assert_eq!(out.code, 1, "{out:?}");
+    assert_eq!(text(&project, "my-app/pkg/mod.py")?, "from . import a\n");
+    assert_eq!(text(&project, "2fast/mod.py")?, "from .b import c\n");
+    assert_eq!(text(&project, "lib/class/mod.py")?, "from . import a\n");
     Ok(())
 }
 

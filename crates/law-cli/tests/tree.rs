@@ -237,6 +237,18 @@ fn tree_mirror_clean_tree_passes_with_what_it_exempts() -> Outcome {
 }
 
 #[test]
+fn tree_mirror_a_stub_and_a_package_init_are_modules() -> Outcome {
+    let project = mirrored()?;
+    project.file("src/pkg/a/_native.pyi", "")?;
+    project.file("src/pkg/a/__init__.py", "")?;
+    project.file("tests/unit/pkg/a/test_native.py", "")?;
+    project.file("tests/unit/pkg/a/test_native_extra.py", "")?;
+    project.file("tests/unit/pkg/a/test_init.py", "")?;
+    assert!(passed(&project.check(&[])?));
+    Ok(())
+}
+
+#[test]
 fn tree_mirror_stray_test_is_a_finding_on_the_test_file() -> Outcome {
     let project = mirrored()?;
     project.file("tests/unit/pkg/a/test_gone.py", "")?;

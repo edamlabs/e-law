@@ -180,6 +180,12 @@
           - all: [{kind: while_statement}, {has: {any: [{kind: await}, {kind: yield}], stopBy: end}}]
           - all: [{kind: for_statement}, {has: {kind: yield, stopBy: end}}]
           - all: [{kind: for_statement}, {regex: '^async\b'}, {has: {kind: await, stopBy: end}}]
+          - all:
+              - kind: for_statement
+              - has:
+                  field: body
+                  kind: block
+                  not: {has: {not: {kind: expression_statement, regex: '^[\w.]+\.(start_soon|create_task)\('}}}
   fix: {safety: none, reason: "a loop body mixes traversal, selection and effects that only a person can split into a pipeline"}
   cases:
     valid:
@@ -188,7 +194,11 @@
       - "async def a():\n    while more:\n        page = await get()\n        for i in page:\n            yield i\n"
       - "async def a():\n    async for x in xs:\n        yield x\n"
       - "async def a():\n    async for x in xs:\n        await f(x)\n"
+      - "async def a():\n    async with anyio.create_task_group() as tg:\n        async for sub in feed:\n            tg.start_soon(handle, sub)\n"
+      - "async def a():\n    async with asyncio.TaskGroup() as tg:\n        for job in jobs:\n            tg.create_task(run(job))\n"
     invalid:
+      - "async def a():\n    async for sub in feed:\n        tg.start_soon(handle, sub)\n        count += 1\n"
+      - "async def a():\n    async for sub in feed:\n        handle(sub)\n"
       - "for x in xs:\n    f(x)\n"
       - "while running:\n    step()\n"
       - "async def a():\n    async for x in xs:\n        f(x)\n"

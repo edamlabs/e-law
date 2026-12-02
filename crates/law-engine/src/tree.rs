@@ -398,8 +398,23 @@ impl TreeRule {
             });
     }
 
+    /// Whether `deny` judges an entry: a file always, a folder when the spec asks for a language's modules and it
+    /// holds one at any depth.
+    fn judges(&self, root: &Path, dir: &Path, entry: &str) -> bool {
+        self.spec.holding.as_ref().is_none_or(|holding| {
+            entry
+                .strip_suffix('/')
+                .is_none_or(|name| !Self::suffixed(root, &dir.join(name), &holding.suffix).is_empty())
+        })
+    }
+
     /// The Python modules under a directory, at any depth, their paths from `root`.
     fn modules(root: &Path, dir: &Path) -> Vec<PathBuf> {
+        Self::suffixed(root, dir, PYTHON)
+    }
+
+    /// The files ending in `suffix` under a directory, at any depth, their paths from `root`.
+    fn suffixed(root: &Path, dir: &Path, suffix: &str) -> Vec<PathBuf> {
         fs::read_dir(root.join(dir))
             .into_iter()
             .flatten()
@@ -408,8 +423,8 @@ impl TreeRule {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let path = dir.join(&name);
                 match entry.file_type() {
-                    Ok(kind) if kind.is_dir() && name != SKIPPED => Self::modules(root, &path),
-                    Ok(_) if name.ends_with(PYTHON) => vec![path],
+                    Ok(kind) if kind.is_dir() && name != SKIPPED => Self::suffixed(root, &path, suffix),
+                    Ok(_) if name.ends_with(suffix) => vec![path],
                     _ => Vec::new(),
                 }
             })
@@ -804,6 +819,7 @@ impl TreeRule {
             entries
                 .iter()
                 .filter(|entry| deny.matches(entry.as_str()))
+                .filter(|entry| self.judges(root, dir, entry))
                 .for_each(|entry| self.found(root, dir, entry, &format!("{entry} is banned"), sink));
         });
         self.spec

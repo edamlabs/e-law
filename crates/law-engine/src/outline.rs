@@ -56,6 +56,10 @@ const IF: &str = "if_statement";
 const CONDITION: &str = "condition";
 const CONSEQUENCE: &str = "consequence";
 const TYPE_CHECKING: &str = "TYPE_CHECKING";
+const MAIN_NAME: &str = "__name__";
+const MAIN_VALUES: [&str; 2] = ["\"__main__\"", "'__main__'"];
+const EQUALS: &str = "==";
+const SCRIPT_BLOCK: &str = "# /// script";
 pub(crate) const ABSTRACTMETHOD: &str = "abstractmethod";
 const ABSTRACT: [&str; 4] = [
     ABSTRACTMETHOD,
@@ -131,6 +135,7 @@ pub(crate) struct Outline {
     pub(crate) every: Vec<Arc<Class>>,
     pub(crate) statements: Vec<Import>,
     pub(crate) foreign: Option<String>,
+    pub(crate) entry: bool,
 }
 
 impl Import {
@@ -323,6 +328,27 @@ impl Outline {
         }
     }
 
+    fn guard(node: &Syntax<'_>) -> bool {
+        node.kind() == IF
+            && node.field(CONDITION).is_some_and(|condition| {
+                let text = condition.text();
+                let mut sides = text.split(EQUALS).map(str::trim);
+                matches!(
+                    (sides.next(), sides.next(), sides.next()),
+                    (Some(left), Some(right), None)
+                        if (left == MAIN_NAME && MAIN_VALUES.contains(&right))
+                            || (right == MAIN_NAME && MAIN_VALUES.contains(&left))
+                )
+            })
+    }
+
+    /// Whether the module is run, not imported: a `if __name__ == "__main__":` at its top level, or a PEP 723 script
+    /// block (`# /// script`) opening a line of it.
+    fn running(root: &Syntax<'_>) -> bool {
+        root.children()
+            .any(|node| Self::guard(&node) || (node.kind() == COMMENT && node.text().trim_end() == SCRIPT_BLOCK))
+    }
+
     fn top(node: &Syntax<'_>) -> bool {
         node.ancestors()
             .all(|above| !matches!(&*above.kind(), CLASS | FUNCTION))
@@ -452,6 +478,7 @@ impl Outline {
             every: read.into_iter().map(|(_, class)| class).collect(),
             statements: every.iter().flat_map(Import::new).collect(),
             foreign: None,
+            entry: Self::running(root),
         }
     }
 }

@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-02
+
+What an audit of nine repositories of the organisation showed e-law reading wrong.
+
+### Fixed
+
+- **Projects.** A directory with its own `pyproject.toml` or `law.toml` is a project of its own, out of the parent's run
+  (`law check -v` names it). `law check .` at the project root keeps the configured `roots`.
+- **Graph.** A module with a `__main__` guard or a PEP 723 block is an entry, never an orphan. `from pkg import
+  _native` (a compiled submodule or a stub) is no cycle through the package. A test mirrors a `.pyi` stub, and
+  `test_init.py` mirrors `__init__.py`.
+- **ty without an environment.** With no `.venv`, unresolved imports are left out and one fault says ty ran without
+  one.
+- **Rust.** `ost.doc-comment-only` admits the house's forms (`// ##### X #####`, a full-width `// ####…`, `// ###
+  reason`). `symbolon.no-unwrap` and `ost.no-super-path` skip `#[cfg(test)]` modules. Printing is allowed in
+  `src/main.rs`, `src/bin/**` and `build.rs`. `ost.folder-vocabulary` judges only folders holding Python.
+- **Python rules.**
+  - PEP 723 blocks are no comments (`ost.comment-form`).
+  - A Protocol's `...` stub needs no docstring (`ost.method-docstring`).
+  - SPARQL is a statement, not prose (`banks.no-prose-*`), and `banks.no-inline-sql` now bans inline SPARQL as it
+    does SQL.
+  - Flat `models/<x>.py` is `natures.models-layer`'s, not `stratify.one-unit`'s.
+  - `os.environ | {...}` handed to a child process is allowed.
+  - Dispatch handlers in a `Final` table and singledispatch registrations are allowed.
+  - A loop that only spawns into a task group is allowed.
+- **Fixer.**
+  - The relative-import fix writes only valid absolute names, against the nearest source root, and otherwise offers
+    no fix.
+  - `[[tool.law.exception]] symbol = "Class.method"` is implemented.
+  - A module move takes its mirrored tests and its `tach.toml` paths with it.
+
 ## [0.5.6] - 2026-12-02
 
 (0.5.5 was tagged on the wrong commit and never published.)
@@ -98,7 +129,8 @@ The first release meant to be installed and kept: `uv tool install 'e-law[python
 - A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
 - No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
 
-[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.6...HEAD
+[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.7...HEAD
+[0.5.7]: https://github.com/edamlabs/e-law/compare/v0.5.6...v0.5.7
 [0.5.6]: https://github.com/edamlabs/e-law/compare/v0.5.4...v0.5.6
 [0.5.4]: https://github.com/edamlabs/e-law/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/edamlabs/e-law/compare/v0.5.2...v0.5.3

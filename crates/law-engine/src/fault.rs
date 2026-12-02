@@ -73,9 +73,9 @@ pub enum Fault {
         /// What went wrong, the tool's own words included.
         message: String,
     },
-    /// An exception naming a symbol, which this cut does not resolve.
-    #[error("exception to `{rule}`: `symbol` is not implemented")]
-    SymbolException {
+    /// An exception naming a symbol but no file to find it in.
+    #[error("exception to `{rule}`: `symbol` needs a `path`")]
+    SymbolWithoutPath {
         /// The exception's selector.
         rule: Selector,
     },

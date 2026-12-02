@@ -76,6 +76,46 @@ fn walk_explicit_path_outside_the_roots_is_still_checked() -> Outcome {
 }
 
 #[test]
+fn walk_explicit_project_root_keeps_the_configured_roots() -> Outcome {
+    let project = project()?;
+    project.file("scripts/s.py", WITH_ELIF)?;
+    project.file("src/pkg/a.py", WITH_ELIF)?;
+    project.rules(&ELIF.replace("src/**/*.py", "**/*.py"))?;
+    let bare = project.check(&[])?;
+    assert_eq!(bare.stdout, found("src/pkg/a.py:3:1", "t.elif", "no elif", 1, 0));
+    assert_eq!(project.check(&["."])?.stdout, bare.stdout);
+    Ok(())
+}
+
+#[test]
+fn walk_nested_project_is_left_to_its_own_root() -> Outcome {
+    let project = project()?;
+    project.file("src/pkg/a.py", WITH_ELIF)?;
+    project.file("src/labs/one/pyproject.toml", "")?;
+    project.file("src/labs/one/x.py", WITH_ELIF)?;
+    project.file("src/labs/two/law.toml", "")?;
+    project.file("src/labs/two/y.py", WITH_ELIF)?;
+    let out = project.check(&["-v"])?;
+    assert_eq!(out.stdout, found("src/pkg/a.py:3:1", "t.elif", "no elif", 1, 0));
+    assert!(
+        out.stderr.contains("nested: src/labs/one, src/labs/two"),
+        "{}",
+        out.stderr
+    );
+    Ok(())
+}
+
+#[test]
+fn walk_nested_project_named_as_a_path_is_checked() -> Outcome {
+    let project = project()?;
+    project.file("src/labs/one/pyproject.toml", "")?;
+    project.file("src/labs/one/x.py", WITH_ELIF)?;
+    let out = project.check(&["src/labs/one"])?;
+    assert_eq!(out.stdout, found("src/labs/one/x.py:3:1", "t.elif", "no elif", 1, 0));
+    Ok(())
+}
+
+#[test]
 fn walk_hidden_entries_and_non_python_files_are_skipped() -> Outcome {
     let project = project()?;
     project.file("src/.hidden.py", WITH_ELIF)?;

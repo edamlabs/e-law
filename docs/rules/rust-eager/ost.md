@@ -4,7 +4,7 @@ The `rust/eager` rules whose own set is OST.
 
 ### `ost.doc-comment-only`
 
-comments are banned but the doc comments (`///`, `//!`) that say what an item is: a `//` line explaining code is code not yet clear
+comments are banned but the doc comments (`///`, `//!`) that say what an item is, and the house's three forms carried into `//` — `// ##### SECTION #####`, a bare `// #####…` rule, one `// ### reason` line: any other `//` line explaining code is code not yet clear
 
 | | |
 |---|---|
@@ -27,10 +27,44 @@ comments are banned but the doc comments (`///`, `//!`) that say what an item is
     //! The engine.
     ```
 
+    **Case 3**
+    ```rust
+    // ##### PRIVATE #####
+    pub struct Sink;
+    ```
+
+    **Case 4**
+    ```rust
+    pub struct Sink;
+    // ############################################################
+    pub struct Span;
+    ```
+
+    **Case 5**
+    ```rust
+    fn run() {
+        // ### The sink is flushed first because the writer buffers.
+        flush();
+    }
+    ```
+
 === "Breaks"
 
+    **Case 1**
     ```rust
     // the sink
+    pub struct Sink;
+    ```
+
+    **Case 2**
+    ```rust
+    // ## two hashes is no form
+    pub struct Sink;
+    ```
+
+    **Case 3**
+    ```rust
+    // ###no space after the hashes
     pub struct Sink;
     ```
 
@@ -117,6 +151,14 @@ paths are absolute from the crate: `use crate::a::b`, never `use super::` — th
     use std::path::Path;
     ```
 
+    **Case 3**
+    ```rust
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+    }
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -127,5 +169,12 @@ paths are absolute from the crate: `use crate::a::b`, never `use super::` — th
     **Case 2**
     ```rust
     pub(crate) use super::engine::Sink;
+    ```
+
+    **Case 3**
+    ```rust
+    mod engine {
+        use super::Sink;
+    }
     ```
 

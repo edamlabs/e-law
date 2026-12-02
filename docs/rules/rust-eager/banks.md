@@ -16,8 +16,24 @@ no `println!`, `print!`, `eprintln!`, `eprint!` or `dbg!` in library code: an ev
 
 === "Passes"
 
+    **Case 1**
     ```rust
     fn run(out: &mut dyn std::io::Write) -> std::io::Result<()> { writeln!(out, "done") }
+    ```
+
+    **Case 2**
+    ```rust title="crates/a/src/main.rs"
+    fn main() { println!("done"); }
+    ```
+
+    **Case 3**
+    ```rust title="crates/a/src/bin/tool.rs"
+    fn main() { eprintln!("done"); }
+    ```
+
+    **Case 4**
+    ```rust title="crates/a/build.rs"
+    fn main() { println!("cargo:rerun-if-changed=build.rs"); }
     ```
 
 === "Breaks"

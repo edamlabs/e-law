@@ -117,7 +117,7 @@
 
 - id: banks.no-inline-sql
   formerly: [bank-sql-inline]
-  message: "SQL outside its bank: a statement is a member of the consumer's statement enum (query.py), with its description and parameter types"
+  message: "SQL or SPARQL outside its bank: a statement is a member of the consumer's statement enum (query.py), with its description and parameter types"
   tags: {law: "26", set: BANKS, principle: Expressive}
   scope:
     include: ["**/*.py"]
@@ -130,7 +130,7 @@
         - kind: concatenated_string
         - kind: string
           not: {inside: {kind: concatenated_string}}
-      regex: '(?s)^[rbuRBUfF]*["'']+\s*(SELECT\s+(\d|.+[\s"'']FROM\s)|INSERT\s+INTO\s|UPDATE\s+\S+\s+SET\s|DELETE\s+FROM\s|CREATE\s+(TABLE|INDEX|SCHEMA|EXTENSION)\b|ALTER\s+TABLE\s|DROP\s+(TABLE|SCHEMA|INDEX)\b|TRUNCATE\s|WITH\s+\w+\s+AS\s*\()'
+      regex: '(?s)^[rbuRBUfF]*["'']+\s*(SELECT\s+(\d|.+[\s"'']FROM\s)|INSERT\s+INTO\s|UPDATE\s+\S+\s+SET\s|DELETE\s+FROM\s|CREATE\s+(TABLE|INDEX|SCHEMA|EXTENSION)\b|ALTER\s+TABLE\s|DROP\s+(TABLE|SCHEMA|INDEX)\b|TRUNCATE\s|WITH\s+\w+\s+AS\s*\(|PREFIX\s+\w*:\s*<|SELECT\s+(DISTINCT\s+|REDUCED\s+)?[?*$(].*?\{|CONSTRUCT\s*\{|DESCRIBE\s+[?<]|ASK\s*\{|INSERT\s+DATA\s*\{|DELETE\s+(DATA|WHERE)\s*\{)'
   fix: {safety: none, reason: "the member's name, description and parameter types are written by hand, and an f-string has to become parameters"}
   cases:
     valid:
@@ -140,6 +140,9 @@
       - "x = 'SELECT is a keyword'"
     invalid:
       - "q = 'SELECT 1'"
+      - "q = 'PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:p ?o }'"
+      - "q = 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }'"
+      - "q = (\n    'ASK { ?s ?p ?o '\n    '}'\n)\n"
       - "q = f'DELETE FROM t WHERE id = {i}'"
       - "q = (\n    'SELECT a '\n    'FROM t'\n)\n"
 
@@ -160,11 +163,15 @@
       not: {regex: '/'}
     constraints:
       F: {regex: '^(compile|search|match|fullmatch|findall|finditer|sub|split)$'}
-      PAT: {regex: '(?is).*?([^\W\d_]{4,}[^|]*\|){2,}'}
+      PAT:
+        all:
+          - regex: '(?is).*?([^\W\d_]{4,}[^|]*\|){2,}'
+          - not: {regex: '(SELECT|WHERE|PREFIX|CONSTRUCT|DESCRIBE|OPTIONAL|FILTER)'}
   fix: {safety: none, reason: "the bank member needs its label, language, hits and misses, which the pattern does not carry"}
   cases:
     valid:
       - "SLOT = re.compile(r'\\{(\\w+)\\}')"
+      - "PROJECTION = re.compile(r'\\bSELECT\\s+(?:DISTINCT\\s+|REDUCED\\s+)?(.*?)(?:\\bWHERE\\b|\\{)', re.IGNORECASE | re.DOTALL)"
       - "SKIP = re.compile(r'(?:^|/)(?:tests?/resources|fixtures?|vendor)|node_modules|site-packages')"
     invalid:
       - "HELLO = re.compile(r'hola|buenas|saludos', re.I)"
@@ -190,10 +197,13 @@
         any:
           - inside: {kind: class_definition, has: {field: superclasses, regex: 'Enum'}, stopBy: end}
           - has: {field: right, regex: '^\(?\s*[rbu]*["'']\s*\|'}
+          - has: {field: right, regex: '(?s)^\(?\s*[rbu]*["'']+\s*(PREFIX\s+\w*:\s*<|SELECT\s+(DISTINCT\s+|REDUCED\s+)?[?*$(].*?\{|CONSTRUCT\s*\{|DESCRIBE\s+[?<]|ASK\s*\{|INSERT\s+DATA\s*\{|DELETE\s+(DATA|WHERE)\s*\{)'}
   fix: {safety: none, reason: "the bank, its language key and its version are the project's to choose"}
   cases:
     valid:
       - "LABEL = 'a short line'"
+      - "EVIDENCE = 'PREFIX ex: <http://example.org/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s ex:kind ex:Thing . ?s ex:name ?n . ?s ex:made ?m . ?m ex:by ?b . ?b ex:name ?bn . ?s ex:part ?q . ?q ex:name ?qn . ?q ex:kind ex:Part . ?q ex:of ?s . ?s ex:seen ?w . ?w ex:at ?t . }'"
+      - "TOUCHED = (\n    'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o . ?s ex:kind ex:Thing . ?s ex:name ?n . ?s ex:made ?m . ?m ex:by ?b . '\n    '?b ex:name ?bn . ?s ex:part ?q . ?q ex:name ?qn . ?q ex:kind ex:Part . ?q ex:of ?s . ?s ex:seen ?w . ?w ex:at ?t . }'\n)\n"
       - "class Query(Base, Enum):\n    PROMPT = 'word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word'\n"
       - "ARGV = ('env', '-i', 'a=b', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word', 'word')"
       - "TABLE = '| Lens | Findings | Candidates | Proposals | Causes | Open | a | b | c | d | e | f | g | h | i | j | k | l | m | n | o | p | q | r | s | t | u | v | w | x | y | z | a | b | c | d | e | f | g | h | i |'"
@@ -379,7 +389,12 @@
         - kind: attribute
           regex: '^os\.(environ|getenv)$'
           not:
-            inside: {any: [{kind: argument_list}, {kind: keyword_argument}, {kind: dictionary_splat}]}
+            inside:
+              any:
+                - kind: argument_list
+                - kind: keyword_argument
+                - kind: dictionary_splat
+                - {kind: binary_operator, regex: '^os\.environ\s*\||\|\s*os\.environ$'}
         - kind: import_from_statement
           regex: '^from os import .*\b(environ|getenv)\b'
   fix: {safety: none, reason: "the setting that replaces the environment read, and where it is declared, is the author's"}
@@ -389,6 +404,10 @@
         code: "import os\n\nhome = os.path.expanduser('~')\n"
       - path: src/pkg/runtime/deps.py
         code: "import os\n\nprovider = HouseProvider(os.environ)\nagent = Agent(environ=os.environ)\nshell = Shell({**os.environ, 'A': '1'})\n"
+      - path: src/pkg/adapters/workspace.py
+        code: "import asyncio\nimport os\n\nasync def run():\n    return await asyncio.create_subprocess_exec('git', env=os.environ | {'GIT_TERMINAL_PROMPT': '0'})\n"
+      - path: src/pkg/adapters/workspace.py
+        code: "import os\n\nenv = {'A': '1'} | os.environ\n"
     invalid:
       - path: src/pkg/api/routes.py
         code: "import os\n\nhome = os.environ['HOME']\n"
