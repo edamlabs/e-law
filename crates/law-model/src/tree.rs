@@ -92,6 +92,16 @@ pub struct Crowd {
     pub beside: Vec<String>,
 }
 
+/// The companion a promotion moves, and the share of categories past which it moves.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Promote {
+    /// The companion's stem: `ports`.
+    pub companion: String,
+    /// The share of categories, in percent, past which it is promoted.
+    pub percent: u32,
+}
+
 /// The classes a twin check reads.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -212,20 +222,27 @@ pub struct TreeSpec {
     /// `base.py` in its directory or above it, nor of a library. A class whose line breaks proves nothing and is
     /// left; a Protocol is a port itself; the modules named in `beside` are not read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ported: Option<Ported>,
+    pub ported: Option<Box<Ported>>,
     /// Whether a provider must descend from its category's capability port, a finding at each that does not: a class
     /// ending in the nature's suffix (`Driver` under `drivers/`, `Adapter` under `adapters/`) in a category folder
     /// (`providers/drivers/<category>/…`) whose line reaches no class of `<ports>/<category>.py` or of a module under
     /// `<ports>/<category>/`. A lifecycle base alone does not meet it; a category with no port module, a broken line
     /// and the modules named in `beside` are not judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capability: Option<Capability>,
+    pub capability: Option<Box<Capability>>,
     /// Whether two classes of a directory whose bodies read the same but for their name are a finding, at each: one
     /// class written twice, its body owed to a `base.py`. A body is read as its tokens, docstrings and comments out
     /// and the class's own name made one word; only a class with a method beyond the dunders and at least `least`
     /// tokens is read, and the modules named in `beside` are not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub twin: Option<Twin>,
+    pub twin: Option<Box<Twin>>,
+    /// Whether a companion is promoted, judged at the root of an infrastructure (`logic/`, `api/`): when more than
+    /// `percent` of its categories (its folders, `ports/` aside) hold the companion at any depth or an entity bearing
+    /// the category's surname, the companion leaves them for `<root>/<companion>/<category>.py`, and any left under a
+    /// category is a finding; a promoted module with no category of its name is one too; at or below `percent` both
+    /// forms stand, never mixed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promote: Option<Box<Promote>>,
     /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
     /// (its companions) and dunder files not counted, nor its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]

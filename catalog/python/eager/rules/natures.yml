@@ -2586,3 +2586,44 @@
           src/pkg/ports/providers/base.py: "from typing import Protocol\n\n\nclass LifecycleProviderPort(Protocol): ...\n"
           src/pkg/ports/providers/document.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass IpidPort(LifecycleProviderPort): ...\n"
           src/pkg/providers/drivers/document/ipid/driver.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass FilesIpidDriver(LifecycleProviderPort): ...\n"
+- id: natures.companion-promotion
+  message: "ports is one a main entity: a companion is right by default, but when more than 80% of an infrastructure's categories (the folders right under logic/ or api/) hold a ports.py at any depth or an entity that needs one, ports leaves them and opens as the infrastructure's own entity, `<infra>/ports/<category>.py`, one module a category — the root's form (`ports/{engines,processors}.py`); models and bank stay companions at the depth they serve; at or under 80% both forms stand, never mixed"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic", "src/*/api"]
+    promote: {companion: ports, percent: 80}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "the move merges each category's Protocols into one module and rewrites their importers; not built yet"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/ports/agents.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/ports/tools.py: "from typing import Protocol\n\n\nclass ToolPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/tools/find.py: "class FindTool:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/agents/models.py: "class Reply: ...\n"
+      - files:
+          src/pkg/logic/agents/ports.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/cards/models.py: "class Piece: ...\n"
+          src/pkg/logic/domains/models.py: "class Quote: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/agents/ports.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/tools/show/ports.py: "from typing import Protocol\n\n\nclass ToolPort(Protocol): ...\n"
+          src/pkg/logic/graphs/aivo.py: "class AivoGraph:\n    def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/ports/agents.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/ports/billing.py: "from typing import Protocol\n\n\nclass BillPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/ports/agents.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    def run(self) -> None: ...\n"
+          src/pkg/logic/tools/ports.py: "from typing import Protocol\n\n\nclass ToolPort(Protocol): ...\n"
+          src/pkg/logic/cards/models.py: "class Piece: ...\n"
+          src/pkg/logic/domains/models.py: "class Quote: ...\n"
+          src/pkg/logic/forms/models.py: "class Form: ...\n"

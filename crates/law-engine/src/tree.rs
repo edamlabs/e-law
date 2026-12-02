@@ -389,6 +389,111 @@ impl TreeRule {
             });
     }
 
+    /// The Python modules under a directory, at any depth, their paths from `root`.
+    fn modules(root: &Path, dir: &Path) -> Vec<PathBuf> {
+        fs::read_dir(root.join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let path = dir.join(&name);
+                match entry.file_type() {
+                    Ok(kind) if kind.is_dir() && name != SKIPPED => Self::modules(root, &path),
+                    Ok(_) if name.ends_with(PYTHON) => vec![path],
+                    _ => Vec::new(),
+                }
+            })
+            .collect()
+    }
+
+    /// Whether a category asks for the companion: it holds one at any depth, or a class with conduct bearing its
+    /// surname.
+    fn asks(root: &Path, category: &Path, stem: &str) -> bool {
+        let surname = Self::surnames(Path::new(category.file_name().unwrap_or_default()));
+        let module = format!("{stem}{PYTHON}");
+        Self::modules(root, category).iter().any(|path| {
+            path.file_name().is_some_and(|name| name == module.as_str())
+                || fs::read_to_string(root.join(path)).is_ok_and(|text| {
+                    Outline::new(path, &SupportLang::Python.ast_grep(text).root())
+                        .classes
+                        .values()
+                        .filter(|class| class.methods.iter().any(|method| !method.name.starts_with(DUNDER)))
+                        .any(|class| {
+                            surname
+                                .iter()
+                                .any(|word| class.name.len() > word.len() && class.name.ends_with(word.as_str()))
+                        })
+                })
+        })
+    }
+
+    /// A companion promoted out of the categories of an infrastructure's root, or mixed in both forms.
+    fn promoted(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        let Some(promote) = &self.spec.promote else {
+            return;
+        };
+        let companion = format!("{}/", promote.companion);
+        let module = format!("{}{PYTHON}", promote.companion);
+        let categories: Vec<&str> = entries
+            .iter()
+            .filter(|entry| *entry != &companion)
+            .filter_map(|entry| entry.strip_suffix('/'))
+            .collect();
+        if categories.is_empty() {
+            return;
+        }
+        let asking = categories
+            .iter()
+            .filter(|category| Self::asks(root, &dir.join(category), &promote.companion))
+            .count();
+        let forced = asking * 100 > categories.len() * usize::try_from(promote.percent).unwrap_or(usize::MAX);
+        let home = dir.join(&promote.companion);
+        let opened = root.join(&home).is_dir();
+        let left: Vec<PathBuf> = categories
+            .iter()
+            .flat_map(|category| Self::modules(root, &dir.join(category)))
+            .filter(|path| path.file_name().is_some_and(|name| name == module.as_str()))
+            .collect();
+        let why = if forced {
+            format!("{asking} of {} categories ask for {module}: promoted", categories.len())
+        } else {
+            format!("{} is open beside it: one form, never both", home.display())
+        };
+        left.iter().filter(|_| forced || opened).for_each(|path| {
+            let category = path.strip_prefix(dir).ok().and_then(|rest| rest.components().next());
+            let to = category.map_or_else(String::new, |part| {
+                home.join(format!("{}{PYTHON}", part.as_os_str().to_string_lossy()))
+                    .display()
+                    .to_string()
+            });
+            let detail = format!("{why}, it goes to {to}");
+            sink.report(&self.rule, path, Sink::origin(), Some(&detail), None);
+        });
+        fs::read_dir(root.join(&home))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| name.strip_suffix(PYTHON))
+                    .map(str::to_owned)
+            })
+            .filter(|stem| !stem.starts_with(DUNDER) && !categories.contains(&stem.as_str()))
+            .for_each(|stem| {
+                let detail = format!("{stem}{PYTHON} serves no category: {} has no {stem}/", dir.display());
+                sink.report(
+                    &self.rule,
+                    &home.join(format!("{stem}{PYTHON}")),
+                    Sink::origin(),
+                    Some(&detail),
+                    None,
+                );
+            });
+    }
+
     /// The classes of a directory written twice: the same body but for their name, each a finding naming the other.
     fn twinned(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
         let Some(twin) = &self.spec.twin else {
@@ -568,6 +673,7 @@ impl TreeRule {
         self.ported(root, dir, entries, ancestry, sink);
         self.capable(root, dir, entries, ancestry, sink);
         self.twinned(root, dir, entries, sink);
+        self.promoted(root, dir, entries, sink);
         self.spec.units.iter().for_each(|fold| {
             Folding(fold)
                 .judge(root, dir, entries)
