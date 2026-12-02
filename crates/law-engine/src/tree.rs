@@ -23,6 +23,11 @@ const PYTHON: &str = ".py";
 const BASE: &str = "base.py";
 const DUNDER: &str = "__";
 const IES: &str = "ies";
+const PROVIDERS: &str = "providers";
+const DRIVERS: &str = "drivers";
+const ADAPTERS: &str = "adapters";
+const DRIVER: &str = "Driver";
+const ADAPTER: &str = "Adapter";
 const PORTS: &str = "ports";
 const PORTS_MODULE: &str = "ports.py";
 const PROTOCOL: &str = "Protocol";
@@ -316,6 +321,73 @@ impl TreeRule {
         )
     }
 
+    /// The nature's suffix and the category of a provider directory: `src/pkg/providers/drivers/store/…` gives
+    /// `Driver`, `store`, and the package's root `src/pkg`.
+    fn natured(dir: &Path) -> Option<(&'static str, String, PathBuf)> {
+        let parts: Vec<&str> = dir.components().filter_map(|part| part.as_os_str().to_str()).collect();
+        let at = parts.iter().position(|part| *part == PROVIDERS)?;
+        let suffix = match *parts.get(at + 1)? {
+            DRIVERS => DRIVER,
+            ADAPTERS => ADAPTER,
+            _ => return None,
+        };
+        let category = (*parts.get(at + 2)?).to_owned();
+        Some((suffix, category, parts[..at].iter().collect()))
+    }
+
+    /// The providers of a directory that descend from no capability port of their category.
+    fn capable(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
+        let Some(capability) = &self.spec.capability else {
+            return;
+        };
+        let Some((suffix, category, package)) = Self::natured(dir) else {
+            return;
+        };
+        let ports = package.join(&capability.ports);
+        let module = ports.join(format!("{category}{PYTHON}"));
+        if !root.join(&module).is_file() && !root.join(ports.join(&category)).is_dir() {
+            return;
+        }
+        // A capability port may come from a library: its path, wherever its root, ends in the same tail.
+        let tail = capability.ports.join(format!("{category}{PYTHON}"));
+        let stem = capability.ports.join(&category);
+        let depth = stem.components().count();
+        entries
+            .iter()
+            .filter_map(|entry| entry.strip_suffix(PYTHON).map(|stem| (entry, stem)))
+            .filter(|(_, stem)| !stem.starts_with(DUNDER) && !capability.beside.iter().any(|kept| kept == stem))
+            .for_each(|(entry, _)| {
+                let path = dir.join(entry);
+                let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
+                let outline = Arc::new(Outline::new(&path, &SupportLang::Python.ast_grep(text).root()));
+                outline
+                    .classes
+                    .values()
+                    .filter(|class| class.name.ends_with(suffix))
+                    .filter(|class| {
+                        ancestry.of(&outline, class).is_ok_and(|line| {
+                            !line.ancestors.iter().any(|ancestor| {
+                                let path = &ancestor.outline.path;
+                                path.ends_with(&tail)
+                                    || path
+                                        .components()
+                                        .collect::<Vec<_>>()
+                                        .windows(depth)
+                                        .any(|run| run.iter().collect::<PathBuf>() == stem)
+                            })
+                        })
+                    })
+                    .for_each(|class| {
+                        let detail = format!(
+                            "{} meets no {category} port by descent: subclass the capability port of {}",
+                            class.name,
+                            module.display()
+                        );
+                        sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
+                    });
+            });
+    }
+
     /// The entities of a directory that descend from no contract of their category.
     fn ported(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
         let Some(ported) = &self.spec.ported else {
@@ -448,6 +520,7 @@ impl TreeRule {
         self.crowded(dir, entries, sink);
         self.thin(root, dir, entries, ancestry, sink);
         self.ported(root, dir, entries, ancestry, sink);
+        self.capable(root, dir, entries, ancestry, sink);
         self.spec.units.iter().for_each(|fold| {
             Folding(fold)
                 .judge(root, dir, entries)

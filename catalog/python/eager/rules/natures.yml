@@ -2561,3 +2561,28 @@
       - files:
           src/pkg/logic/graphs/helper.py: "class Helper: ...\n"
           src/pkg/logic/graphs/aivo.py: "from pkg.logic.graphs.helper import Helper\n\n\nclass AivoGraph(Helper):\n    def run(self) -> None: ...\n"
+- id: natures.provider-port
+  message: "a provider descends from the capability port it meets: a driver of `providers/drivers/<category>/` or an adapter of `providers/adapters/<category>/` subclasses a port of `ports/providers/<category>.py` (or of `ports/providers/<category>/`) — the lifecycle base alone (`LifecycleProviderPort`) says how it lives, never what it offers: `FilesIpidDriver(IpidPort)`"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/providers/drivers/**", "src/*/providers/adapters/**"]
+    capability: {ports: ports/providers, beside: [base, models, ports, bank, wires, vendor, auth, handle, nodes]}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "which capability port the provider meets is the author's to name"}
+  cases:
+    valid:
+      - files:
+          src/pkg/ports/providers/base.py: "from typing import Protocol\n\n\nclass LifecycleProviderPort(Protocol): ...\n"
+          src/pkg/ports/providers/document.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass IpidPort(LifecycleProviderPort): ...\n"
+          src/pkg/providers/drivers/document/ipid/driver.py: "from pkg.ports.providers.document import IpidPort\n\n\nclass FilesIpidDriver(IpidPort): ...\n"
+      - files:
+          src/pkg/ports/providers/base.py: "from typing import Protocol\n\n\nclass LifecycleProviderPort(Protocol): ...\n"
+          src/pkg/providers/drivers/http/client.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass HTTPDriver(LifecycleProviderPort): ...\n"
+    invalid:
+      - files:
+          src/pkg/ports/providers/base.py: "from typing import Protocol\n\n\nclass LifecycleProviderPort(Protocol): ...\n"
+          src/pkg/ports/providers/document.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass IpidPort(LifecycleProviderPort): ...\n"
+          src/pkg/providers/drivers/document/ipid/driver.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass FilesIpidDriver(LifecycleProviderPort): ...\n"

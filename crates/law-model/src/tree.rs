@@ -92,6 +92,17 @@ pub struct Crowd {
     pub beside: Vec<String>,
 }
 
+/// Where a provider's capability ports live, and the modules a capability check does not read.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Capability {
+    /// The folder of the capability ports under the package, `ports/providers`.
+    pub ports: PathBuf,
+    /// The stems not read: a family's `base`, the companions.
+    #[serde(default)]
+    pub beside: Vec<String>,
+}
+
 /// The modules of a directory an entity-port check does not read: the companions that hold no entity.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -191,6 +202,13 @@ pub struct TreeSpec {
     /// left; a Protocol is a port itself; the modules named in `beside` are not read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ported: Option<Ported>,
+    /// Whether a provider must descend from its category's capability port, a finding at each that does not: a class
+    /// ending in the nature's suffix (`Driver` under `drivers/`, `Adapter` under `adapters/`) in a category folder
+    /// (`providers/drivers/<category>/…`) whose line reaches no class of `<ports>/<category>.py` or of a module under
+    /// `<ports>/<category>/`. A lifecycle base alone does not meet it; a category with no port module, a broken line
+    /// and the modules named in `beside` are not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability: Option<Capability>,
     /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
     /// (its companions) and dunder files not counted, nor its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
