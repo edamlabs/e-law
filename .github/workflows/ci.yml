@@ -39,3 +39,13 @@ jobs:
         run: make check 2>&1 | tee gate.log
       - name: No skipped proof
         run: "! grep -E '^SKIP: (ruff|ty|tach|uv-managed python)' gate.log"
+
+  windows:
+    name: builds on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: cargo build -p law-cli --bin law --locked
