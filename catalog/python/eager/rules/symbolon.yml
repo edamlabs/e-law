@@ -658,11 +658,11 @@
           src/pkg/logic/middlewares/introspection/runner.py: "from pkg.logic.middlewares.introspection.ports import CheckPort\n\n\nclass Run:\n    check: CheckPort\n"
 
 - id: symbolon.protocol-home
-  message: "a Protocol always lives in a ports module, wherever it sits — the project's `ports/`, a package's `ports.py`, a mirror's `ports.py` (`api/lifespan/providers/ports.py`): a Protocol in `base.py`, `models.py` or an entity's module is a shape hidden where no one looks for it"
+  message: "a Protocol always lives in a ports module, wherever it sits — the project's `ports/`, a package's `ports.py`, a mirror's `ports.py` (`api/lifespan/providers/ports.py`): a Protocol in `base.py`, `models.py` or an entity's module is a shape hidden where no one looks for it; `infra/` and `ops/` keep theirs beside their only reader — an op is an ephemeral, agnostic tool, its Protocol the shape of what it takes, no port of the app"
   tags: {law: "9", set: SYMBOLON, principle: Expressive}
   scope:
     include: ["src/**/*.py"]
-    exclude: ["src/**/ports.py", "src/*/ports/**", "src/*/logic/ports/**", "src/*/api/ports/**", "src/*/infra/**"]
+    exclude: ["src/**/ports.py", "src/*/ports/**", "src/*/logic/ports/**", "src/*/api/ports/**", "src/*/infra/**", "src/*/ops/**"]
   severity: error
   check:
     engine: pattern
@@ -672,6 +672,8 @@
   fix: {safety: none, reason: "the Protocol moves to the ports module beside its readers and every importer follows; which ports module is the author's to say"}
   cases:
     valid:
+      - path: src/pkg/ops/crypto.py
+        code: "from typing import Protocol\n\n\nclass CryptoConfig(Protocol):\n    key: bytes\n\n\ndef crypto_seal(text: str, config: CryptoConfig) -> bytes: ...\n"
       - path: src/pkg/logic/ports/agents.py
         code: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
       - path: src/pkg/api/lifespan/providers/ports.py

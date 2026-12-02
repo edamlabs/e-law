@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-02
+
+### Changed
+
+- `symbolon.protocol-home` lets `ops/` keep a Protocol beside its only reader, as `infra/` does: an op is an ephemeral,
+  agnostic tool, and its Protocol is the shape of what it takes, not a port of the app.
+
 ## [0.5.3] - 2026-12-02
 
 The eager catalog covers every structure gate a consumer retired for e-law: 237 rules, 1175 cases.
@@ -78,7 +85,8 @@ The first release meant to be installed and kept: `uv tool install 'e-law[python
 - A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
 - No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
 
-[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/edamlabs/e-law/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/edamlabs/e-law/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/edamlabs/e-law/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/edamlabs/e-law/compare/v0.5.0...v0.5.1
