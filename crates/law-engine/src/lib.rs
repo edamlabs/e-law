@@ -62,7 +62,7 @@ pub use members::{MembersEngine, MembersRule};
 pub use metric::{MetricEngine, MetricRule};
 pub use noqa::Noqa;
 pub use parity::{ParityEngine, ParityRule};
-pub use pattern::{PatternEngine, PatternRule};
+pub use pattern::{Covering, PatternEngine, PatternRule};
 pub use pragma::{Form, Pragma, PragmaEngine};
 pub use profile::{ProfileEngine, ProfileRule};
 pub use relocate::ALSO;

@@ -11,7 +11,12 @@
     rule:
       kind: comment
       not:
-        regex: '^(#+|#{5} .+ #{5}|### \S.*|#!.*|# ?(noqa|type: ?ignore|ty: ?ignore|fmt: ?(skip|off|on)|nosec|nosemgrep|[aA]st-grep-ignore|law: ?ignore|gitleaks: ?allow|pragma)\b.*)$'
+        any:
+          - regex: '^(#+|#{5} .+ #{5}|### \S.*|#!.*|# ?(noqa|type: ?ignore|ty: ?ignore|fmt: ?(skip|off|on)|nosec|nosemgrep|[aA]st-grep-ignore|law: ?ignore|gitleaks: ?allow|pragma)\b.*)$'
+          - regex: '^# ///( [a-z][\w-]*)?$'
+          - all:
+              - follows: {kind: comment, regex: '^# /// [a-z][\w-]*$', stopBy: {not: {kind: comment}}}
+              - precedes: {kind: comment, regex: '^# ///$', stopBy: {not: {kind: comment}}}
   fix: {safety: none, reason: "a chatty comment is either deleted or rewritten as a reason, and only its author knows which"}
   cases:
     valid:
@@ -29,8 +34,18 @@
       - "x = 1  # type: ignore[assignment]"
       - path: tests/resources/sample/src/app.py
         code: "from wreq import Client  # the transport\n"
+      - |
+        # /// script
+        # requires-python = ">=3.12"
+        # dependencies = [
+        #   "uv",
+        # ]
+        # ///
+        import sys
     invalid:
       - "# a chatty comment"
+      - "# note\n# /// script\n# x = 1\n# ///\n# a chatty comment after the block\n"
+      - "# /// script\n# x = 1\nimport sys\n# a chatty comment\n"
       - "x = 1  # explains the obvious"
       - "## half a section"
 
@@ -46,6 +61,18 @@
     engine: pattern
     rule:
       kind: function_definition
+      not:
+        all:
+          - has: {field: name, pattern: $NAME}
+          - inside:
+              kind: module
+              has:
+                kind: expression_statement
+                has:
+                  kind: assignment
+                  all:
+                    - has: {field: type, regex: 'Final'}
+                    - has: {field: right, has: {pattern: $NAME, stopBy: end}}
       any:
         - inside: {kind: module}
         - inside:
@@ -71,10 +98,12 @@
         code: "async def archive_find(query: str) -> str: ...\n"
       - path: src/pkg/worker/jobs.py
         code: "async def ingest(job: Job) -> None: ...\n"
+      - "def body_json(x): ...\n\ndef body_ndjson(x): ...\n\nBODIES: Final[Mapping[str, Callable]] = MappingProxyType({'json': body_json, 'ndjson': body_ndjson})\n"
     invalid:
       - "def helper(): ..."
       - "async def fetch(): ..."
       - "@cache\ndef helper(): ...\n"
+      - "@cache\ndef helper(): ...\n\nTABLE: Final = MappingProxyType({'a': other})\n"
 
 - id: ost.no-loose-private
   formerly: [private-function]
@@ -90,12 +119,16 @@
       has: {field: name, regex: '^_'}
       any:
         - inside: {kind: module}
-        - inside: {kind: decorated_definition, inside: {kind: module}}
+        - inside:
+            kind: decorated_definition
+            inside: {kind: module}
+            not: {has: {kind: decorator, regex: '^@(ovld|dispatch|singledispatch|\w+\.register)\b'}}
   fix: {safety: none, reason: "the helper moves into the class whose public it serves, and only the call graph and its author can name that class"}
   cases:
     valid:
       - "def text_clean(): ..."
       - "class A:\n    def _run_fetch(self): ...\n"
+      - "@singledispatch\ndef _leaf(value): ...\n\n@_leaf.register(int)\ndef _leaf_int(value: int): ...\n"
     invalid:
       - "def _helper(): ..."
       - "@cache\ndef _helper(): ...\n"
@@ -842,12 +875,19 @@
       - "class _Hidden:\n    x: int = 1\n\n    \"\"\"Not first.\"\"\"\n"
 
 - id: ost.method-docstring
-  message: "every public method says what it does: it has a docstring (an `@overload` and a setter are exempt)"
+  message: "every public method says what it does: it has a docstring (an `@overload`, a setter and a `Protocol` stub whose body is `...` are exempt: its class documents it)"
   tags: {law: "1", set: OST, principle: Rooted}
   scope:
     include: ["src/**/*.py", "scripts/**/*.py"]
   severity: error
-  check: {engine: ruff, code: D102}
+  check:
+    engine: ruff
+    code: D102
+    exempt:
+      rule:
+        kind: function_definition
+        inside: {kind: class_definition, has: {field: superclasses, regex: '\bProtocol\b'}, stopBy: end}
+        has: {field: body, kind: block, regex: '^\.\.\.$'}
   fix: {safety: none, reason: "a docstring is its author's: only they know what the method does"}
   cases:
     valid:
@@ -874,8 +914,19 @@
 
             @size.setter
             def size(self, value: int) -> None: ...
+      - |
+        from typing import Protocol
+
+
+        class RunPort(Provider, Protocol):
+            """What runs."""
+
+            async def run(self, key: str) -> bytes: ...
+            def stop(self) -> None:
+                ...
     invalid:
       - "class A:\n    \"\"\"An A.\"\"\"\n\n    def run(self) -> None: ...\n"
+      - "class P(Protocol):\n    \"\"\"A P.\"\"\"\n\n    def run(self) -> int:\n        return 1\n"
 
 - id: ost.model-state-mirrors-tree
   message: "a layer's state branch in `models/` names only what exists in the tree it mirrors: each attribute of `<Dir>State` in `models/<layer>/<path>/state.py` is a module or a folder of `<layer>/<path>/`, never a ghost branch"

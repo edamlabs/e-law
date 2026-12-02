@@ -85,6 +85,20 @@ check: {engine: tach, code: UndeclaredDependency}
 
 Their findings take the rule's id, severity, levels and exceptions; their engines come with `e-law[python]`.
 
+A ruff rule may spare what ruff cannot: `exempt` is an ast-grep `rule`, and a diagnostic that starts inside a node it
+matches is no finding. `ost.method-docstring` spares a `Protocol` method whose body is `...` so:
+
+```yaml
+check:
+  engine: ruff
+  code: D102
+  exempt:
+    rule:
+      kind: function_definition
+      inside: {kind: class_definition, has: {field: superclasses, regex: '\bProtocol\b'}, stopBy: end}
+      has: {field: body, kind: block, regex: '^\.\.\.$'}
+```
+
 ## What reads which language
 
 | Engine | Python | Rust |
