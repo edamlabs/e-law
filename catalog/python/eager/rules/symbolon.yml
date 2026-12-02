@@ -592,10 +592,10 @@
       - "class Handle:\n    def __del__(self) -> None:\n        self.close()\n"
 
 - id: symbolon.port-suffix
-  message: "every port ends in Port — a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), and the base of a nature too (`EnginePort`, `ProcessorPort`, `ProviderPort`, never `Engine`): no base is exempt; rename the class and every import of it"
+  message: "every port ends in Port, in every ports module — the project's `ports/`, a package's or a category's `ports.py`: a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), the base of a nature (`EnginePort`, `ProcessorPort`, never `Engine`), an entity port and a need port of logic (`CheckPort`, `ClockPort`, never `Check` nor `MinuteView`): no base is exempt; rename the class and every import of it"
   tags: {law: "9", set: SYMBOLON, principle: Expressive}
   scope:
-    include: ["src/*/ports/**/*.py"]
+    include: ["src/**/ports/**/*.py", "src/**/ports.py"]
   severity: error
   check:
     engine: pattern
@@ -616,8 +616,12 @@
       - path: src/pkg/ports/database.py
         code: "from typing import Protocol\n\n\nclass DatabasePort(Protocol): ...\n\n\nclass Row:\n    id: int\n"
       - path: src/pkg/logic/minutes/ports.py
-        code: "from typing import Protocol\n\n\nclass MinuteView(Protocol): ...\n"
+        code: "from typing import Protocol\n\n\nclass MinutePort(Protocol): ...\n"
     invalid:
+      - path: src/pkg/logic/minutes/ports.py
+        code: "from typing import Protocol\n\n\nclass MinuteView(Protocol): ...\n"
+      - path: src/pkg/logic/middlewares/introspection/ports.py
+        code: "from typing import Protocol\n\n\nclass Check(Protocol): ...\n"
       - path: src/pkg/ports/database.py
         code: "from typing import Protocol\n\n\nclass Database(Protocol): ...\n"
       - path: src/pkg/ports/database.py
