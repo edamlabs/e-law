@@ -17,9 +17,9 @@ pub(crate) struct Absolute {
 
 impl Absolute {
     /// The package a file's relative imports resolve against: the file itself when a package's `__init__`, else the
-    /// package it sits in; none outside every source root.
+    /// package it sits in; none outside every source root, or where the name would not be writable.
     fn within(ancestry: &Ancestry, path: &Path) -> Option<String> {
-        let name = ancestry.named(path)?;
+        let name = ancestry.nearest(path)?;
         let init = path.file_stem().is_some_and(|stem| stem == PACKAGE);
         Some(if init {
             name
@@ -41,7 +41,7 @@ impl Absolute {
             .filter(|node| node.range().contains(&at))
             .find_map(|node| node.field(MODULE).filter(|module| module.kind() == RELATIVE))?;
         let written: String = module.text().split_whitespace().collect();
-        let base = Ancestry::anchored(&within, &written).filter(|base| !base.is_empty())?;
+        let base = Ancestry::anchored(&within, &written).filter(|base| !base.is_empty() && Ancestry::writable(base))?;
         Some(Edit::Replace {
             path: finding.path.clone(),
             bytes: module.range(),

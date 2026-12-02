@@ -570,7 +570,7 @@ impl Run {
             timings.push(Timing::new(GRAPH, started.elapsed()));
         }
         let mut used = self.ledger.unmarked();
-        let findings = self.ledger.apply(sink.findings, &mut used);
+        let findings = self.ledger.apply(sink.findings, &mut used, &read);
         let findings = self.ledger.silence(
             &sink.pragmas,
             &self.roster.native,

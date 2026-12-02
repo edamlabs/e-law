@@ -21,6 +21,11 @@ const OBJECT: &str = "object";
 const BUILTINS: &str = "builtins";
 const SRC: &str = "src";
 const SITE: &str = "site-packages";
+const KEYWORDS: [&str; 35] = [
+    "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del",
+    "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal",
+    "not", "or", "pass", "raise", "return", "try", "while", "with", "yield",
+];
 
 type Key = (PathBuf, String);
 type Module = Result<Arc<Outline>, Unresolved>;
@@ -238,6 +243,38 @@ impl Ancestry {
             .iter()
             .find_map(|root| path.strip_prefix(root).ok())
             .map(Self::dotted)
+    }
+
+    /// Whether every segment of a dotted name is an identifier the interpreter accepts: not a keyword, not starting
+    /// with a digit, letters, digits and underscores only.
+    pub(crate) fn writable(name: &str) -> bool {
+        name.split(DOT).filter(|part| !part.is_empty()).all(|part| {
+            !KEYWORDS.contains(&part)
+                && part
+                    .chars()
+                    .next()
+                    .is_some_and(|first| first.is_alphabetic() || first == '_')
+                && part.chars().all(|char| char.is_alphanumeric() || char == '_')
+        })
+    }
+
+    /// The dotted name a fix may write for the module at a path: by the nearest source root that holds it — the
+    /// deepest of the configured roots and the `src` directories on the way down to it, a nested project's own
+    /// included; none outside every root, or where a segment of the name is no identifier.
+    pub(crate) fn nearest(&self, path: &Path) -> Option<String> {
+        let nested = path
+            .ancestors()
+            .skip(1)
+            .filter(|dir| dir.file_name().is_some_and(|name| name == SRC));
+        self.roots
+            .iter()
+            .map(PathBuf::as_path)
+            .filter(|root| path.starts_with(root))
+            .chain(nested)
+            .max_by_key(|root| root.components().count())
+            .and_then(|root| path.strip_prefix(root).ok())
+            .map(Self::dotted)
+            .filter(|name| Self::writable(name))
     }
 
     /// The dotted name of a project module at a path from the project root itself, a package's `__init__` named as

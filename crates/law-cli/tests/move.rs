@@ -195,6 +195,59 @@ fn move_the_importers_in_every_root_are_rewritten_tests_too() -> Outcome {
 }
 
 #[test]
+fn move_the_mirrored_test_of_each_tier_goes_with_the_module() -> Outcome {
+    let project = world(&[
+        ("tests/unit/pkg/engines/test_cache_store.py", "u = 1\n"),
+        ("tests/integration/pkg/engines/test_cache_store.py", "i = 1\n"),
+        ("tests/unit/pkg/engines/test_other.py", "o = 1\n"),
+    ])?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(text(&project, "tests/unit/pkg/engines/cache/test_store.py")?, "u = 1\n");
+    assert_eq!(
+        text(&project, "tests/integration/pkg/engines/cache/test_store.py")?,
+        "i = 1\n"
+    );
+    assert!(
+        !project
+            .path()
+            .join("tests/unit/pkg/engines/test_cache_store.py")
+            .exists()
+    );
+    assert!(project.path().join("tests/unit/pkg/engines/test_other.py").exists());
+    Ok(())
+}
+
+#[test]
+fn move_a_mirrored_test_never_lands_on_a_file_that_exists() -> Outcome {
+    let project = world(&[
+        ("tests/unit/pkg/engines/test_cache_store.py", "u = 1\n"),
+        ("tests/unit/pkg/engines/cache/test_store.py", "kept = 1\n"),
+    ])?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "tests/unit/pkg/engines/cache/test_store.py")?,
+        "kept = 1\n"
+    );
+    assert_eq!(text(&project, "tests/unit/pkg/engines/test_cache_store.py")?, "u = 1\n");
+    Ok(())
+}
+
+#[test]
+fn move_the_tach_path_of_the_module_is_rewritten_exactly() -> Outcome {
+    let before = "[[modules]]\npath = \"pkg.engines.cache_store\"\ndepends_on = []\n\n[[modules]]\npath = \"pkg.app\"\ndepends_on = [{path = \"pkg.engines.cache_store\"}]\n\n[[modules]]\npath = \"pkg.engines.cache_store_two\"\ndepends_on = []\n";
+    let project = world(&[("tach.toml", before)])?;
+    let out = project.check(&BOTH)?;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        text(&project, "tach.toml")?,
+        "[[modules]]\npath = \"pkg.engines.cache.store\"\ndepends_on = []\n\n[[modules]]\npath = \"pkg.app\"\ndepends_on = [{path = \"pkg.engines.cache.store\"}]\n\n[[modules]]\npath = \"pkg.engines.cache_store_two\"\ndepends_on = []\n"
+    );
+    Ok(())
+}
+
+#[test]
 fn move_a_package_init_that_re_exports_the_module_follows() -> Outcome {
     let project = world(&[(
         "src/pkg/engines/__init__.py",

@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -44,6 +45,10 @@ const TESTS: &str = "tests";
 const TEST: &str = "test_";
 const CONFTEST: &str = "conftest.py";
 const FILE: &str = "__file__";
+const TACH: &str = "tach.toml";
+const PATH_KEY: &str = "path";
+const ASSIGN: char = '=';
+const QUOTE: char = '"';
 
 /// Why a module cannot be moved with every import of it rewritten exactly: the house writes no relative import, and
 /// the engine does not guess what one meant.
@@ -214,15 +219,20 @@ impl Relocating {
         })
     }
 
+    /// Where the folder at `dir` goes under `under`.
+    fn home(dir: &Path, under: &str) -> PathBuf {
+        let parent = dir.parent().unwrap_or_else(|| Path::new(""));
+        parent.join(under).join(dir.file_name().unwrap_or_default())
+    }
+
     /// Every module of the folder at `dir` and where it goes under `under`.
     fn nest(dir: &Path, under: &str, files: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
-        let parent = dir.parent().unwrap_or_else(|| Path::new(""));
-        let name = dir.file_name().unwrap_or_default();
+        let home = Self::home(dir, under);
         files
             .iter()
             .filter(|file| file.extension().is_some_and(|extension| extension == PYTHON))
             .filter_map(|file| file.strip_prefix(dir).ok().map(|inside| (file, inside)))
-            .map(|(file, inside)| (file.clone(), parent.join(under).join(name).join(inside)))
+            .map(|(file, inside)| (file.clone(), home.join(inside)))
             .collect()
     }
 
@@ -259,10 +269,16 @@ impl Relocating {
                 .then(|| (vec![path.to_owned()], relocation.fold(path)));
         }
         let moves = self.moves(path, relocation.files);
+        let folder = match &self.way {
+            Way::Nest(under) => relocation.tach(path, &Self::home(path, under)),
+            _ => Vec::new(),
+        };
         (!moves.is_empty()).then(|| {
             (
                 moves.iter().map(|(from, _)| from.clone()).collect(),
-                relocation.moves(&moves),
+                relocation
+                    .moves(&moves)
+                    .and_then(|edits| Relocation::pooled(edits.into_iter().chain(folder).collect())),
             )
         })
     }
@@ -562,8 +578,67 @@ impl<'a> Relocation<'a> {
         Ok(edits)
     }
 
+    /// The tests that mirror the module at `from`, under each tier of `tests/`, and where each goes with the module at
+    /// `to`: `tests/<tier>/<folders>/test_<name>.py`; one whose place is taken stays.
+    fn mirrored(&self, from: &Path, to: &Path) -> Vec<(PathBuf, PathBuf)> {
+        let shape = |path: &Path| -> Option<(PathBuf, String)> {
+            let name = self.ancestry.named(path)?;
+            let (dir, stem) = name.rsplit_once(DOT).unwrap_or(("", name.as_str()));
+            (!Self::testing(path) && stem != PACKAGE)
+                .then(|| (dir.split(DOT).collect(), format!("{TEST}{stem}.{PYTHON}")))
+        };
+        let (Some((old, was)), Some((new, now))) = (shape(from), shape(to)) else {
+            return Vec::new();
+        };
+        let tiers: BTreeSet<&OsStr> = self
+            .files
+            .iter()
+            .filter(|file| file.components().count() > 2)
+            .filter_map(|file| {
+                let mut parts = file.iter();
+                (parts.next()? == TESTS).then(|| parts.next()).flatten()
+            })
+            .collect();
+        tiers
+            .into_iter()
+            .map(|tier| {
+                let at = |dir: &Path, file: &str| Path::new(TESTS).join(tier).join(dir).join(file);
+                (at(&old, &was), at(&new, &now))
+            })
+            .filter(|(before, after)| before != after && self.files.contains(before) && !self.files.contains(after))
+            .collect()
+    }
+
+    /// The replacements that spell, in `tach.toml`, the module at `to` where a `path = "..."` names the one at `from`
+    /// whole, by any of its dotted names; the module's package, when both are folders.
+    pub(crate) fn tach(&self, from: &Path, to: &Path) -> Vec<Edit> {
+        let text = (self.read)(Path::new(TACH)).unwrap_or_default();
+        self.ancestry
+            .spellings(from)
+            .into_iter()
+            .filter_map(|name| self.ancestry.respelled(&name, from, to).map(|new| (name, new)))
+            .flat_map(|(name, new)| {
+                let quoted = format!("{QUOTE}{name}{QUOTE}");
+                text.match_indices(&quoted)
+                    .filter(|(at, _)| {
+                        text[..*at]
+                            .trim_end()
+                            .strip_suffix(ASSIGN)
+                            .is_some_and(|key| key.trim_end().ends_with(PATH_KEY))
+                    })
+                    .map(|(at, _)| Edit::Replace {
+                        path: PathBuf::from(TACH),
+                        bytes: at + 1..at + 1 + name.len(),
+                        text: new.clone(),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// The edits that move the module at `from` to `to` and rewrite, exactly, every import of it in the project and
-    /// every string that is its dotted name: the replacements, file by file, then the move.
+    /// every string that is its dotted name, its tests that mirror it moved with it and its `tach.toml` paths
+    /// respelled: the replacements, file by file, then the moves.
     pub(crate) fn edits(&self, from: &Path, to: &Path) -> Result<Vec<Edit>, Refusal> {
         let module = self
             .graph
@@ -605,10 +680,16 @@ impl<'a> Relocation<'a> {
                 })
             })
             .collect();
+        edits.extend(self.tach(from, to));
         edits.push(Edit::Move {
             from: from.to_owned(),
             to: to.to_owned(),
         });
+        edits.extend(
+            self.mirrored(from, to)
+                .into_iter()
+                .map(|(from, to)| Edit::Move { from, to }),
+        );
         Ok(edits)
     }
 }

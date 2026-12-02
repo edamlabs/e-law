@@ -136,22 +136,82 @@ fn exception_reserved_rules_cannot_be_silenced_by_an_exception() -> Outcome {
     Ok(())
 }
 
+const SYMBOLS: &str = "def run():\n    if a:\n        pass\n    elif b:\n        pass\n\n\nclass Box:\n    def open(self):\n        if a:\n            pass\n        elif b:\n            pass\n\n    def shut(self):\n        if a:\n            pass\n        elif b:\n            pass\n\n\n@wrap\ndef late():\n    if a:\n        pass\n    elif b:\n        pass\n";
+
+fn symbols(symbol: &str) -> Result<Project, Box<dyn std::error::Error>> {
+    let project = project(&exception(
+        "t.elif",
+        &format!("path = \"src/pkg/a.py\"\nsymbol = \"{symbol}\""),
+        None,
+    ))?;
+    project.file("src/pkg/a.py", SYMBOLS)?;
+    Ok(project)
+}
+
 #[test]
-fn exception_with_symbol_is_a_fault() -> Outcome {
-    let project = project(&exception("t.elif", "symbol = \"pkg.a.run\"", None))?;
-    let out = project.check(&[])?;
-    assert_eq!(out.code, 2);
-    assert_eq!(out.stdout, "");
-    assert_eq!(out.stderr, "exception to `t.elif`: `symbol` is not implemented\n");
+fn exception_symbol_drops_only_the_findings_inside_a_function() -> Outcome {
+    let out = symbols("run")?.check(&["src/pkg/a.py"])?;
+    assert!(!out.stdout.contains("a.py:4:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:12:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:18:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:26:"), "{}", out.stdout);
     Ok(())
 }
 
 #[test]
-fn exception_with_path_and_symbol_is_a_fault_too() -> Outcome {
-    let project = project(&exception("t.elif", "path = \"src/pkg/a.py\"\nsymbol = \"run\"", None))?;
+fn exception_symbol_drops_the_findings_inside_a_class() -> Outcome {
+    let out = symbols("Box")?.check(&["src/pkg/a.py"])?;
+    assert!(out.stdout.contains("a.py:4:"), "{}", out.stdout);
+    assert!(!out.stdout.contains("a.py:12:"), "{}", out.stdout);
+    assert!(!out.stdout.contains("a.py:18:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:26:"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn exception_symbol_drops_the_findings_inside_a_method() -> Outcome {
+    let out = symbols("Box.open")?.check(&["src/pkg/a.py"])?;
+    assert!(out.stdout.contains("a.py:4:"), "{}", out.stdout);
+    assert!(!out.stdout.contains("a.py:12:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:18:"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn exception_symbol_covers_a_decorated_definition() -> Outcome {
+    let out = symbols("late")?.check(&["src/pkg/a.py"])?;
+    assert!(!out.stdout.contains("a.py:26:"), "{}", out.stdout);
+    assert!(out.stdout.contains("a.py:4:"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn exception_symbol_naming_nothing_silences_nothing_and_is_unused() -> Outcome {
+    let out = symbols("ghost")?.check(&[])?;
+    assert!(
+        out.stdout
+            .contains("law.exception-unused the exception silences nothing"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("a.py:4:"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn exception_symbol_that_held_something_is_not_unused() -> Outcome {
+    let out = symbols("run")?.check(&[])?;
+    assert!(!out.stdout.contains("exception-unused"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn exception_with_symbol_but_no_path_is_a_fault() -> Outcome {
+    let project = project(&exception("t.elif", "symbol = \"pkg.a.run\"", None))?;
     let out = project.check(&[])?;
     assert_eq!(out.code, 2);
-    assert_eq!(out.stderr, "exception to `t.elif`: `symbol` is not implemented\n");
+    assert_eq!(out.stdout, "");
+    assert_eq!(out.stderr, "exception to `t.elif`: `symbol` needs a `path`\n");
     Ok(())
 }
 
