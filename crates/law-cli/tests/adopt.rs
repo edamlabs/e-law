@@ -102,3 +102,23 @@ fn adopt_exceptions_init_scaffolds_one_exception_per_unlicensed_pragma() -> Outc
     );
     Ok(())
 }
+
+#[test]
+fn adopt_exceptions_init_folds_the_pragmas_of_one_file_rule_and_reason_into_one_exception() -> Outcome {
+    let project = Project::new()?;
+    project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\n")?;
+    project.file(
+        "src/pkg/a.py",
+        "def run(a, b, c):\n    if a:\n        pass\n    ### a decision table nobody wrote down yet.\n    elif b:  # law: ignore[lexis.no-elif]\n        pass\n    ### a decision table nobody wrote down yet.\n    elif c:  # law: ignore[lexis.no-elif]\n        pass\n    ### a decision table nobody wrote down yet.\n    elif a:  # law: ignore[lexis.no-elif]\n        pass\n",
+    )?;
+    let out = project.run(&["exceptions", "init"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(
+        out.stdout.matches("rule = \"lexis.no-elif\"").count(),
+        1,
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("### 3 pragmas: lines 5, 8, 11\n"), "{}", out.stdout);
+    Ok(())
+}
