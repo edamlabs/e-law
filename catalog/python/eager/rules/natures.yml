@@ -2525,3 +2525,39 @@
         code: "import msgspec\n\n\nclass Answer(msgspec.Struct): ...\n"
       - path: src/pkg/logic/state/sale.py
         code: "from msgspec import json\n"
+- id: natures.entity-port
+  message: "an entity of logic/ descends from its category's contract: a class with conduct (a method beyond the dunders) bearing its category's surname (the folder in the singular: agents → Agent, checks → Check) subclasses a port of a ports module, the base of a base.py in its folder or above, or a library's base; meeting the port by shape alone is not enough — subclass it, and where it is missing create it in the category's ports.py or base.py"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic", "src/*/logic/**"]
+    ported: {beside: [ports, models, bank]}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "which port or base the entity takes, and creating it when missing, is design"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/agents/ports.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol):\n    async def run(self) -> None: ...\n"
+          src/pkg/logic/agents/base.py: "from pkg.logic.agents.ports import AgentPort\n\n\nclass LineAgent(AgentPort):\n    async def run(self) -> None: ...\n"
+          src/pkg/logic/agents/car.py: "from pkg.logic.agents.base import LineAgent\n\n\nclass CarAgent(LineAgent):\n    async def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/middlewares/introspection/ports.py: "from typing import Protocol\n\n\nclass CheckPort(Protocol):\n    def run(self) -> bool: ...\n"
+          src/pkg/logic/middlewares/introspection/checks/figures.py: "from pkg.logic.middlewares.introspection.ports import CheckPort\n\n\nclass FiguresCheck(CheckPort):\n    def run(self) -> bool: ...\n"
+      - files:
+          src/pkg/logic/cards/accept.py: "from pydantic import BaseModel\n\n\nclass AcceptCard(BaseModel):\n    def total(self) -> int: ...\n"
+      - files:
+          src/pkg/logic/agents/models.py: "class AgentReply:\n    def text(self) -> str: ...\n"
+          src/pkg/logic/agents/plain.py: "class Reply:\n    def text(self) -> str: ...\n"
+      - files:
+          src/pkg/logic/graphs/aivo.py: "from somelib import Graph\n\n\nclass AivoGraph(Graph):\n    def run(self) -> None: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/agents/car.py: "class CarAgent:\n    async def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/middlewares/introspection/ports.py: "from typing import Protocol\n\n\nclass CheckPort(Protocol):\n    def run(self) -> bool: ...\n"
+          src/pkg/logic/middlewares/introspection/checks/figures.py: "class FiguresCheck:\n    def run(self) -> bool: ...\n"
+      - files:
+          src/pkg/logic/graphs/helper.py: "class Helper: ...\n"
+          src/pkg/logic/graphs/aivo.py: "from pkg.logic.graphs.helper import Helper\n\n\nclass AivoGraph(Helper):\n    def run(self) -> None: ...\n"

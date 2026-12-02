@@ -92,6 +92,15 @@ pub struct Crowd {
     pub beside: Vec<String>,
 }
 
+/// The modules of a directory an entity-port check does not read: the companions that hold no entity.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Ported {
+    /// The stems not read.
+    #[serde(default)]
+    pub beside: Vec<String>,
+}
+
 /// When a module of a contract may hold several units — the strict tree folded: it is the twin of a module of the
 /// tree it mirrors (`models/<layer>/<path>/<stem>.py` beside `<layer>/<path>/<stem>.py`), its folder one unit a file
 /// would pass `part` files, it stays within `part` units and `lines` code lines, and each class sits under its own
@@ -175,6 +184,13 @@ pub struct TreeSpec {
     /// folded there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub thin: bool,
+    /// Whether an entity of a category must descend from its category's contract, a finding at each class that does
+    /// not: a class with a method of its own beyond the dunders, named with the surname of a folder it sits under (the
+    /// folder's name in the singular, `agents` → `Agent`), whose line reaches no class of a ports module, of a
+    /// `base.py` in its directory or above it, nor of a library. A class whose line breaks proves nothing and is
+    /// left; a Protocol is a port itself; the modules named in `beside` are not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ported: Option<Ported>,
     /// The most flat modules a directory holds before it is cut into kinds: its own `*.py`, the stems named in `beside`
     /// (its companions) and dunder files not counted, nor its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
