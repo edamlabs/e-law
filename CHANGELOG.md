@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-## [0.5.5] - 2026-12-02
+## [0.5.6] - 2026-12-02
+
+(0.5.5 was tagged on the wrong commit and never published.)
 
 ### Fixed
 
@@ -96,8 +98,8 @@ The first release meant to be installed and kept: `uv tool install 'e-law[python
 - A tach configuration warning on stderr (`ModuleNotFound`) is read as configuration, not as an unknown fault.
 - No macOS wheels: Linux x86_64 and aarch64 (manylinux 2_28) and the source distribution.
 
-[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.5...HEAD
-[0.5.5]: https://github.com/edamlabs/e-law/compare/v0.5.4...v0.5.5
+[Unreleased]: https://github.com/edamlabs/e-law/compare/v0.5.6...HEAD
+[0.5.6]: https://github.com/edamlabs/e-law/compare/v0.5.4...v0.5.6
 [0.5.4]: https://github.com/edamlabs/e-law/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/edamlabs/e-law/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/edamlabs/e-law/compare/v0.5.1...v0.5.2
