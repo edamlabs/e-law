@@ -306,7 +306,7 @@ impl Dividing<'_> {
         } else {
             homes.into_iter().collect()
         };
-        // The statements follow the order of the modules they import, as isort writes them.
+        // ### The statements follow the order of the modules they import, as isort writes them.
         needed.sort_by_key(|&home| self.spelled(&binding.module, home).unwrap_or_default());
         let bound = |home: Home| {
             if one {
@@ -413,7 +413,7 @@ impl Dividing<'_> {
                 part,
             )
         };
-        // The module alone is no part, but a lazy-export entry `{"Name": "pkg.mod"}` says which: its key.
+        // ### The module alone is no part, but a lazy-export entry `{"Name": "pkg.mod"}` says which: its key.
         let home = match (value[name.len()..].strip_prefix(DOT), &literal.key) {
             (Some(part), _) => {
                 let part = part.split(DOT).next().unwrap_or_default();

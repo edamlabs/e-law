@@ -329,7 +329,7 @@ impl Relocator {
                         });
                         None
                     }
-                    // A split with nothing to split is no fault: the finding stays, with no fix.
+                    // ### A split with nothing to split is no fault: the finding stays, with no fix.
                     Err(Refusal::Barren { .. }) => None,
                     Err(why) => Some(Refused {
                         rule: rule.rule.clone(),
@@ -423,7 +423,7 @@ impl<'a> Relocation<'a> {
         (path.extension().is_some_and(|extension| extension == PYTHON) && (self.read)(&to).is_none()).then(|| {
             let moves: Vec<(PathBuf, PathBuf)> = std::iter::once((path.to_owned(), to)).chain(entity).collect();
             let froms = moves.iter().map(|(from, _)| from.clone()).collect();
-            // The brand moves with its module, so the folder it makes shadows nothing: `moves` would refuse it.
+            // ### The brand moves with its module, so the folder it makes shadows nothing: `moves` would refuse it.
             let edits = moves
                 .iter()
                 .map(|(from, to)| self.edits(from, to))

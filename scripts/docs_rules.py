@@ -7,10 +7,13 @@ Run by `make docs`: `python scripts/docs_rules.py <law> <docs-dir>`.
 import json
 import subprocess
 import sys
+from itertools import groupby
 from pathlib import Path
+from typing import Final
 
-CATALOGS = (("eager", "python", "eager"), ("rust/eager", "rust", "rust-eager"))
-FENCE = "```"
+CATALOGS: Final[tuple[tuple[str, str, str], ...]] = (("eager", "python", "eager"), ("rust/eager", "rust", "rust-eager"))
+FENCE: Final[str] = "```"
+TABS: Final[tuple[tuple[str, str], ...]] = (("valid", "Passes"), ("invalid", "Breaks"))
 
 
 def rules(law: str, catalog: str) -> list[dict]:
@@ -37,19 +40,24 @@ def block(code: str, language: str, path: str | None = None) -> str:
     return f"{FENCE}{language}{title}\n{code.rstrip()}\n{FENCE}\n"
 
 
+def case(item: str | dict, language: str) -> str:
+    """One case: a snippet, a snippet with its path, or a tree of files."""
+    match item:
+        case str():
+            return block(item, language)
+        case {"files": files}:
+            return "\n".join(block(code, language, path) for path, code in files.items())
+        case {"code": code, **rest}:
+            return block(code, language, rest.get("path"))
+        case _:
+            return ""
+
+
 def cases(items: list, language: str) -> str:
-    """Every case of a list: a snippet, a snippet with its path, or a tree of files."""
-    parts = []
-    for number, item in enumerate(items, 1):
-        label = f"**Case {number}**\n" if len(items) > 1 else ""
-        match item:
-            case str():
-                parts.append(label + block(item, language))
-            case {"files": files}:
-                parts.append(label + "\n".join(block(code, language, path) for path, code in files.items()))
-            case {"code": code, **rest}:
-                parts.append(label + block(code, language, rest.get("path")))
-    return "\n".join(parts)
+    """Every case of a list, each labelled by its number when there are several."""
+    return "\n".join(
+        (f"**Case {number}**\n" if len(items) > 1 else "") + case(item, language) for number, item in enumerate(items, 1)
+    )
 
 
 def fix(rule: dict) -> str:
@@ -79,17 +87,12 @@ def card(rule: dict, language: str) -> str:
         f"| Fix | {fix(rule)} |",
         "",
     ]
-    valid, invalid = rule["cases"].get("valid", []), rule["cases"].get("invalid", [])
     fixed = rule["cases"].get("fixed", [])
-    if valid:
-        lines += ['=== "Passes"\n', indent(cases(valid, language))]
-    if invalid:
-        lines += ['=== "Breaks"\n', indent(cases(invalid, language))]
-    if fixed:
-        befores = [{"code": case["code"]} if "code" in case else {"files": case["files"]} for case in fixed]
-        afters = [{"code": case["expect"]} if isinstance(case["expect"], str) else {"files": case["expect"]} for case in fixed]
-        lines += ['=== "Fixed — before"\n', indent(cases(befores, language))]
-        lines += ['=== "Fixed — after"\n', indent(cases(afters, language))]
+    befores = [{"code": item["code"]} if "code" in item else {"files": item["files"]} for item in fixed]
+    afters = [{"code": item["expect"]} if isinstance(item["expect"], str) else {"files": item["expect"]} for item in fixed]
+    tabs = [(title, rule["cases"].get(key, [])) for key, title in TABS]
+    tabs += [("Fixed — before", befores), ("Fixed — after", afters)]
+    lines += [part for title, items in tabs if items for part in (f'=== "{title}"\n', indent(cases(items, language)))]
     return "\n".join(lines) + "\n"
 
 
@@ -98,24 +101,31 @@ def indent(text: str) -> str:
     return "\n".join(f"    {line}" if line else "" for line in text.splitlines()) + "\n"
 
 
+def pages(law: str, catalog: str, language: str) -> dict[str, str]:
+    """A catalog's pages by file name: one per set, and the index of them."""
+    found = rules(law, catalog)
+    ordered = sorted(found, key=lambda rule: (sets(rule)[0], rule["id"]))
+    grouped = {name: list(members) for name, members in groupby(ordered, key=lambda rule: sets(rule)[0])}
+    head = [f"# `{catalog}`\n", f"{len(found)} rules over {len(grouped)} sets, every one proved by its cases.\n"]
+    rows = [f"| [{name}]({name.lower()}.md) | {len(members)} |" for name, members in grouped.items()]
+    bodies = {
+        f"{name.lower()}.md": "\n".join(
+            [f"# {name}\n", f"The `{catalog}` rules whose own set is {name}.\n", *(card(rule, language) for rule in members)]
+        )
+        for name, members in grouped.items()
+    }
+    return bodies | {"index.md": "\n".join([*head, "| Set | Rules |", "|---|---:|", *rows]) + "\n"}
+
+
 def write(law: str, docs: Path) -> None:
     """One page per set of each catalog, and an index of them."""
-    for catalog, language, folder in CATALOGS:
-        found = rules(law, catalog)
-        target = docs / "rules" / folder
-        target.mkdir(parents=True, exist_ok=True)
-        grouped: dict[str, list[dict]] = {}
-        for rule in found:
-            grouped.setdefault(sets(rule)[0], []).append(rule)
-        index = [f"# `{catalog}`\n", f"{len(found)} rules over {len(grouped)} sets, every one proved by its cases.\n"]
-        index += ["| Set | Rules |", "|---|---:|"]
-        for name in sorted(grouped):
-            page = f"{name.lower()}.md"
-            index.append(f"| [{name}]({page}) | {len(grouped[name])} |")
-            body = [f"# {name}\n", f"The `{catalog}` rules whose own set is {name}.\n"]
-            body += [card(rule, language) for rule in sorted(grouped[name], key=lambda rule: rule["id"])]
-            (target / page).write_text("\n".join(body))
-        (target / "index.md").write_text("\n".join(index) + "\n")
+    written = [
+        (docs / "rules" / folder / name, text)
+        for catalog, language, folder in CATALOGS
+        for name, text in pages(law, catalog, language).items()
+    ]
+    {path.parent.mkdir(parents=True, exist_ok=True) for path, _ in written}
+    [path.write_text(text) for path, text in written]
 
 
 if __name__ == "__main__":

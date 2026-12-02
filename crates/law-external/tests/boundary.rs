@@ -452,7 +452,7 @@ fn boundary_commands_of_each_kind_are_the_ones_that_report_it() {
     for name in external {
         assert_eq!(TachCommand::reporters(name), [TachCommand::External], "{name}");
     }
-    // `tach check` skips a project with no first-party import, whose ignores `check-external` then reports.
+    // ### `tach check` skips a project with no first-party import, whose ignores `check-external` then reports.
     for name in ["UnusedIgnoreDirective", "MissingIgnoreDirectiveReason"] {
         assert_eq!(
             TachCommand::reporters(name),

@@ -76,7 +76,7 @@ impl Others {
             .into_iter()
             .filter(|path| fs::metadata(root.join(path)).is_ok_and(|meta| meta.is_file() && meta.len() <= SIZE))
             .filter_map(|path| {
-                // A basic TOML string escapes the regex's backslash once more: `\\.` reads as `\.`, then as a dot.
+                // ### A basic TOML string escapes the regex's backslash once more: `\\.` reads as `\.`, then as a dot.
                 let text = fs::read_to_string(root.join(&path))
                     .ok()?
                     .replace(TWICE, ".")

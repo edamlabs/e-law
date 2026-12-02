@@ -12,7 +12,7 @@ SHELL := bash
 MAKEFLAGS += --no-print-directory
 
 ##### TARGETS #####
-.PHONY: help install fmt lint test deny check build run install-bin wheel sdist clean docs docs-serve
+.PHONY: help install fmt lint test deny law check build run install-bin wheel sdist clean docs docs-serve
 
 help:
 	@printf "$(BOLD)$(CYAN)$$(cargo pkgid -p law-cli 2>/dev/null | sed 's|.*/||; s|#.*||')$(RESET) $(GRAY)· cargo · rustfmt · clippy · cargo-deny · prek$(RESET)\n\n"
@@ -36,7 +36,10 @@ test: ## every test
 deny: ## advisories, licenses, bans, sources
 	@cargo deny check
 
-check: lint test deny ## the full gate, as CI runs it
+law: ## e-law on itself: this checkout's own build, with eager and rust/eager (ruff, ty, tach from PATH or the e-law tool)
+	@PATH="$$(uv tool dir 2>/dev/null)/e-law/bin:$$PATH" cargo run -q --locked -p law-cli -- check
+
+check: lint test deny law ## the full gate, as CI runs it
 
 build: ## release build
 	@cargo build --release --locked
