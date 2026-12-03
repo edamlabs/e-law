@@ -478,6 +478,7 @@ fn judged<'a>(rule: &'a Rule, file: &'a Path, declared: &'a BTreeMap<&Kind, &Pro
         kinds,
         aspect,
         optional,
+        ..
     }) = &rule.check
     else {
         return measured(rule, file, declared);

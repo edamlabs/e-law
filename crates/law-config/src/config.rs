@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use law_model::{Adoption, Exception, Glob, Ignores, Kind, Level, Overrides, RuleId, Selector};
+use law_model::{Adoption, Category, Exception, Glob, Ignores, Kind, Level, Overrides, RuleId, Selector};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +30,10 @@ pub enum Source {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    /// The software category the project declares: `application` (the default) or `library`; a rule scoped to
+    /// other categories does not judge it.
+    #[serde(default)]
+    pub category: Category,
     /// The directories checked, from the project root.
     #[serde(default = "Config::here")]
     pub roots: Vec<PathBuf>,
@@ -281,6 +285,7 @@ impl Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            category: Category::default(),
             roots: Self::here(),
             catalog: Vec::new(),
             select: Self::all(),

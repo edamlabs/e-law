@@ -54,6 +54,8 @@ pub struct TreeRule {
     safety: Option<Safety>,
     declared: BTreeSet<String>,
     cap: Option<u32>,
+    /// How many categories count against the cap: those of the kinds that carry one, never the tree's own words.
+    capped: usize,
     company: Option<Company>,
 }
 
@@ -195,7 +197,7 @@ impl TreeRule {
     fn categories(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
         if let Some(cap) = self
             .cap
-            .filter(|cap| usize::try_from(*cap).is_ok_and(|cap| self.declared.len() > cap))
+            .filter(|cap| usize::try_from(*cap).is_ok_and(|cap| self.capped > cap))
         {
             let detail = format!(
                 "{} categories declared, over the cap of {cap}: a GENOS tree holds a closed list, and a new category is a decision",
@@ -943,6 +945,14 @@ impl TreeRule {
                 .filter_map(|kind| profiles.get(kind))
                 .filter_map(|profile| profile.thresholds.get("cap").copied())
                 .min(),
+            capped: spec
+                .categories
+                .iter()
+                .filter_map(|kind| profiles.get(kind))
+                .filter(|profile| profile.thresholds.contains_key("cap"))
+                .flat_map(|profile| profile.categories.iter())
+                .collect::<BTreeSet<_>>()
+                .len(),
             company: spec.companions.as_ref().map(|companions| {
                 let profile = profiles.get(&companions.kind);
                 Company {

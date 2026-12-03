@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+A library is a category e-law knows.
+
+### Added
+
+- `[tool.law] category = "library" | "application"` (default `application`). A rule may name the categories it judges
+  (`category: [...]`); `natures.dead-error` and `natures.door-tree` judge an application only. `law test` proves every
+  rule whatever the project declares.
+- The profile spec's `stateless: [kinds]`: a stateless class of those kinds owes the aspect nothing.
+
+### Changed
+
+- A GENOS cap counts only the categories of the kinds that carry it: `natures.ports-category` no longer counts the
+  tree's own `base`, `state` and `ports` against the drivers' and adapters' cap.
+- `symbolon.provider-lifecycle` and `natures.provider-spec` leave a stateless in-process adapter alone (no `__init__`,
+  `__post_init__`, `__enter__`, `__aenter__`, no field but `ClassVar`s). A driver always owes them.
+
 ## [0.5.9] - 2026-12-02
 
 What bringing the organisation's repositories clean under e-law showed it reading wrong.

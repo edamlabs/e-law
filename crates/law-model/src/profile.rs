@@ -120,6 +120,11 @@ pub struct Profiled {
     /// A profile that gives no data for the aspect is not a fault: the rule is silent for it, until a project feeds it.
     #[serde(default)]
     pub optional: bool,
+    /// The kinds whose stateless classes owe the aspect nothing: a class holds state when its line defines
+    /// `__init__`, `__post_init__`, `__enter__` or `__aenter__`, or its body declares a field (an annotation without a
+    /// value that is not a `ClassVar`).
+    #[serde(default)]
+    pub stateless: Vec<Kind>,
 }
 
 /// What a `profile` rule judges: one aspect of the entity classes of one or more kinds.
@@ -135,6 +140,9 @@ pub struct ProfileSpec {
     /// (`[profiles.<kind>] line = [...]` in `law.toml`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub optional: bool,
+    /// The kinds whose stateless classes owe the aspect nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stateless: Vec<Kind>,
 }
 
 impl Aspect {
@@ -235,10 +243,12 @@ impl TryFrom<Profiled> for ProfileSpec {
                 kinds,
                 aspect,
                 optional,
+                stateless,
             } => Ok(Self {
                 kinds,
                 aspect,
                 optional,
+                stateless,
             }),
         }
     }

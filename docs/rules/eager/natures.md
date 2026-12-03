@@ -1931,7 +1931,7 @@ a provider's module, providers/<nature>/<capability>/<name>.py, holds its provid
 
 ### `natures.provider-spec`
 
-a provider declares its ProviderSpec: `spec` bound in its class body, its own or inherited
+a provider that holds state declares its ProviderSpec: `spec` bound in its class body, its own or inherited; a stateless in-process adapter declares none
 
 | | |
 |---|---|
@@ -2009,20 +2009,40 @@ a provider declares its ProviderSpec: `spec` bound in its class body, its own or
         spec: ClassVar[ProviderSpec]
     ```
 
+    **Case 7**
+    ```python title="src/pkg/providers/adapters/codec/toml.py"
+    from typing import ClassVar
+
+
+    class TomlCodecAdapter:
+        format: ClassVar[str] = "toml"
+
+        def loads(self, data: bytes) -> dict[str, str]: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/providers/drivers/store/postgres.py"
+    class PostgresStoreDriver:
+        async def __aenter__(self): ...
+    ```
+
+    **Case 2**
     ```python title="src/pkg/providers/drivers/web/serper.py"
     class SerperWebDriver: ...
     ```
 
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/providers/adapters/markdown/anytomd.py"
     class AnytomdAdapter:
         spec: ClassVar[ProviderSpec]
+
+        def __init__(self, model: str) -> None:
+            self._model = model
     ```
 
-    **Case 3**
+    **Case 4**
     ```python title="src/pkg/providers/drivers/chat/tiered.py"
     from abc import ABC, abstractmethod
 

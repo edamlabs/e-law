@@ -3,6 +3,7 @@
 mod adopt;
 mod case;
 mod catalogue;
+mod category;
 mod check;
 mod code;
 mod edit;
@@ -44,6 +45,7 @@ mod ty;
 pub use adopt::Adoption;
 pub use case::{Case, Cases, FixedCase, Snippet};
 pub use catalogue::Catalogue;
+pub use category::Category;
 pub use check::Check;
 pub use code::Code;
 pub use edit::Edit;

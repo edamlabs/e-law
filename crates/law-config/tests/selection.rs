@@ -101,3 +101,46 @@ fn selection_command_line_ignore_still_beats_command_line_select() -> Outcome {
     assert!(selection.admits(&rule("lexis.elif", "6")?));
     Ok(())
 }
+
+fn scoped(categories: &[&str]) -> Result<Rule, Box<dyn std::error::Error>> {
+    Ok(serde_json::from_value(json!({
+        "id": "natures.dead-error",
+        "message": "m",
+        "tags": {"law": "23"},
+        "category": categories,
+        "check": {"engine": "pattern", "rule": {"kind": "x"}},
+        "fix": {"safety": "safe"},
+    }))?)
+}
+
+#[test]
+fn selection_a_project_is_an_application_unless_it_declares_otherwise() -> Outcome {
+    let selection = Selection::new(&Config::default(), None, None);
+    assert!(selection.admits(&scoped(&["application"])?));
+    assert!(!selection.admits(&scoped(&["library"])?));
+    assert!(selection.admits(&scoped(&[])?));
+    Ok(())
+}
+
+#[test]
+fn selection_a_library_skips_the_rules_of_an_application() -> Outcome {
+    let config: Config = toml::from_str("category = \"library\"\n")?;
+    let selection = Selection::new(&config, None, None);
+    assert!(!selection.admits(&scoped(&["application"])?));
+    assert!(selection.admits(&scoped(&["library", "application"])?));
+    assert!(selection.admits(&rule("lexis.elif", "5")?));
+    Ok(())
+}
+
+#[test]
+fn selection_without_a_category_judges_every_rule() -> Outcome {
+    let mut selection = Selection::new(&Config::default(), None, None);
+    selection.category = None;
+    assert!(selection.admits(&scoped(&["library"])?));
+    Ok(())
+}
+
+#[test]
+fn selection_an_unknown_category_does_not_load() {
+    assert!(toml::from_str::<Config>("category = \"plugin\"\n").is_err());
+}

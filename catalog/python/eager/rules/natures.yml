@@ -634,12 +634,12 @@
         code: "class AnytomdDriver: ...\n"
 
 - id: natures.provider-spec
-  message: "a provider declares its ProviderSpec: `spec` bound in its class body, its own or inherited"
+  message: "a provider that holds state declares its ProviderSpec: `spec` bound in its class body, its own or inherited; a stateless in-process adapter declares none"
   tags: {law: "23", set: NATURES, principle: Rooted}
   scope:
     exclude: *reserved
   severity: error
-  check: {engine: profile, kinds: [driver, adapter], aspect: attributes}
+  check: {engine: profile, kinds: [driver, adapter], aspect: attributes, stateless: [adapter]}
   fix: {safety: none, reason: "where the work happens, what it consumes and how it runs are the provider's to declare"}
   cases:
     valid:
@@ -655,11 +655,15 @@
         code: "from abc import ABC, abstractmethod\n\n\nclass TieredChatDriver(ABC):\n    spec: ClassVar[ProviderSpec]\n\n    @abstractmethod\n    async def run(self, prompt: str) -> str: ...\n\n\nclass OllamaChatDriver(TieredChatDriver):\n    spec = ProviderSpec(name=\"ollama\")\n\n    async def run(self, prompt: str) -> str: ...\n"
       - path: src/pkg/providers/drivers/web/http.py
         code: "from abc import ABC\n\n\nclass HTTPDriver(ABC):\n    spec: ClassVar[ProviderSpec]\n"
+      - path: src/pkg/providers/adapters/codec/toml.py
+        code: "from typing import ClassVar\n\n\nclass TomlCodecAdapter:\n    format: ClassVar[str] = \"toml\"\n\n    def loads(self, data: bytes) -> dict[str, str]: ...\n"
     invalid:
+      - path: src/pkg/providers/drivers/store/postgres.py
+        code: "class PostgresStoreDriver:\n    async def __aenter__(self): ...\n"
       - path: src/pkg/providers/drivers/web/serper.py
         code: "class SerperWebDriver: ...\n"
       - path: src/pkg/providers/adapters/markdown/anytomd.py
-        code: "class AnytomdAdapter:\n    spec: ClassVar[ProviderSpec]\n"
+        code: "class AnytomdAdapter:\n    spec: ClassVar[ProviderSpec]\n\n    def __init__(self, model: str) -> None:\n        self._model = model\n"
       - path: src/pkg/providers/drivers/chat/tiered.py
         code: "from abc import ABC, abstractmethod\n\n\nclass TieredChatDriver(ABC):\n    spec: ClassVar[ProviderSpec]\n\n    @abstractmethod\n    async def run(self, prompt: str) -> str: ...\n\n\nclass OllamaChatDriver(TieredChatDriver):\n    async def run(self, prompt: str) -> str: ...\n"
 
@@ -2469,6 +2473,7 @@
 - id: natures.door-tree
   message: "a door's tree is built by one function in its own layer, `<door>/app.py` (`def build() -> App`), as `api/app.py` builds the server: a framework app constructed anywhere else (the entry `main.py`, a command module's `catalog = App(...)`) is a tree built by import side effect, out of its layer; build it in `<door>/app.py` and register a group's commands there"
   tags: {law: "16", set: NATURES, principle: Expressive}
+  category: [application]
   scope:
     include: ["src/**/*.py"]
     exclude: ["src/*/*/app.py", "src/**/api/app.py", "src/**/cli/app.py", "src/*/cli.py"]
@@ -2843,8 +2848,9 @@
           src/pkg/logic/domains/models.py: "class Quote: ...\n"
           src/pkg/logic/forms/models.py: "class Form: ...\n"
 - id: natures.dead-error
-  message: "an error nobody raises, catches or subclasses is dead: in an application (a package with `main.py`), every class of `infra/errors.py` is named somewhere else in `src/` — a `raise`, an `except`, a subclass, an annotation — or it is removed; a library's errors are its consumers' to catch and are not judged"
+  message: "an error nobody raises, catches or subclasses is dead: in an application, every class of `infra/errors.py` is named somewhere else in `src/` — a `raise`, an `except`, a subclass, an annotation — or it is removed; a library's errors are its consumers' to catch and are not judged (`category = \"library\"`, or no `main.py` at the package root)"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
+  category: [application]
   severity: error
   check:
     engine: tree
