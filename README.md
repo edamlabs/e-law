@@ -100,6 +100,7 @@ A package ships a catalog under `catalog/<language>/<name>/` and declares it in 
 | `metric` | a module's size against its kind's threshold |
 | `graph` | the import graph: cycles, orphans, who reads what |
 | `parity` | the names a class declares against the modules beside it |
+| `dotenv` | the keys of the project's dotenv files against the settings its classes declare, each under a section |
 | `ruff`, `ty`, `tach` | their own rules, behind e-law's ids, severities and exceptions |
 
 ## Development

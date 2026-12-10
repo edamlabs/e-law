@@ -54,7 +54,7 @@ Every rule carries the code it lets pass and the code it breaks on; `law test` r
 |---|---|
 | `"code"` | one file at the scope's sample path |
 | `{path, code}` | one file at a path (a scope that reads where a file sits) |
-| `{files: {path: code, …}}` | a tree (tree, graph, parity rules) |
+| `{files: {path: code, …}}` | a tree (tree, graph, parity, dotenv rules) |
 | `fixed: [{code, expect}]` | a fixing rule's before and after; the fix must reach `expect` exactly |
 
 ```bash

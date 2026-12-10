@@ -22,6 +22,7 @@ use crate::ancestry::Ancestry;
 use crate::bank::Bank;
 use crate::census::Census;
 use crate::digraph::{Extent, Graph};
+use crate::dotenv::DotenvEngine;
 use crate::engine::{Author, BatchEngine, FileEngine, ProjectEngine, Sink};
 use crate::environment::Environment;
 use crate::exception::{ExceptionLedger, Roster};
@@ -55,6 +56,7 @@ pub struct Run {
     files: Vec<Box<dyn FileEngine>>,
     tree: TreeEngine,
     graph: GraphEngine,
+    dotenv: DotenvEngine,
     relocator: Relocator,
     absolute: Absolute,
     batch: Vec<Box<dyn BatchEngine>>,
@@ -415,6 +417,7 @@ impl Run {
         match (ledger, pragma, expired, unused) {
             (Some(ledger), Some(pragma), Some(expired), Some(unused)) if plan.faults.is_empty() => {
                 let external = std::mem::take(&mut plan.external);
+                let dotenv = DotenvEngine::new(std::mem::take(&mut plan.dotenv));
                 let profiled = !plan.profile.is_empty();
                 let metered = !plan.metric.is_empty();
                 let ancestry = Arc::new(Ancestry::new(&loaded.project.root, &config.roots, environment));
@@ -430,6 +433,7 @@ impl Run {
                     files,
                     tree,
                     graph,
+                    dotenv,
                     relocator,
                     absolute,
                     batch,
@@ -570,6 +574,10 @@ impl Run {
             .iter()
             .for_each(|dir| self.tree.check(&root, dir, &self.ancestry, &mut sink));
         timings.push(Timing::new(TREE, started.elapsed()));
+        // ### The dotenv files belong to the project, not to the paths asked: only a whole run judges them.
+        if !explicit {
+            self.dotenv.check(&root, &walk.files, &mut sink);
+        }
         let started = Instant::now();
         let mut declined = Vec::new();
         let graph = (self.drawn() || self.relocator.wants(&sink.findings))

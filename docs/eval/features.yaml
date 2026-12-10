@@ -170,6 +170,15 @@ features:
     since: unknown
     plan: TODO_sentinel#8
 
+  - id: engine.dotenv
+    title: "a dotenv key names a setting the project declares, under a section"
+    description: >-
+      `banks.env-declared` (engine `dotenv`) reports a key of `.env`, `.env.example` or `.env.*.example` that names no
+      setting a `*Settings*` class declares (the nearest named), and a key before any `##### NAME #####` section; a
+      `(foreign)` section spares the keys something else reads (`crates/law-cli/tests/dotenv_engine.rs`).
+    kind: feature
+    since: unknown
+
   - id: cli.outputs
     title: "law check, rule, test, schema and report, in text, JSON, SARIF 2.1.0 and Markdown"
     description: >-

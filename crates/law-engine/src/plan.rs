@@ -6,6 +6,7 @@ use law_model::{Check, FixPolicy, Kind, Profile, RuffRemedy, Rule, RuleId, Safet
 
 use crate::absolute::Absolute;
 use crate::ancestry::Ancestry;
+use crate::dotenv::DotenvRule;
 use crate::engine::FileEngine;
 use crate::fault::{Fault, Feature};
 use crate::graph::{GraphEngine, GraphRule};
@@ -30,6 +31,7 @@ pub(crate) struct Plan {
     pub(crate) metric: Vec<MetricRule>,
     pub(crate) graph: Vec<GraphRule>,
     pub(crate) parity: Vec<ParityRule>,
+    pub(crate) dotenv: Vec<DotenvRule>,
     pub(crate) external: BTreeMap<RuleId, ScopeMatcher>,
     pub(crate) absolute: Vec<(RuleId, Safety)>,
     pub(crate) faults: Vec<Fault>,
@@ -65,6 +67,10 @@ impl Plan {
                 }
                 Check::Parity(spec) => {
                     self.parity.push(ParityRule::new(rule, spec, scope));
+                    Ok(())
+                }
+                Check::Dotenv(_) => {
+                    self.dotenv.push(DotenvRule::new(rule, scope));
                     Ok(())
                 }
                 Check::Ruff(spec) => {

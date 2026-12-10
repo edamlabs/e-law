@@ -2,6 +2,121 @@
 
 The `eager` rules whose own set is BANKS.
 
+### `banks.env-declared`
+
+a dotenv key names a declared setting and sits under a `##### NAME #####` section; what something else reads sits under a `(foreign)` one
+
+| | |
+|---|---|
+| Law | 16 · Expressive |
+| Sets | BANKS |
+| Severity | `error` |
+| Engine | `dotenv` |
+| Fix | none — a key that names no setting is a typo or a setting renamed, and only its author knows which; either way the application runs without the value |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title=".env.example"
+    ##### APP #####
+    ### prose is no key=
+    APP_ENV=dev
+    #DECISION_MODEL_API_KEY=
+    ```
+
+    ```python title="src/pkg/infra/settings.py"
+    class Settings(BaseSettings):
+        APP_ENV: str = 'dev'
+        DECISION_MODEL_API_KEY: str | None = None
+    ```
+
+    **Case 2**
+    ```python title=".env.example"
+    ##### DB #####
+    DB_HOST=x
+    SECRET_TOKEN=y
+    ```
+
+    ```python title="src/pkg/infra/config/db.py"
+    class DbSettings(BaseSettings):
+        model_config = SettingsConfigDict(env_prefix='DB_')
+        HOST: str = 'x'
+        TOKEN: str = Field('t', validation_alias='SECRET_TOKEN')
+    ```
+
+    **Case 3**
+    ```python title=".env.example"
+    ##### APP #####
+    APP_ENV=dev
+    ##### MARVIN TEST (foreign) #####
+    POSTGRES_PASSWORD=x
+    ```
+
+    ```python title="src/pkg/infra/settings.py"
+    class Settings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+    **Case 4**
+    ```python title=".env.example"
+    ANYTHING=1
+    ```
+
+    ```python title="src/pkg/infra/config/tier.py"
+    class Tier(BaseModel):
+        NAME: str
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title=".env.example"
+    ##### APP #####
+    #DECISION_API_KEY=
+    ```
+
+    ```python title="src/pkg/infra/settings.py"
+    class Settings(BaseSettings):
+        DECISION_MODEL_API_KEY: str | None = None
+    ```
+
+    **Case 2**
+    ```python title=".env.example"
+    APP_ENV=dev
+    ```
+
+    ```python title="src/pkg/infra/settings.py"
+    class Settings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+    **Case 3**
+    ```python title=".env.example"
+    ##### APP #####
+    APP_ENV=dev
+    ##### MARVIN TEST (foreign) #####
+    POSTGRES_PASSWORD=x
+    ##### BACK #####
+    OTHER=1
+    ```
+
+    ```python title="src/pkg/infra/settings.py"
+    class Settings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+    **Case 4**
+    ```python title=".env"
+    ##### APP #####
+    APP_ENVV=dev
+    ```
+
+    ```python title="src/pkg/infra/settings.py"
+    class Settings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+
 ### `banks.event-not-fstring`
 
 a log event is a name and its fields, never an f-string
