@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-10
+
+A dotenv key names a setting.
+
+### Added
+
+- `dotenv` engine and `banks.env-declared` (law 16, BANKS, `error`): a key of `.env`, `.env.example` or `.env.*.example`
+  that names no setting is a finding at its line, with the nearest setting when one is close; so is a key before any
+  `##### NAME #####` section. A section whose header says `(foreign)` holds the keys a script or compose reads and spares
+  them the first. A setting is an upper-case annotated attribute of a `*Settings*` class under `src/*/infra/config/` or
+  `src/*/infra/settings.py`; its name is its string alias, else the attribute under the class's string `env_prefix`.
+  Proven by `law test` (238 rules, 1213 cases) and `crates/law-cli/tests/dotenv_engine.rs`.
+
+### Security
+
+- serde_json 1.0.157 and serde 1.0.230: RUSTSEC-2026-0649 and RUSTSEC-2026-0650 out of the lock (`cargo deny check` clean).
+
 ## [0.6.0] - 2026-12-02
 
 A library is a category e-law knows.

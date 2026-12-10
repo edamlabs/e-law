@@ -29,6 +29,42 @@
       - "class S(BaseSettings):\n    app_env: str = 'dev'\n"
       - "class SecretsEnv(SettingsBase):\n    app_env: str = 'dev'\n"
 
+- id: banks.env-declared
+  message: "a dotenv key names a declared setting and sits under a `##### NAME #####` section; what something else reads sits under a `(foreign)` one"
+  tags: {law: "16", set: BANKS, principle: Expressive}
+  scope:
+    include: ["src/*/infra/config/**/*.py", "src/*/infra/settings.py"]
+  severity: error
+  check: {engine: dotenv}
+  fix: {safety: none, reason: "a key that names no setting is a typo or a setting renamed, and only its author knows which; either way the application runs without the value"}
+  cases:
+    valid:
+      - files:
+          src/pkg/infra/settings.py: "class Settings(BaseSettings):\n    APP_ENV: str = 'dev'\n    DECISION_MODEL_API_KEY: str | None = None\n"
+          .env.example: "##### APP #####\n### prose is no key=\nAPP_ENV=dev\n#DECISION_MODEL_API_KEY=\n"
+      - files:
+          src/pkg/infra/config/db.py: "class DbSettings(BaseSettings):\n    model_config = SettingsConfigDict(env_prefix='DB_')\n    HOST: str = 'x'\n    TOKEN: str = Field('t', validation_alias='SECRET_TOKEN')\n"
+          .env.example: "##### DB #####\nDB_HOST=x\nSECRET_TOKEN=y\n"
+      - files:
+          src/pkg/infra/settings.py: "class Settings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          .env.example: "##### APP #####\nAPP_ENV=dev\n##### MARVIN TEST (foreign) #####\nPOSTGRES_PASSWORD=x\n"
+      - files:
+          src/pkg/infra/config/tier.py: "class Tier(BaseModel):\n    NAME: str\n"
+          .env.example: "ANYTHING=1\n"
+    invalid:
+      - files:
+          src/pkg/infra/settings.py: "class Settings(BaseSettings):\n    DECISION_MODEL_API_KEY: str | None = None\n"
+          .env.example: "##### APP #####\n#DECISION_API_KEY=\n"
+      - files:
+          src/pkg/infra/settings.py: "class Settings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          .env.example: "APP_ENV=dev\n"
+      - files:
+          src/pkg/infra/settings.py: "class Settings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          .env.example: "##### APP #####\nAPP_ENV=dev\n##### MARVIN TEST (foreign) #####\nPOSTGRES_PASSWORD=x\n##### BACK #####\nOTHER=1\n"
+      - files:
+          src/pkg/infra/settings.py: "class Settings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          .env: "##### APP #####\nAPP_ENVV=dev\n"
+
 - id: banks.logger-singleton
   formerly: [logger-singleton]
   message: "one logger: import `logger` from infra/logger; a structlog logger built at a call site escapes the singleton (its setup, its redact stage, its tracer hook)"

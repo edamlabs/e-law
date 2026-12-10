@@ -75,6 +75,22 @@ check:
   relation: names-in-entries
 ```
 
+## `dotenv` — the dotenv files against the settings
+
+```yaml
+scope: {include: ["src/*/infra/config/**/*.py", "src/*/infra/settings.py"]}   # where the settings classes sit
+check: {engine: dotenv}
+```
+
+The settings are the upper-case annotated attributes of every class with a base named `*Settings*` in the scope's files;
+the environment name of one is its string `validation_alias` or `alias` (every string of an `AliasChoices(…)`), else the
+attribute under the class's `env_prefix='…'`, compared in upper case. The keys are those of `.env`, `.env.example` and
+`.env.*.example` at the project root, `KEY=value` or commented `#KEY=`; `### …` is prose and `##### NAME #####` heads a
+section. A finding is a key that names no setting (with the nearest, when one is close), or a key before any section. A
+section whose header says `(foreign)` holds the keys something else reads (a script, compose) and spares them the first.
+A prefix or an alias written any other way than a string is not read, and a project with no settings class has nothing
+to judge. Only a whole run reads the dotenv files, never a run over named paths. It proves by `files` cases.
+
 ## `ruff`, `ty`, `tach` — the tools, behind e-law's ids
 
 ```yaml
@@ -104,5 +120,5 @@ check:
 | Engine | Python | Rust |
 |---|:---:|:---:|
 | `tree`, `pattern` | ✓ | ✓ |
-| `shape`, `members`, `profile`, `metric`, `graph`, `parity` | ✓ | — |
+| `shape`, `members`, `profile`, `metric`, `graph`, `parity`, `dotenv` | ✓ | — |
 | `ruff`, `ty`, `tach` | ✓ | — |

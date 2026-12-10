@@ -1,6 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::dotenv::DotenvSpec;
 use crate::graph::GraphSpec;
 use crate::members::MembersSpec;
 use crate::metric::MetricSpec;
@@ -40,6 +41,8 @@ pub enum Check {
     Parity(ParitySpec),
     /// What a module of a profile's home measures, against a threshold the profile declares.
     Metric(MetricSpec),
+    /// What the project's dotenv files hold: keys that name a setting, each under a section.
+    Dotenv(DotenvSpec),
 }
 
 impl Check {
@@ -58,6 +61,7 @@ impl Check {
             Self::Graph(_) => "graph",
             Self::Parity(_) => "parity",
             Self::Metric(_) => "metric",
+            Self::Dotenv(_) => "dotenv",
         }
     }
 
@@ -66,7 +70,7 @@ impl Check {
     pub fn filed(&self) -> bool {
         matches!(
             self,
-            Self::Graph(_) | Self::Parity(_) | Self::Tree(_) | Self::Tach(_) | Self::Ty(_)
+            Self::Graph(_) | Self::Parity(_) | Self::Tree(_) | Self::Tach(_) | Self::Ty(_) | Self::Dotenv(_)
         )
     }
 }
