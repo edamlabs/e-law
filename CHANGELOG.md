@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-10
+
+A dotenv key names a setting.
+
 ### Added
 
 - `dotenv` engine and `banks.env-declared` (law 16, BANKS, `error`): a key of `.env`, `.env.example` or `.env.*.example`
