@@ -15,6 +15,10 @@ A dotenv key names a setting.
   `src/*/infra/settings.py`; its name is its string alias, else the attribute under the class's string `env_prefix`.
   Proven by `law test` (238 rules, 1213 cases) and `crates/law-cli/tests/dotenv_engine.rs`.
 
+### Security
+
+- serde_json 1.0.157 and serde 1.0.230: RUSTSEC-2026-0649 and RUSTSEC-2026-0650 out of the lock (`cargo deny check` clean).
+
 ## [0.6.0] - 2026-12-02
 
 A library is a category e-law knows.
