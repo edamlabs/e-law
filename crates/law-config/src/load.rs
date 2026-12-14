@@ -15,6 +15,7 @@ use crate::cargo;
 use crate::catalogue::{LEGACY, MANIFEST, Manifest, PROFILES, RULES, YAML};
 use crate::config::{Config, LAW, PYPROJECT, Source};
 use crate::exceptions::Exceptions;
+use crate::fault::Misdeclared;
 use crate::fault::{Fault, Lacking};
 use crate::origin::{Origin, Set};
 
@@ -530,20 +531,45 @@ fn kinds(project: &Project, layered: &[Layer]) -> Vec<Fault> {
     });
     let overridden = project.config.profiles.iter().flat_map(|(kind, overrides)| {
         let profile = declared.get(kind);
-        let unknown = profile.is_none().then(|| Fault::UnknownKind {
+        let misdeclared = |why| Fault::MisdeclaredKind {
             path: project.path.clone(),
             kind: kind.clone(),
-        });
+            why,
+        };
+        // ### A kind no catalog declares is the project's own: its home and its name make it, its thresholds are its own.
+        let shape: Vec<Fault> = match profile {
+            Some(_) => overrides
+                .declaring()
+                .into_iter()
+                .map(|field| misdeclared(Misdeclared::Redeclared(field)))
+                .collect(),
+            None if overrides.declaring().is_empty() => vec![Fault::UnknownKind {
+                path: project.path.clone(),
+                kind: kind.clone(),
+            }],
+            None => [
+                overrides.home.is_empty().then_some(Misdeclared::Homeless),
+                (overrides.suffix.is_none() && overrides.base.is_none()).then_some(Misdeclared::Nameless),
+            ]
+            .into_iter()
+            .flatten()
+            .map(misdeclared)
+            .collect(),
+        };
         let thresholds = overrides
             .thresholds
             .keys()
-            .filter(move |name| profile.is_none_or(|profile| !profile.thresholds.contains_key(*name)))
+            .filter(move |name| {
+                profile.map_or(overrides.declaring().is_empty(), |profile| {
+                    !profile.thresholds.contains_key(*name)
+                })
+            })
             .map(|name| Fault::UnknownThreshold {
                 path: project.path.clone(),
                 kind: kind.clone(),
                 name: name.clone(),
             });
-        unknown.into_iter().chain(thresholds)
+        shape.into_iter().chain(thresholds)
     });
     named.chain(profiled).chain(overridden).collect()
 }

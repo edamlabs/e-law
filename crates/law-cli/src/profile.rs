@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 
@@ -17,7 +18,7 @@ const NONE: &str = "none";
 /// One kind's profile as a project runs it: the catalogue's, tuned by the project's overrides, each entry with where
 /// it comes from.
 struct Effective<'a> {
-    profile: &'a Profile,
+    profile: Cow<'a, Profile>,
     overrides: Option<&'a Overrides>,
 }
 
@@ -53,6 +54,10 @@ impl Effective<'_> {
             &self.profile.companions,
             self.overrides.map(|over| over.companions.as_slice()),
         )
+    }
+
+    fn shared(&self) -> Vec<(&str, &'static str)> {
+        Self::extended(&self.profile.shared, self.overrides.map(|over| over.shared.as_slice()))
     }
 
     /// The `line` a project names stands in place of the profile's.
@@ -91,7 +96,7 @@ impl Effective<'_> {
             "home": self.profile.home.iter().map(Glob::as_str).collect::<Vec<_>>(),
             "suffix": self.profile.suffix,
             "base": self.profile.base,
-            "shared": self.profile.shared,
+            "shared": entries(self.shared()),
             "categories": entries(self.categories()),
             "companions": entries(self.companions()),
             "line": {"values": line, "from": from},
@@ -118,7 +123,7 @@ impl Effective<'_> {
     }
 
     fn text(&self, out: &mut dyn Write) -> io::Result<()> {
-        let profile = self.profile;
+        let profile = &self.profile;
         let home: Vec<&str> = profile.home.iter().map(Glob::as_str).collect();
         let (line, from) = self.line();
         let thresholds: Vec<String> = self
@@ -132,10 +137,7 @@ impl Effective<'_> {
         writeln!(out, "  base        {}", profile.base.as_deref().unwrap_or(NONE))?;
         writeln!(out, "  categories  {}", Self::grouped(&self.categories()))?;
         writeln!(out, "  companions  {}", Self::grouped(&self.companions()))?;
-        match profile.shared.as_slice() {
-            [] => writeln!(out, "  shared      {NONE}")?,
-            shared => writeln!(out, "  shared      {}", shared.join(LIST))?,
-        }
+        writeln!(out, "  shared      {}", Self::grouped(&self.shared()))?;
         match line.as_slice() {
             [] => writeln!(out, "  line        {NONE}")?,
             _ => writeln!(out, "  line        {} ({from})", line.join(LIST))?,
@@ -151,19 +153,35 @@ impl ProfileArgs {
     /// The profiles of the catalogues, the later layer's in place of an earlier one of the same kind, each with the
     /// project's overrides; only the kinds asked, when any is.
     fn effective<'a>(&self, opened: &'a Opened) -> Vec<Effective<'a>> {
-        let profiles: BTreeMap<&Kind, &Profile> = opened
+        let overrides = &opened.loaded.project.config.profiles;
+        let mut profiles: BTreeMap<&Kind, Cow<'a, Profile>> = opened
             .loaded
             .catalogues
             .iter()
             .flat_map(|catalogue| &catalogue.profiles)
-            .map(|profile| (&profile.kind, profile))
+            .map(|profile| (&profile.kind, Cow::Borrowed(profile)))
             .collect();
+        // ### A kind the project declares: its lists are all the project's, so the bare kind stands as the default.
+        let own: Vec<(&Kind, Cow<'a, Profile>)> = overrides
+            .iter()
+            .filter(|(kind, _)| !profiles.contains_key(kind))
+            .map(|(kind, over)| {
+                let bare = Overrides {
+                    categories: Vec::new(),
+                    companions: Vec::new(),
+                    shared: Vec::new(),
+                    ..over.clone()
+                };
+                (kind, Cow::Owned(bare.declared(kind.clone())))
+            })
+            .collect();
+        profiles.extend(own);
         profiles
             .into_values()
             .filter(|profile| self.kinds.is_empty() || self.kinds.contains(&profile.kind))
             .map(|profile| Effective {
+                overrides: overrides.get(&profile.kind),
                 profile,
-                overrides: opened.loaded.project.config.profiles.get(&profile.kind),
             })
             .collect()
     }

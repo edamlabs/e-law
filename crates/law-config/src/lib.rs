@@ -13,7 +13,7 @@ mod select;
 pub use catalogue::Manifest;
 pub use config::{Config, Seal, Source};
 pub use exceptions::Exceptions;
-pub use fault::{Fault, Lacking};
+pub use fault::{Fault, Lacking, Misdeclared};
 pub use law_model::Overrides;
 pub use load::{Builtins, Loaded, Project, catalogue, discover, load};
 pub use origin::{Bundle, Origin};

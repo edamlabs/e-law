@@ -182,10 +182,113 @@ fn kinds_profile_shows_base_and_shared() -> Outcome {
     let project = world(&format!("{PREDICTOR}{SHARED}{PIECE}"), &[])?;
     let out = project.run(&["profile", "predictor", "piece"])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("  shared      models, bank\n"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("  shared      models, bank (default)\n"),
+        "{}",
+        out.stdout
+    );
     assert!(out.stdout.contains("  base        Piece\n"), "{}", out.stdout);
     let json = project.run(&["profile", "piece", "--output-format", "json"])?;
     let all: Vec<serde_json::Value> = serde_json::from_str(&json.stdout)?;
     assert_eq!(all[0]["base"], "Piece");
+    Ok(())
+}
+
+///// declared by the project: `[profiles.<kind>]` in its configuration /////
+
+const DECLARED_PREDICTOR: &str = "[profiles.predictor]
+home = [\"src/*/logic/predictors/**/*.py\"]
+suffix = \"Predictor\"
+";
+const DECLARED_PIECE: &str = "[profiles.piece]
+home = [\"src/*/logic/state/channels/**/*.py\"]
+base = \"Piece\"
+";
+
+/// A project on the eager catalog alone, its own kinds declared in its configuration (`profiles`), holding `files`.
+fn declared(profiles: &str, files: Files<'_>) -> Result<Project, Fault> {
+    let project = Project::new()?;
+    project.config(&format!("roots = [\"src\"]\ncatalogues = [\"eager\"]\n\n{profiles}"))?;
+    files
+        .iter()
+        .try_for_each(|(path, text)| project.file(path, text).map(drop))?;
+    Ok(project)
+}
+
+#[test]
+fn kinds_declared_shared_admits_the_family_companions() -> Outcome {
+    let strict = declared(DECLARED_PREDICTOR, FAMILY)?;
+    assert_eq!(
+        flagged(&strict, "natures.entity-sibling")?,
+        ["src/pkg/logic/predictors/bank.py", "src/pkg/logic/predictors/models.py"]
+    );
+    let shared = declared(
+        &format!("{DECLARED_PREDICTOR}shared = [\"models\", \"bank\"]\n"),
+        FAMILY,
+    )?;
+    assert_eq!(flagged(&shared, "natures.entity-sibling")?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn kinds_declared_base_names_the_entities_of_its_home() -> Outcome {
+    let bare = declared("", CHANNELS)?;
+    assert_eq!(
+        flagged(&bare, "natures.entity-companion")?,
+        ["src/pkg/logic/state/channels"]
+    );
+    let piece = declared(DECLARED_PIECE, CHANNELS)?;
+    assert_eq!(flagged(&piece, "natures.entity-companion")?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn kinds_declared_show_in_the_effective_profile() -> Outcome {
+    let project = declared(
+        &format!("{DECLARED_PREDICTOR}shared = [\"models\"]\n\n{DECLARED_PIECE}"),
+        &[],
+    )?;
+    let out = project.run(&["profile", "predictor", "piece"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("  suffix      Predictor\n"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("  shared      models (project)\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("  home        src/*/logic/predictors/**/*.py\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("  base        Piece\n"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn kinds_declared_without_home_or_name_is_a_fault() -> Outcome {
+    let cases = [
+        (
+            "[profiles.piece]\nbase = \"Piece\"\n",
+            "profile `piece` declares a new kind with no `home`",
+        ),
+        (
+            "[profiles.piece]\nhome = [\"src/**/*.py\"]\n",
+            "profile `piece` declares a new kind with neither `suffix` nor `base`",
+        ),
+        (
+            "[profiles.logic]\nhome = [\"src/**/*.py\"]\n",
+            "profile `logic` redeclares `home` of a catalog's kind",
+        ),
+        (
+            "[profiles.driver]\nsuffix = \"Client\"\n",
+            "profile `driver` redeclares `suffix` of a catalog's kind",
+        ),
+    ];
+    for (profiles, message) in cases {
+        let out = declared(profiles, &[])?.check(&[])?;
+        assert_eq!(out.code, 2, "{profiles}: {}", out.stdout);
+        assert!(out.stderr.contains(message), "{profiles}: {}", out.stderr);
+    }
     Ok(())
 }

@@ -74,10 +74,23 @@ pub struct Profile {
     pub exempt: Vec<String>,
 }
 
-/// The values a project overrides in a profile: its thresholds, and the names its entity classes descend from.
+/// The values a project overrides in a profile: its thresholds, and the names its entity classes descend from; or,
+/// for a kind no catalog declares, the kind itself, by its `home` and its `suffix` or `base`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Overrides {
+    /// The paths a new kind's modules live at: only a kind no catalog declares has one here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub home: Vec<Glob>,
+    /// The ending of a new kind's entity classes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+    /// The class a new kind's entity classes write among their direct bases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// The companions a family of the kind shares, beside the profile's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<String>,
     /// Thresholds, by the name the profile declares.
     #[serde(default)]
     pub thresholds: BTreeMap<String, u32>,
@@ -274,7 +287,52 @@ impl Profile {
             .cloned()
             .collect();
         self.exempt.extend(exempt);
+        let shared: Vec<String> = overrides
+            .shared
+            .iter()
+            .filter(|stem| !self.shared.contains(stem))
+            .cloned()
+            .collect();
+        self.shared.extend(shared);
         self
+    }
+}
+
+impl Overrides {
+    /// The fields a project writes that only a new kind may: the catalog's kind keeps its own home and name.
+    #[must_use]
+    pub fn declaring(&self) -> Vec<&'static str> {
+        [
+            (!self.home.is_empty()).then_some("home"),
+            self.suffix.is_some().then_some("suffix"),
+            self.base.is_some().then_some("base"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    /// The profile of a kind no catalog declares, as the project writes it: its home, its suffix or base, and the
+    /// lists and thresholds it names.
+    #[must_use]
+    pub fn declared(&self, kind: Kind) -> Profile {
+        Profile {
+            kind,
+            home: self.home.clone(),
+            suffix: self.suffix.clone(),
+            base: self.base.clone(),
+            methods: Vec::new(),
+            coroutines: Vec::new(),
+            attributes: Vec::new(),
+            line: self.line.clone(),
+            bases: Vec::new(),
+            never: Vec::new(),
+            thresholds: self.thresholds.clone(),
+            categories: self.categories.clone(),
+            companions: self.companions.clone(),
+            shared: self.shared.clone(),
+            exempt: self.exempt.clone(),
+        }
     }
 }
 

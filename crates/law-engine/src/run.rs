@@ -342,16 +342,23 @@ impl Run {
         })
     }
 
-    /// The profiles of the catalogues, each tuned by the project's overrides.
+    /// The profiles of the catalogues, each tuned by the project's overrides, and the kinds the project declares.
     fn declared(loaded: &Loaded) -> BTreeMap<Kind, Profile> {
         let overrides = &loaded.project.config.profiles;
-        ScopeMatcher::profiles(&loaded.catalogues)
+        let mut profiles: BTreeMap<Kind, Profile> = ScopeMatcher::profiles(&loaded.catalogues)
             .into_iter()
             .map(|(kind, profile)| match overrides.get(&kind) {
                 Some(over) => (kind, profile.tuned(over)),
                 None => (kind, profile),
             })
-            .collect()
+            .collect();
+        let own: Vec<(Kind, Profile)> = overrides
+            .iter()
+            .filter(|(kind, _)| !profiles.contains_key(*kind))
+            .map(|(kind, over)| (kind.clone(), over.declared(kind.clone())))
+            .collect();
+        profiles.extend(own);
+        profiles
     }
 
     /// The run of a loaded configuration under a selection, as of a day, its external rules checked by the batch

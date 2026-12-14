@@ -4,7 +4,7 @@
 
 ## [0.10.0] - 2026-12-14
 
-A project's own kind is honoured by the house's companions rules, through two catalog keys.
+A project declares its own kinds, and the house's companions rules honour them.
 
 ### Added
 
@@ -14,10 +14,14 @@ A project's own kind is honoured by the house's companions rules, through two ca
   `natures.entity-companion` (kind `logic`) sees `class Choice(Piece)` under a `base: Piece` kind's home as an entity.
 - Profile key `shared`: the companions a family of the kind shares in a folder its home reaches;
   `natures.entity-sibling` lets them stand beside `base` and `ports`. Empty by default: strict as before.
-- A new kind needs no engine and no `[tool.law.profiles]` key: it is a profile in a catalog directory the project
-  loads (`catalog = ["eager", ".law/catalog"]`).
-- Proven by `crates/law-cli/tests/kinds.rs` (red without each key, green with it) and on a copy of aivo-agents:
-  `predictor` (`shared: [models, bank]`) and `piece` (`base: Piece`) clear the two `natures.entity-sibling` findings of
+- `[tool.law.profiles.<kind>]` declares a kind no catalog does: `home` and a `suffix` or a `base` make it, and the keys
+  a known kind takes (`companions`, `categories`, `line`, `thresholds`, `exempt`, `shared`) tune it. A new kind without
+  `home`, or without `suffix` and `base`, and a known kind given `home`, `suffix` or `base`, fail the load
+  (`MisdeclaredKind`); a known kind may extend its `shared`. `law profile` shows `base` and `shared`, and the
+  project's kinds.
+- Proven by `crates/law-cli/tests/kinds.rs` (red without each key, green with it; the four misdeclarations) and on a
+  copy of aivo-agents on `eager` alone: `[tool.law.profiles.predictor]` (`shared = ["models", "bank"]`) and
+  `[tool.law.profiles.piece]` (`base = "Piece"`) clear the two `natures.entity-sibling` findings of
   `logic/predictors/` and the `natures.entity-companion` one of `logic/state/channels`, and nothing else moves.
 
 ## [0.9.0] - 2026-12-14
