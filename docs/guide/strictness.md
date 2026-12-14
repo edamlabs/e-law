@@ -51,7 +51,8 @@ expires = "2026-12-31"                         # optional: past it, the exceptio
 An exception nothing uses is reported (`law.exception-unused`), and so is one whose rule never looks at its path — the
 rule's scope excludes it; one past its day too (`law.exception-expired`). An exception is a licence only with a reason: a
 placeholder (`TODO`, `TBD`, `FIXME`, an empty text, a section header such as `## PRIVATE #####`) and an entry written
-twice with the same rule, path, symbol, reach and reason are `law.exception-invalid`.
+twice with the same rule, path, symbol, reach and reason are `law.exception-invalid`. Exceptions can be signed by their
+owner alone, and a tree whose signature does not hold refused: [Sealing the exceptions](seal.md).
 
 ## Pragmas
 

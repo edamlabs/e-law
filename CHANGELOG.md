@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-14
+
+Exceptions are written by their owner alone, and sealed. (0.8.0 was never tagged: this tag carries both.)
+
+### Added
+
+- `[tool.law.seal]` (`signers`, `signature`, `namespace`, default `law-exceptions`): the exceptions and the pragma counts
+  of the tree are signed with an SSH key, an `allowed_signers` file naming who may.
+- `law seal canonical` prints the signed text: every `[[exception]]` (all fields, sorted) then the pragma count per file
+  and rule, stable when lines move; `law seal verify` checks the signature. The owner signs with
+  `law seal canonical | ssh-keygen -Y sign -f ~/.ssh/id_damien -n law-exceptions > .law/exceptions.sig`.
+- `law.exception-sealed` (reserved, `error`): with a seal configured, a missing, malformed, foreign-namespace,
+  unknown-signer or drifted signature fails `law check` (whole runs), and says only the owner re-signs. No level,
+  adoption or `per-file-ignores` softens it. Verification is in Rust (`ssh-key`, ed25519), no `ssh-keygen` at check time.
+- Proven by `crates/law-cli/tests/seal.rs` (a throwaway ed25519 key, every failure mode, and a signature written by
+  `ssh-keygen -Y sign` itself), `make check` and an end-to-end run on aivo-agents' exceptions.
+
 ## [0.8.0] - 2026-12-14
 
 What passed `law check` in aivo-agents while carrying ~75 violations of the house law, now refused.

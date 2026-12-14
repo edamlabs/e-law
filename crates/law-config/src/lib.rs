@@ -11,7 +11,7 @@ mod schema;
 mod select;
 
 pub use catalogue::Manifest;
-pub use config::{Config, Source};
+pub use config::{Config, Seal, Source};
 pub use exceptions::Exceptions;
 pub use fault::{Fault, Lacking};
 pub use law_model::Overrides;

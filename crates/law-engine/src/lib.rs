@@ -38,6 +38,7 @@ mod rename;
 mod reserved;
 mod run;
 mod scope;
+mod seal;
 mod sections;
 mod shape;
 mod source;

@@ -76,6 +76,10 @@ pub struct Config {
     /// A declared, dated adoption: until its day, `law.pragma` and the rules it names report as warnings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adopt: Option<Adoption>,
+    /// The seal of the exceptions: when set, `law check` demands an SSH signature, by an allowed signer, of the
+    /// exceptions and the pragma counts (`law seal canonical`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seal: Option<Seal>,
     /// GENOS — the trees cut by a closed list of categories, each with what the project adds and its cap; a view
     /// over the kind's profile, folded into `profiles` at load.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -84,6 +88,25 @@ pub struct Config {
     /// entities; a view over the kind's profile, folded into `profiles` at load.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub katoptron: BTreeMap<Katoptron, KatoptronTree>,
+}
+
+/// Where the seal of the exceptions is kept: `[seal]` in `law.toml`, `[tool.law.seal]` in `pyproject.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Seal {
+    /// An OpenSSH `allowed_signers` file, from the project root: who may sign.
+    pub signers: PathBuf,
+    /// The SSH signature file, from the project root, as `ssh-keygen -Y sign` writes it.
+    pub signature: PathBuf,
+    /// The namespace the signature is made under (`ssh-keygen -n`).
+    #[serde(default = "Seal::namespace")]
+    pub namespace: String,
+}
+
+impl Seal {
+    fn namespace() -> String {
+        "law-exceptions".to_owned()
+    }
 }
 
 /// A GENOS tree: one cut by a declared, closed list of categories.
@@ -294,6 +317,7 @@ impl Default for Config {
             exception: Vec::new(),
             profiles: BTreeMap::new(),
             adopt: None,
+            seal: None,
             rules: BTreeMap::new(),
             per_file_ignores: BTreeMap::new(),
             ignores: Ignores::default(),

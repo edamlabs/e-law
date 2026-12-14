@@ -19,6 +19,7 @@ nav = [
     { "Check and fix" = "guide/check.md" },
     { "Configuration" = "guide/configuration.md" },
     { "Strictness and exceptions" = "guide/strictness.md" },
+    { "Sealing the exceptions" = "guide/seal.md" },
     { "In a coding agent" = "guide/agents.md" },
     { "Catalogs" = "guide/catalogs.md" },
   ] },

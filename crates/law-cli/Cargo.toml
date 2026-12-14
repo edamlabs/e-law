@@ -34,3 +34,4 @@ regex.workspace = true
 serde-saphyr.workspace = true
 jsonschema.workspace = true
 globset.workspace = true
+ssh-key.workspace = true
