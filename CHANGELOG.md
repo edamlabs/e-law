@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-14
+
+Two rules that refused sound code: a contract folded beside a use-case package, and the implementation under
+`@overload` signatures.
+
+### Changed
+
+- **`stratify.contract-unit`.** A parity fold's twin may be the use case's package, `logic/<path>/<stem>/`, as well as
+  its module, `logic/<path>/<stem>.py`; and the fold no longer asks that the folder, one unit a file, pass `part` files
+  — a small, cohesive contract had to explode into one file a class (findr-ground's archive: 21 files). The caps per
+  file stay: `part` units, `lines` code lines, one `##### <UNIT> #####` header a class, no function beside them.
+- **`symbolon.no-object`.** The implementation right after `@overload` signatures (`overload` or `typing.overload`,
+  a method too) is let through: its signature is erased by design and the overloads are its contract; a function
+  that merely follows it is still judged.
+- Proven by the rules' cases: a fold beside a package and a two-unit fold beside its module turn `valid`, a fold whose
+  stem has neither stays `invalid`; two overload implementations `valid`, the function after one `invalid`. On
+  findr-ground, `models/logic/memory/archive/{find,ingest,items}.py` renamed after their use cases (`retriever/`,
+  `ingestor/`, `collection/`) and `engines/graph/handle.py`'s `walk`: 5 warnings become 0.
+
 ## [0.10.2] - 2026-12-14
 
 The first published release of 0.10.1's fix: v0.10.1 was tagged but never published (its macOS wheels never found a

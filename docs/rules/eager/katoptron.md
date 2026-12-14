@@ -122,6 +122,114 @@ what one entity alone reads never sits in `models/`: a layer's model that only i
     class RankEntry: ...
     ```
 
+    **Case 4**
+    ```python title="src/pkg/api/routes.py"
+    from pkg.models.logic.memory.archive.found import Found
+    ```
+
+    ```python title="src/pkg/logic/memory/archive/find.py"
+    from pkg.models.logic.memory.archive.found import Found
+    from pkg.models.logic.memory.archive.hit import Hit
+    ```
+
+    ```python title="src/pkg/models/logic/memory/archive/found.py"
+    from pkg.models.logic.memory.archive.hit import Hit
+
+
+    class Found:
+        hits: "tuple[Hit, ...]"
+    ```
+
+    ```python title="src/pkg/models/logic/memory/archive/hit.py"
+    from pkg.models.logic.memory.archive.rank import Rank
+
+
+    class Hit:
+        rank: Rank | None = None
+    ```
+
+    ```python title="src/pkg/models/logic/memory/archive/rank.py"
+    class Rank: ...
+    ```
+
+    **Case 5**
+    ```python title="src/pkg/api/routes.py"
+    from pkg.models.logic.answer.page import Page
+    ```
+
+    ```python title="src/pkg/models/logic/answer/hit.py"
+    class Hit: ...
+    ```
+
+    ```python title="src/pkg/models/logic/answer/miss.py"
+    class Miss: ...
+    ```
+
+    ```python title="src/pkg/models/logic/answer/page.py"
+    from pydantic import RootModel
+
+    from pkg.models.logic.answer.result import Result
+
+
+    class Page(RootModel[list[Result]]): ...
+    ```
+
+    ```python title="src/pkg/models/logic/answer/result.py"
+    from pkg.models.logic.answer.hit import Hit
+    from pkg.models.logic.answer.miss import Miss
+
+    Result = Hit | Miss
+    ```
+
+    **Case 6**
+    ```python title="src/pkg/api/routes.py"
+    from pkg.models.logic.tree.branch import Branch
+    ```
+
+    ```python title="src/pkg/models/logic/tree/branch.py"
+    import pkg.models.logic.tree.node as node
+
+
+    class Branch:
+        nodes: list[node.Node]
+    ```
+
+    ```python title="src/pkg/models/logic/tree/node.py"
+    from pkg.models.logic.tree.branch import Branch
+
+    type Child = Branch | None
+
+
+    class Node:
+        child: Child
+    ```
+
+    **Case 7**
+    ```python title="src/pkg/api/routes.py"
+    from pkg.models.logic.ingest.aivo import AivoIngest
+    ```
+
+    ```python title="src/pkg/models/logic/ingest/aivo.py"
+    import msgspec
+
+    from pkg.models.logic.ingest.common import IngestCommon
+
+
+    class AivoIngest(IngestCommon, frozen=True, tag="aivo"): ...
+    ```
+
+    ```python title="src/pkg/models/logic/ingest/common.py"
+    from pkg.models.logic.ingest.sensitivity import Sensitivity
+
+
+    class IngestCommon:
+        sensitivity: Sensitivity
+    ```
+
+    ```python title="src/pkg/models/logic/ingest/sensitivity.py"
+    class Sensitivity: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -149,6 +257,23 @@ what one entity alone reads never sits in `models/`: a layer's model that only i
 
     ```python title="src/pkg/models/logic/memory/archive/hit.py"
     class Hit: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/api/routes.py"
+    from pkg.models.logic.memory.archive.hit import Hit
+    ```
+
+    ```python title="src/pkg/models/logic/memory/archive/hit.py"
+    from pkg.models.logic.memory.archive.rank import Rank
+
+
+    class Hit:
+        def ranked(self) -> Rank: ...
+    ```
+
+    ```python title="src/pkg/models/logic/memory/archive/rank.py"
+    class Rank: ...
     ```
 
 
@@ -710,7 +835,7 @@ the tests mirror the source tree: a unit or integration test lives where its mod
 
 ### `stratify.contract-unit`
 
-a file of the business contract, `models/logic/<path>/`, holds one unit — one class a file — but a parity fold: several units are folded in one file only when it is the twin of the use case it serves (`models/logic/<path>/<stem>.py` beside `logic/<path>/<stem>.py`), the folder one unit a file would pass 16 files, the file stays within 16 units and 500 lines, and each class sits under its own `##### <UNIT> #####` header, named as its strict file would be, with no function beside them
+a file of the business contract, `models/logic/<path>/`, holds one unit — one class a file — but a parity fold: several units are folded in one file only when it is the twin of the use case it serves (`models/logic/<path>/<stem>.py` beside `logic/<path>/<stem>.py` or the package `logic/<path>/<stem>/`), the file stays within 16 units and 500 lines, and each class sits under its own `##### <UNIT> #####` header, named as its strict file would be, with no function beside them
 
 | | |
 |---|---|
@@ -846,17 +971,7 @@ a file of the business contract, `models/logic/<path>/`, holds one unit — one 
     class Tenant: ...
     ```
 
-=== "Breaks"
-
-    **Case 1**
-    ```python title="src/pkg/models/logic/memory/archive/find.py"
-    class Hit: ...
-
-
-    class Query: ...
-    ```
-
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/logic/memory/archive/find.py"
     class FindRunner: ...
     ```
@@ -874,7 +989,35 @@ a file of the business contract, `models/logic/<path>/`, holds one unit — one 
     class Query: ...
     ```
 
-    **Case 3**
+    **Case 4**
+    ```python title="src/pkg/logic/memory/archive/retriever/graph.py"
+    class RetrieverGraph: ...
+    ```
+
+    ```python title="src/pkg/models/logic/memory/archive/retriever.py"
+    ##### HIT #####
+
+
+    class Hit: ...
+
+
+    ##### QUERY #####
+
+
+    class Query: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/models/logic/memory/archive/find.py"
+    class Hit: ...
+
+
+    class Query: ...
+    ```
+
+    **Case 2**
     ```python title="src/pkg/logic/memory/archive/find.py"
     class FindRunner: ...
     ```

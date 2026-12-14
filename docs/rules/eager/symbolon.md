@@ -976,7 +976,7 @@ a class attribute is never a mutable default: a frozen value, or a `ClassVar`
 
 ### `symbolon.no-object`
 
-object is avoidable: a return or a field that hides the type — name it, bind a type parameter or a Protocol; where anything at all is the contract of a return or a field: register an exception (a parameter that takes anything is let through)
+object is avoidable: a return or a field that hides the type — name it, bind a type parameter or a Protocol; where anything at all is the contract of a return or a field: register an exception (a parameter that takes anything is let through, and so is the implementation under `@overload` signatures: they are its contract)
 
 | | |
 |---|---|
@@ -1013,6 +1013,24 @@ object is avoidable: a return or a field that hides the type — name it, bind a
     def f(state: Mapping[str, object], *args: object, flag: object = None) -> None: ...
     ```
 
+    **Case 6**
+    ```python
+    @overload
+    def f(x: int) -> Box[int]: ...
+    @overload
+    def f(x: str) -> Box[str]: ...
+    def f(x: object) -> Box[object]: ...
+    ```
+
+    **Case 7**
+    ```python
+    class Walker:
+        @typing.overload
+        async def walk(self, x: int) -> Box[int]: ...
+
+        async def walk(self, x: object) -> Box[object]: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -1022,15 +1040,24 @@ object is avoidable: a return or a field that hides the type — name it, bind a
 
     **Case 2**
     ```python
-    def f() -> object: ...
+    @overload
+    def f(x: int) -> Box[int]: ...
+    def f(x: object) -> Box[object]: ...
+
+    def g() -> Box[object]: ...
     ```
 
     **Case 3**
     ```python
-    def f(x: int) -> Mapping[str, object]: ...
+    def f() -> object: ...
     ```
 
     **Case 4**
+    ```python
+    def f(x: int) -> Mapping[str, object]: ...
+    ```
+
+    **Case 5**
     ```python
     class Box:
         held: object
