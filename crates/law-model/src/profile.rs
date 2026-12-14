@@ -12,6 +12,9 @@ use crate::glob::Glob;
 use crate::id::RuleId;
 use crate::invalid::{Invalid, Refusal};
 
+/// What separates the parts of a dotted name.
+const DOT: char = '.';
+
 /// The name of an entity kind: one lowercase word.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -28,6 +31,10 @@ pub struct Profile {
     /// The ending of an entity class's name; absent, every top-level class of a module in its home is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suffix: Option<String>,
+    /// The class an entity class writes among its own direct bases, dotted as its module resolves it or by its bare
+    /// name: entities named by what they are, not by a surname (`base: Piece`). Beside a suffix, an entity meets both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
     /// The methods each entity class has, its own or inherited.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<String>,
@@ -57,6 +64,10 @@ pub struct Profile {
     /// `<stem>/`: a closed list, a project extends it (`[profiles.<kind>] companions = [...]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub companions: Vec<String>,
+    /// The companions a family of the kind's entities shares in a folder of its home, read by several of them without
+    /// being their `base.py` (`shared: [models, bank]`); empty, a shared companion is the family's base.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<String>,
     /// The file names owed no mirror (`test_*.py` of a kind of tests that checks the tree, not a module): globs a project
     /// extends (`[profiles.<kind>] exempt = [...]`) for the tests it allows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -190,6 +201,28 @@ impl Profile {
         self.home.iter().any(|glob| glob.matches(path))
             && !companion(path.file_stem())
             && !companion(path.parent().and_then(Path::file_name))
+    }
+
+    /// Whether it names its entities by itself: by a suffix or a base.
+    #[must_use]
+    pub fn names(&self) -> bool {
+        self.suffix.is_some() || self.base.is_some()
+    }
+
+    /// Whether a class, by its name and the dotted names of its direct bases as its module writes them, is one of the
+    /// kind's entities: it bears the suffix and writes the base, each when the kind declares one. A bare base matches
+    /// the last part of a dotted one.
+    #[must_use]
+    pub fn identifies(&self, name: &str, bases: &[String]) -> bool {
+        let writes = |base: &String| {
+            bases.iter().any(|written| {
+                written == base || (!base.contains(DOT) && written.rsplit(DOT).next() == Some(base.as_str()))
+            })
+        };
+        self.suffix
+            .as_ref()
+            .is_none_or(|suffix| name.ends_with(suffix.as_str()))
+            && self.base.as_ref().is_none_or(writes)
     }
 
     /// Whether it gives the data an aspect judges: a suffix for `present` and `surname`, a non-empty list otherwise.

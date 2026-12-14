@@ -4,13 +4,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Judge, Span};
+use law_model::{Judge, Profile, Span};
 
 use crate::ancestry::Ancestry;
 use crate::brand::Brand;
 use crate::engine::Sink;
 use crate::outline::{Class, Outline};
-use crate::tree::SKIPPED;
+use crate::tree::{SKIPPED, TreeRule};
 
 const PYTHON: &str = ".py";
 const SLASH: char = '/';
@@ -23,6 +23,8 @@ const DATA: [&str; 5] = ["Enum", "Error", "Exception", "TypedDict", "NamedTuple"
 const CALL: char = '(';
 const GENERIC: char = '[';
 const CLASS: &str = "class ";
+/// A module standing for any module of a directory: whether a kind's home reaches the directory itself.
+const PROBE: &str = "__probe__.py";
 
 /// A finding of a companions check: where, the span of the class it names or the origin, and what it says.
 pub(crate) type Verdict = (PathBuf, Span, String);
@@ -37,6 +39,11 @@ pub(crate) struct Company {
     pub(crate) stems: Vec<String>,
     /// The surnames an entity of a kind with no suffix of its own bears, read off the folders above the directory.
     pub(crate) surnames: Vec<String>,
+    /// Every kind declared: one that names its entities (a suffix, a base) names them in its home too, whatever kind
+    /// the rule judges by, and one whose home reaches the directory lends its shared companions.
+    pub(crate) kinds: Arc<[Profile]>,
+    /// The companions a family of the directory shares, by the kinds whose home reaches it.
+    pub(crate) shared: Vec<String>,
 }
 
 /// A unit of a folder of brands that may read a companion: its name, and the modules it is made of.
@@ -47,10 +54,22 @@ struct Unit {
 
 impl Company {
     /// The company judging one directory: a kind with no suffix of its own (`logic`) has entities that bear the
-    /// surname of a folder above them (`agents` → `Agent`).
-    pub(crate) fn at(&self, surnames: Vec<String>) -> Self {
+    /// surname of a folder above them (`agents` → `Agent`); a family there shares the companions the kinds whose home
+    /// reaches the directory declare `shared`.
+    pub(crate) fn at(&self, dir: &Path) -> Self {
+        let probe = dir.join(PROBE);
         Self {
-            surnames: if self.suffix.is_empty() { surnames } else { Vec::new() },
+            surnames: if self.suffix.is_empty() {
+                TreeRule::surnames(dir)
+            } else {
+                Vec::new()
+            },
+            shared: self
+                .kinds
+                .iter()
+                .filter(|kind| kind.home.iter().any(|glob| glob.matches(&probe)))
+                .flat_map(|kind| kind.shared.iter().cloned())
+                .collect(),
             ..self.clone()
         }
     }
@@ -175,8 +194,22 @@ impl Company {
             .collect()
     }
 
-    fn entity(&self, class: &Class) -> bool {
+    /// Whether a class of a module is an entity: named for the judged kind, or one of a kind that names its entities
+    /// and houses the module (`base: Piece` under `logic/state/channels/`).
+    fn entity(&self, outline: &Outline, class: &Class) -> bool {
         self.named(&class.name)
+            || self
+                .kinds
+                .iter()
+                .filter(|kind| kind.names() && kind.houses(&outline.path))
+                .any(|kind| {
+                    let bases: Vec<String> = class
+                        .bases
+                        .iter()
+                        .map(|base| Ancestry::written(outline, base))
+                        .collect();
+                    kind.identifies(&class.name, &bases)
+                })
     }
 
     /// The first entity class an entry holds, a module or anywhere below a folder.
@@ -185,7 +218,7 @@ impl Company {
             let outline = Self::outline(root, module);
             Self::top(&outline)
                 .into_iter()
-                .find(|class| self.entity(class))
+                .find(|class| self.entity(&outline, class))
                 .map(|class| class.name.clone())
         })
     }
@@ -243,7 +276,7 @@ impl Company {
                 let outline = Self::outline(root, &module);
                 Self::top(&outline)
                     .into_iter()
-                    .filter(|class| self.entity(class))
+                    .filter(|class| self.entity(&outline, class))
                     .map(|class| {
                         let detail = format!("{} is an entity in {stem}, a companion", class.name);
                         (module.clone(), class.span.clone(), detail)
@@ -285,7 +318,7 @@ impl Company {
                 let outline = Self::outline(root, module);
                 Self::top(&outline)
                     .into_iter()
-                    .filter(|class| !self.entity(class))
+                    .filter(|class| !self.entity(&outline, class))
                     .filter_map(|class| {
                         let base = Self::vendored(ancestry, &outline, class)?;
                         let detail = format!("{} inherits {base}, a third-party class", class.name);
@@ -319,7 +352,7 @@ impl Company {
             .is_some_and(|line| line.contains(&format!("{GENERIC}{}", class.name)))
             || text.contains(&format!("{}{CALL}", class.name));
         match () {
-            () if self.entity(class) => {
+            () if self.entity(outline, class) => {
                 "another entity: base.py when it is the family's base, a brand module of its own otherwise"
             }
             () if class.name.ends_with(WIRE) => "a wire: wires.py",
@@ -347,13 +380,13 @@ impl Company {
                 let top = Self::top(&outline);
                 let stem = entry.trim_end_matches(PYTHON);
                 let brand = |class: &&&Arc<Class>| {
-                    self.entity(class) && self.brand(name, stem, std::slice::from_ref(&class.name))
+                    self.entity(&outline, class) && self.brand(name, stem, std::slice::from_ref(&class.name))
                 };
                 // ### The class that stays: the one the brand names, else the last entity, which the others precede.
                 let kept = top
                     .iter()
                     .find(brand)
-                    .or_else(|| top.iter().rev().find(|class| self.entity(class)))
+                    .or_else(|| top.iter().rev().find(|class| self.entity(&outline, class)))
                     .copied();
                 kept.map(|kept| {
                     top.iter()
@@ -506,8 +539,9 @@ impl Company {
     }
 
     /// A family of entities in a folder: a companion no entity reads is nobody's, one that a single entity reads is that
-    /// entity's and moves into its package, and one that several read is the family's, so it is `base.py` or one of the
-    /// stems `allowed`. A folder of one entity is that entity's package: its companions are judged by no one.
+    /// entity's and moves into its package, and one that several read is the family's, so it is `base.py`, one of the
+    /// stems `allowed`, or one the kinds reaching the folder declare `shared`. A folder of one entity is that entity's
+    /// package: its companions are judged by no one.
     fn family(
         &self,
         root: &Path,
@@ -523,7 +557,7 @@ impl Company {
             .filter_map(|(entry, readers)| {
                 let stem = Self::stem(&entry).unwrap_or(&entry);
                 // ### The family's own modules (a base, a need ports) belong to the folder, whoever reads them.
-                if allowed.iter().any(|kept| kept == stem) {
+                if allowed.iter().chain(&self.shared).any(|kept| kept == stem) {
                     return None;
                 }
                 let detail = match readers.as_slice() {

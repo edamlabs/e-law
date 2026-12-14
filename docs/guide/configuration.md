@@ -45,6 +45,9 @@ cap = 20
 extra = ["base", "root"]
 ```
 
+A kind the house does not know is not declared here: `profiles` only tunes a known one. It is catalog data, in a catalog
+directory of the project's own (`catalog = ["eager", ".law/catalog"]`); see "Profiles and sets" for `base` and `shared`.
+
 In `law.toml` the same tables drop the `tool.law.` prefix: `[rules]`, `[per-file-ignores]`, `[[exception]]`,
 `[profiles.driver]`, `[seal]`.
 

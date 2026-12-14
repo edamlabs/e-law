@@ -90,6 +90,8 @@ impl Effective<'_> {
             "kind": self.profile.kind.as_str(),
             "home": self.profile.home.iter().map(Glob::as_str).collect::<Vec<_>>(),
             "suffix": self.profile.suffix,
+            "base": self.profile.base,
+            "shared": self.profile.shared,
             "categories": entries(self.categories()),
             "companions": entries(self.companions()),
             "line": {"values": line, "from": from},
@@ -127,8 +129,13 @@ impl Effective<'_> {
         writeln!(out, "{}", profile.kind.as_str())?;
         writeln!(out, "  home        {}", home.join(LIST))?;
         writeln!(out, "  suffix      {}", profile.suffix.as_deref().unwrap_or(NONE))?;
+        writeln!(out, "  base        {}", profile.base.as_deref().unwrap_or(NONE))?;
         writeln!(out, "  categories  {}", Self::grouped(&self.categories()))?;
         writeln!(out, "  companions  {}", Self::grouped(&self.companions()))?;
+        match profile.shared.as_slice() {
+            [] => writeln!(out, "  shared      {NONE}")?,
+            shared => writeln!(out, "  shared      {}", shared.join(LIST))?,
+        }
         match line.as_slice() {
             [] => writeln!(out, "  line        {NONE}")?,
             _ => writeln!(out, "  line        {} ({from})", line.join(LIST))?,

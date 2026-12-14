@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
+A project's own kind is honoured by the house's companions rules, through two catalog keys.
+
+### Added
+
+- Profile key `base`: a kind names its entities by a class they write among their own direct bases (bare or dotted),
+  alone or beside `suffix`. The profile engine honours it, and so does every companions judge: a kind that names its
+  entities (a `suffix` or a `base`) names them in its home whatever kind the rule judges by, so
+  `natures.entity-companion` (kind `logic`) sees `class Choice(Piece)` under a `base: Piece` kind's home as an entity.
+- Profile key `shared`: the companions a family of the kind shares in a folder its home reaches;
+  `natures.entity-sibling` lets them stand beside `base` and `ports`. Empty by default: strict as before.
+- A new kind needs no engine and no `[tool.law.profiles]` key: it is a profile in a catalog directory the project
+  loads (`catalog = ["eager", ".law/catalog"]`).
+- Proven by `crates/law-cli/tests/kinds.rs` (red without each key, green with it) and on a copy of aivo-agents:
+  `predictor` (`shared: [models, bank]`) and `piece` (`base: Piece`) clear the two `natures.entity-sibling` findings of
+  `logic/predictors/` and the `natures.entity-companion` one of `logic/state/channels`, and nothing else moves.
+
 ## [0.9.0] - 2026-12-14
 
 Exceptions are written by their owner alone, and sealed. (0.8.0 was never tagged: this tag carries both.)

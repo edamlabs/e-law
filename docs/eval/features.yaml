@@ -58,6 +58,27 @@ features:
     since: unknown
     plan: TODO_sentinel#14
 
+  - id: catalog.kind-base
+    title: "a kind names its entities by the class they write among their direct bases"
+    description: >-
+      A profile with `base: Piece` (bare or dotted) holds as entities the classes of its home that write `Piece` among
+      their own direct bases, alone or beside `suffix`; profile rules judge only those, and every companions judge sees
+      them whatever kind the rule names: a folder of `Choice(Piece)` under the kind's home is no drawer to
+      `natures.entity-companion` (kind `logic`). `crates/law-cli/tests/kinds.rs`.
+    kind: feature
+    since: unknown
+    plan: none
+
+  - id: catalog.kind-shared
+    title: "a kind declares the companions a family of its entities shares"
+    description: >-
+      A profile with `shared: [models, bank]` lets several entities of a folder its home reaches read those companions:
+      `natures.entity-sibling` leaves them standing instead of asking for `base.py`; outside the home, or a stem not
+      listed, the rule stays strict. `crates/law-cli/tests/kinds.rs`.
+    kind: feature
+    since: unknown
+    plan: none
+
   ##### COVERAGE #####
 
   - id: coverage.by-tag
