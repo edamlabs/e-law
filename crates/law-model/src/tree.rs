@@ -204,14 +204,14 @@ pub struct Ported {
     pub shape: bool,
 }
 
-/// When a module of a contract may hold several units — the strict tree folded: it is the twin of a module of the
-/// tree it mirrors (`models/<layer>/<path>/<stem>.py` beside `<layer>/<path>/<stem>.py`), its folder one unit a file
-/// would pass `part` files, it stays within `part` units and `lines` code lines, and each class sits under its own
-/// `##### <UNIT> #####` header, named as the strict file would be, with no function beside them.
+/// When a module of a contract may hold several units — the strict tree folded: it is the twin of a use case of the
+/// tree it mirrors (`models/<layer>/<path>/<stem>.py` beside `<layer>/<path>/<stem>.py` or `<layer>/<path>/<stem>/`),
+/// it stays within `part` units and `lines` code lines, and each class sits under its own `##### <UNIT> #####`
+/// header, named as the strict file would be, with no function beside them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Fold {
-    /// The units a part holds at most, and the files a folder holds before it folds.
+    /// The units a folded module holds at most.
     pub part: u32,
     /// The code lines a folded module holds at most.
     pub lines: u32,

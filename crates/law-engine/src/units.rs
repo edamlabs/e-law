@@ -106,6 +106,12 @@ impl Folding<'_> {
             .collect()
     }
 
+    /// Whether the use case a module mirrors exists: its twin module (`<stem>.py`) or its twin package (`<stem>/`).
+    fn twinned(root: &Path, twin: &Path, entry: &str) -> bool {
+        let module = root.join(twin).join(entry);
+        module.is_file() || module.with_extension("").is_dir()
+    }
+
     /// The modules of a directory that hold more than one unit and fold no strict tree, each with what it breaks.
     pub(crate) fn judge(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>) -> Vec<(String, String)> {
         let modules: Vec<Module> = entries
@@ -113,7 +119,6 @@ impl Folding<'_> {
             .filter(|entry| entry.ends_with(PYTHON) && !entry.starts_with(DUNDER))
             .filter_map(|entry| Module::read(root, dir, entry))
             .collect();
-        let total: usize = modules.iter().map(|module| module.classes.len()).sum();
         let part = usize::try_from(self.0.part).unwrap_or(usize::MAX);
         let most = usize::try_from(self.0.lines).unwrap_or(usize::MAX);
         let twin = Self::mirrored(dir);
@@ -124,9 +129,8 @@ impl Folding<'_> {
                 let count = module.classes.len();
                 let headless = module.headless();
                 let broken: Vec<String> = [
-                    (!root.join(&twin).join(&module.entry).is_file())
+                    (!Self::twinned(root, &twin, &module.entry))
                         .then(|| format!("no twin {}", twin.join(&module.entry).display())),
-                    (total <= part).then(|| format!("the folder holds {total} units, one a file passes {part} files")),
                     (count > part).then(|| format!("{count} units, over {part}")),
                     (module.lines > most).then(|| format!("{} lines, over {most}", module.lines)),
                     (!headless.is_empty()).then(|| {

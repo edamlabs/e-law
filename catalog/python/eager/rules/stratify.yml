@@ -1689,7 +1689,7 @@
           class WriteNode: ...
 
 - id: stratify.contract-unit
-  message: "a file of the business contract, `models/logic/<path>/`, holds one unit — one class a file — but a parity fold: several units are folded in one file only when it is the twin of the use case it serves (`models/logic/<path>/<stem>.py` beside `logic/<path>/<stem>.py`), the folder one unit a file would pass 16 files, the file stays within 16 units and 500 lines, and each class sits under its own `##### <UNIT> #####` header, named as its strict file would be, with no function beside them"
+  message: "a file of the business contract, `models/logic/<path>/`, holds one unit — one class a file — but a parity fold: several units are folded in one file only when it is the twin of the use case it serves (`models/logic/<path>/<stem>.py` beside `logic/<path>/<stem>.py` or the package `logic/<path>/<stem>/`), the file stays within 16 units and 500 lines, and each class sits under its own `##### <UNIT> #####` header, named as its strict file would be, with no function beside them"
   tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   scope: {}
   severity: warning
@@ -1808,12 +1808,15 @@
 
 
             class Tenant: ...
-    invalid:
-      - files:
-          src/pkg/models/logic/memory/archive/find.py: "class Hit: ...\n\n\nclass Query: ...\n"
       - files:
           src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
           src/pkg/models/logic/memory/archive/find.py: "##### HIT #####\n\n\nclass Hit: ...\n\n\n##### QUERY #####\n\n\nclass Query: ...\n"
+      - files:
+          src/pkg/logic/memory/archive/retriever/graph.py: "class RetrieverGraph: ...\n"
+          src/pkg/models/logic/memory/archive/retriever.py: "##### HIT #####\n\n\nclass Hit: ...\n\n\n##### QUERY #####\n\n\nclass Query: ...\n"
+    invalid:
+      - files:
+          src/pkg/models/logic/memory/archive/find.py: "class Hit: ...\n\n\nclass Query: ...\n"
       - files:
           src/pkg/models/logic/memory/archive/find.py: |
             ##### HIT #####

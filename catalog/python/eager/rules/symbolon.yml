@@ -36,7 +36,7 @@
 
 - id: symbolon.no-object
   formerly: [object-annotation]
-  message: "object is avoidable: a return or a field that hides the type — name it, bind a type parameter or a Protocol; where anything at all is the contract of a return or a field: register an exception (a parameter that takes anything is let through)"
+  message: "object is avoidable: a return or a field that hides the type — name it, bind a type parameter or a Protocol; where anything at all is the contract of a return or a field: register an exception (a parameter that takes anything is let through, and so is the implementation under `@overload` signatures: they are its contract)"
   tags: {law: "13", set: SYMBOLON, principle: Grounded}
   scope:
     include: ["src/**/*.py", "scripts/**/*.py"]
@@ -53,6 +53,14 @@
               kind: function_definition
               stopBy: end
               has: {field: name, regex: '^__(eq|ne|contains|exit|aexit|setattr)__$'}
+        - not:
+            inside:
+              any:
+                - kind: function_definition
+                  follows: {kind: decorated_definition, has: {kind: decorator, regex: '^@(typing\.)?overload$'}}
+                - kind: decorated_definition
+                  follows: {kind: decorated_definition, has: {kind: decorator, regex: '^@(typing\.)?overload$'}}
+              stopBy: end
   fix: {safety: none, reason: "a named type, a type parameter or a Protocol are three designs, and some places truly take anything"}
   cases:
     valid:
@@ -61,8 +69,11 @@
       - "def f[T](x: T) -> T: ..."
       - "def f(x: object) -> None: ..."
       - "def f(state: Mapping[str, object], *args: object, flag: object = None) -> None: ..."
+      - "@overload\ndef f(x: int) -> Box[int]: ...\n@overload\ndef f(x: str) -> Box[str]: ...\ndef f(x: object) -> Box[object]: ..."
+      - "class Walker:\n    @typing.overload\n    async def walk(self, x: int) -> Box[int]: ...\n\n    async def walk(self, x: object) -> Box[object]: ..."
     invalid:
       - "x: Mapping[str, object]"
+      - "@overload\ndef f(x: int) -> Box[int]: ...\ndef f(x: object) -> Box[object]: ...\n\ndef g() -> Box[object]: ..."
       - "def f() -> object: ..."
       - "def f(x: int) -> Mapping[str, object]: ..."
       - "class Box:\n    held: object\n"
