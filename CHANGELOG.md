@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-14
+
+`natures.model-own` reads a contained model through its container, so splitting the contract one class a file, as
+`stratify.contract-unit` asks, no longer turns into false errors.
+
+### Fixed
+
+- **Graph.** Spec key `contained` (on `natures.model-own`): a target's readers include those of every target that
+  contains it — names it as a class's base (a reader of `AivoIngest` uses `IngestBase`'s fields), in its field
+  annotation (quoted too) or generic argument (`RootModel[list[Hit]]`), or in a type alias's union member or generic
+  argument (`Result = Hit | Miss`, `type X = …`, `X: TypeAlias = …`) —, through any chain of containers, by a
+  breadth-first walk that visits each module once, so a cycle ends. A unit only used in a method stays an orphan.
+- Proven by four new `valid` cases, each red before the fix (a field chain `Rank` → `Hit` → `Found` read by `api`; a
+  generic base over a union alias; a cycle through `import … as` and `type`; a base read only through its subclass),
+  and an `invalid` one (a unit used only in a method) still flagged; on a copy of findr-ground with
+  `models/logic/memory/archive` split one class a file, 14 `model-own` errors become 1, `refused.py`, which only
+  `logic` and a method body of `IngestBase` read: a true finding.
+
 ## [0.10.0] - 2026-12-14
 
 A project declares its own kinds, and the house's companions rules honour them.

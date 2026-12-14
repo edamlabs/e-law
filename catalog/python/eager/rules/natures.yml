@@ -1355,6 +1355,7 @@
     aspect: spread
     spread: 1
     foreign: true
+    contained: true
     deeper: [providers]
     targets: ["src/*/models/*.py", "src/*/models/*/**/*.py"]
     importers: ["src/*/api/**", "src/*/cli/**", "src/*/engines/**", "src/*/infra/**", "src/*/logic/**", "src/*/ops/**", "src/*/processors/**", "src/*/providers/**", "src/*/*.py"]
@@ -1371,6 +1372,27 @@
           src/pkg/models/logic/memory/archive/find.py: "##### HIT #####\n\n\nclass Hit: ...\n\n\n##### RANK ENTRY #####\n\n\nclass RankEntry: ...\n"
           src/pkg/logic/memory/archive/find.py: "from pkg.models.logic.memory.archive.find import Hit, RankEntry\n"
           src/pkg/api/routes.py: "from pkg.models.logic.memory.archive.find import Hit\n"
+      - files:
+          src/pkg/models/logic/memory/archive/rank.py: "class Rank: ...\n"
+          src/pkg/models/logic/memory/archive/hit.py: "from pkg.models.logic.memory.archive.rank import Rank\n\n\nclass Hit:\n    rank: Rank | None = None\n"
+          src/pkg/models/logic/memory/archive/found.py: "from pkg.models.logic.memory.archive.hit import Hit\n\n\nclass Found:\n    hits: \"tuple[Hit, ...]\"\n"
+          src/pkg/logic/memory/archive/find.py: "from pkg.models.logic.memory.archive.found import Found\nfrom pkg.models.logic.memory.archive.hit import Hit\n"
+          src/pkg/api/routes.py: "from pkg.models.logic.memory.archive.found import Found\n"
+      - files:
+          src/pkg/models/logic/answer/hit.py: "class Hit: ...\n"
+          src/pkg/models/logic/answer/miss.py: "class Miss: ...\n"
+          src/pkg/models/logic/answer/result.py: "from pkg.models.logic.answer.hit import Hit\nfrom pkg.models.logic.answer.miss import Miss\n\nResult = Hit | Miss\n"
+          src/pkg/models/logic/answer/page.py: "from pydantic import RootModel\n\nfrom pkg.models.logic.answer.result import Result\n\n\nclass Page(RootModel[list[Result]]): ...\n"
+          src/pkg/api/routes.py: "from pkg.models.logic.answer.page import Page\n"
+      - files:
+          src/pkg/models/logic/tree/node.py: "from pkg.models.logic.tree.branch import Branch\n\ntype Child = Branch | None\n\n\nclass Node:\n    child: Child\n"
+          src/pkg/models/logic/tree/branch.py: "import pkg.models.logic.tree.node as node\n\n\nclass Branch:\n    nodes: list[node.Node]\n"
+          src/pkg/api/routes.py: "from pkg.models.logic.tree.branch import Branch\n"
+      - files:
+          src/pkg/models/logic/ingest/sensitivity.py: "class Sensitivity: ...\n"
+          src/pkg/models/logic/ingest/common.py: "from pkg.models.logic.ingest.sensitivity import Sensitivity\n\n\nclass IngestCommon:\n    sensitivity: Sensitivity\n"
+          src/pkg/models/logic/ingest/aivo.py: "import msgspec\n\nfrom pkg.models.logic.ingest.common import IngestCommon\n\n\nclass AivoIngest(IngestCommon, frozen=True, tag=\"aivo\"): ...\n"
+          src/pkg/api/routes.py: "from pkg.models.logic.ingest.aivo import AivoIngest\n"
     invalid:
       - files:
           src/pkg/models/api/limits.py: "LIMIT = 3\n"
@@ -1379,6 +1401,10 @@
           src/pkg/models/logic/memory/archive/hit.py: "class Hit: ...\n"
           src/pkg/models/logic/memory/archive/entry.py: "class RankEntry: ...\n"
           src/pkg/logic/memory/archive/find.py: "from pkg.models.logic.memory.archive.entry import RankEntry\nfrom pkg.models.logic.memory.archive.hit import Hit\n"
+          src/pkg/api/routes.py: "from pkg.models.logic.memory.archive.hit import Hit\n"
+      - files:
+          src/pkg/models/logic/memory/archive/rank.py: "class Rank: ...\n"
+          src/pkg/models/logic/memory/archive/hit.py: "from pkg.models.logic.memory.archive.rank import Rank\n\n\nclass Hit:\n    def ranked(self) -> Rank: ...\n"
           src/pkg/api/routes.py: "from pkg.models.logic.memory.archive.hit import Hit\n"
 
 - id: natures.engine-alone

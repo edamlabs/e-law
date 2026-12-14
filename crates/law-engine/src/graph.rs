@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use ast_grep_language::{LanguageExt, SupportLang};
 use law_model::{Edit, Fix, Glob, GraphAspect, GraphSpec, Rule, Safety, Span};
 
+use crate::contents::Contents;
 use crate::digraph::Graph;
 use crate::engine::{ProjectEngine, Sink};
 use crate::outline::Outline;
@@ -153,10 +154,61 @@ impl GraphRule {
             .map_or_else(|| path.to_owned(), Path::to_owned)
     }
 
-    /// Every target in scope by its unit, with the entities that read the unit: importers inside the unit left out.
-    fn served(&self, graph: &Graph) -> BTreeMap<PathBuf, (Vec<PathBuf>, BTreeSet<String>)> {
+    /// The targets that contain each module, by its index: a target importing it that names it, or a name inside it, in
+    /// what its types hold (`Contents`); none when the rule does not ask for `contained`.
+    fn holders(&self, graph: &Graph, read: &dyn Fn(&Path) -> Option<String>) -> Vec<Vec<usize>> {
+        let nodes = graph.nodes();
+        let mut holders = vec![Vec::new(); nodes.len()];
+        if !self.spec.contained {
+            return holders;
+        }
+        let target = |at: usize| self.spec.targets.iter().any(|glob| glob.matches(&nodes[at].path));
+        graph
+            .edges()
+            .chunk_by(|a, b| a.from == b.from)
+            .filter(|edges| edges.first().is_some_and(|edge| target(edge.from)))
+            .for_each(|edges| {
+                let from = edges[0].from;
+                let Some(text) = read(&nodes[from].path) else {
+                    return;
+                };
+                let contents = Contents::read(&nodes[from].path, &text, nodes[from].within());
+                edges
+                    .iter()
+                    .filter(|edge| edge.to != from && target(edge.to) && contents.holds(&nodes[edge.to].name))
+                    .for_each(|edge| holders[edge.to].push(from));
+            });
+        holders
+    }
+
+    /// A module and every target that contains it, through any chain of containers: a breadth-first walk that visits
+    /// each module once, so a cycle of containers ends and the walk is bounded by the graph.
+    fn contained(at: usize, holders: &[Vec<usize>]) -> Vec<usize> {
+        let mut seen = vec![false; holders.len()];
+        seen[at] = true;
+        let mut reached = vec![at];
+        let mut frontier = VecDeque::from([at]);
+        while let Some(next) = frontier.pop_front() {
+            holders[next].iter().for_each(|&holder| {
+                if !std::mem::replace(&mut seen[holder], true) {
+                    reached.push(holder);
+                    frontier.push_back(holder);
+                }
+            });
+        }
+        reached
+    }
+
+    /// Every target in scope by its unit, with the entities that read the unit: importers inside the unit left out;
+    /// with `contained`, the importers of every target that contains it counted as its own.
+    fn served(
+        &self,
+        graph: &Graph,
+        read: &dyn Fn(&Path) -> Option<String>,
+    ) -> BTreeMap<PathBuf, (Vec<PathBuf>, BTreeSet<String>)> {
         let nodes = graph.nodes();
         let inside = |globs: &[Glob], path: &Path| globs.iter().any(|glob| glob.matches(path));
+        let holders = self.holders(graph, read);
         let mut units: BTreeMap<PathBuf, (Vec<PathBuf>, BTreeSet<String>)> = BTreeMap::new();
         nodes
             .iter()
@@ -165,9 +217,9 @@ impl GraphRule {
             .for_each(|(at, node)| {
                 let unit = self.unit(&node.path);
                 let own = self.spec.foreign.then(|| self.home(&node.path)).flatten();
-                let entities: BTreeSet<String> = graph
-                    .importers(at)
+                let entities: BTreeSet<String> = Self::contained(at, &holders)
                     .into_iter()
+                    .flat_map(|reached| graph.importers(reached))
                     .map(|importer| &nodes[importer].path)
                     .filter(|path| !path.starts_with(&unit))
                     .filter(|path| self.spec.importers.is_empty() || inside(&self.spec.importers, path))
@@ -181,11 +233,11 @@ impl GraphRule {
         units
     }
 
-    fn spread(&self, graph: &Graph, sink: &mut Sink) {
+    fn spread(&self, graph: &Graph, read: &dyn Fn(&Path) -> Option<String>, sink: &mut Sink) {
         let floor = self.spec.spread.or(self.spec.most.map(|_| 0)).unwrap_or(2);
         let asked = usize::try_from(floor).unwrap_or(2);
         let most = self.spec.most.and_then(|most| usize::try_from(most).ok());
-        self.served(graph)
+        self.served(graph, read)
             .into_iter()
             .filter(|(_, (_, entities))| entities.len() < asked || most.is_some_and(|most| entities.len() > most))
             .for_each(|(unit, (modules, entities))| {
@@ -279,27 +331,29 @@ impl GraphRule {
     }
 
     fn serves(&self, graph: &Graph, read: &dyn Fn(&Path) -> Option<String>, sink: &mut Sink) {
-        self.served(graph).into_iter().for_each(|(_, (modules, entities))| {
-            let line = Self::line(&entities);
-            for path in &modules {
-                let Some(text) = read(path) else {
-                    continue;
-                };
-                if let Some(edit) = Self::serving(path, &text, &line) {
-                    let fix = Fix {
-                        safety: Safety::Safe,
-                        edits: vec![edit],
+        self.served(graph, read)
+            .into_iter()
+            .for_each(|(_, (modules, entities))| {
+                let line = Self::line(&entities);
+                for path in &modules {
+                    let Some(text) = read(path) else {
+                        continue;
                     };
-                    sink.report(
-                        &self.rule,
-                        path,
-                        Sink::origin(),
-                        Some(&format!("write `{line}`")),
-                        Some(fix),
-                    );
+                    if let Some(edit) = Self::serving(path, &text, &line) {
+                        let fix = Fix {
+                            safety: Safety::Safe,
+                            edits: vec![edit],
+                        };
+                        sink.report(
+                            &self.rule,
+                            path,
+                            Sink::origin(),
+                            Some(&format!("write `{line}`")),
+                            Some(fix),
+                        );
+                    }
                 }
-            }
-        });
+            });
     }
 
     /// The top-level class names written by two modules of one entity, a finding at each definition.
@@ -377,7 +431,7 @@ impl GraphEngine {
             GraphAspect::Cycle => rule.cycles(graph, asked, sink),
             GraphAspect::Orphan => rule.orphans(graph, sink),
             GraphAspect::Edge => rule.edges(graph, asked, sink),
-            GraphAspect::Spread => rule.spread(graph, sink),
+            GraphAspect::Spread => rule.spread(graph, read, sink),
             GraphAspect::Serves => rule.serves(graph, read, sink),
             GraphAspect::Twice => rule.twice(graph, read, sink),
         });
