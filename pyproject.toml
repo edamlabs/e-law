@@ -39,6 +39,8 @@ roots = ["python", "scripts", "crates"]
 ### the cases and fixtures violate on purpose: they are what the rules are proven against.
 "tests/unit/python/**" = ["ALL"]
 "crates/*/tests/fixtures/**" = ["ALL"]
+### the wheel's shim finds the binary beside it and runs it: `__main__` reads it by path, no import writes it.
+"python/e_law/find.py" = ["phronesis.no-orphan-module"]
 
 ##### TY #####
 [tool.ty.src]

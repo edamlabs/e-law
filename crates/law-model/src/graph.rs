@@ -11,13 +11,17 @@ use crate::glob::Glob;
 pub enum GraphAspect {
     /// Modules that import one another round, or a module that imports itself.
     Cycle,
-    /// A module no other module imports, none of the entries.
+    /// A module no other module imports, none of the entries; when `importers` is given, only the modules it names count
+    /// as importers (`src/**`: a module only the tests import is an orphan).
     Orphan,
     /// A module of `importers` that imports a module of `targets`, though it is no entry and no target itself.
     Edge,
     /// A module of `targets` read by fewer than `spread` layers: the layer of an importer is the folder, or the module,
     /// right under its source package (`src/<package>/<layer>`), and only importers of `importers` count.
     Spread,
+    /// A top-level class name that two modules of one entity (the folders `depth` deep under the source package) both
+    /// write, a finding at each definition; the modules judged are the `targets`, every module when absent.
+    Twice,
     /// A module of `targets` whose docstring does not end `Serves <n> entities: a, b.` with the entities that read it,
     /// counted as `spread` counts them; a safe fix writes the line.
     Serves,
@@ -74,6 +78,7 @@ impl GraphAspect {
             Self::Edge => "edge",
             Self::Spread => "spread",
             Self::Serves => "serves",
+            Self::Twice => "twice",
         }
     }
 }

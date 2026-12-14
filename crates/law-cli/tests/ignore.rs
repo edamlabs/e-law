@@ -5,6 +5,7 @@ use common::{Out, Outcome, Project, RUFF, passed, path_with, skip};
 type Fault = Box<dyn std::error::Error>;
 
 const PRAGMA: &str = "law.pragma silenced inline: register an exception instead";
+const DEAD: &str = "law.pragma-dead the pragma silences nothing, its rule would not flag the line: remove it";
 const EXCEPTIONS: &str = "ex.toml";
 const NAMED: &str = "danger(1)  # law: ignore[t.danger]\n";
 
@@ -118,14 +119,14 @@ fn ignore_pattern_unlicensed_silences_nothing() -> Outcome {
 
 #[test]
 fn ignore_two_ids_each_judged_alone_and_each_silences_its_own_rule() -> Outcome {
-    let code = "danger(1)  # law: ignore[t.danger, t.other]\nother(1)  # law: ignore[t.danger, t.other]\n";
+    let code = "danger(other(1))  # law: ignore[t.danger, t.other]\n";
     let project = one(TWO, code)?;
     licensed(&project, "[\"src\"]", &["t.danger"], "src/a.py")?;
     let half = project.check(&[])?;
     assert_eq!(
         half.stdout,
         format!(
-            "src/a.py:1:12: {PRAGMA}: t.other has no registered exception\nsrc/a.py:2:1: t.other no other\nsrc/a.py:2:11: {PRAGMA}: t.other has no registered exception\n\nFound 3 findings (3 errors, 0 warnings).\n"
+            "src/a.py:1:8: t.other no other\nsrc/a.py:1:19: {PRAGMA}: t.other has no registered exception\n\nFound 2 findings (2 errors, 0 warnings).\n"
         )
     );
     licensed(&project, "[\"src\"]", &["t.danger", "t.other"], "src/a.py")?;
@@ -138,7 +139,9 @@ fn ignore_names_a_rule_other_than_the_one_that_fires_silences_nothing() -> Outco
     let out = silenced(TWO, "danger(1)  # law: ignore[t.other]\n", "t.other")?;
     assert_eq!(
         out.stdout,
-        "src/a.py:1:1: t.danger no danger\n\nFound 1 finding (1 error, 0 warnings).\n"
+        format!(
+            "src/a.py:1:1: t.danger no danger\nsrc/a.py:1:12: {DEAD}: t.other flags nothing at line 1\n\nFound 2 findings (2 errors, 0 warnings).\n"
+        )
     );
     Ok(())
 }
@@ -281,21 +284,21 @@ fn ignore_former_form_unlicensed_silences_nothing() -> Outcome {
 
 #[test]
 fn ignore_former_form_licensed_silences_and_is_respelled_by_fix_byte_exact() -> Outcome {
-    let code = "danger(1)  # ast-grep-ignore: t.danger, t.other  because\r\nother(1)  # ast-grep-ignore: t.other\r\n";
+    let code = "danger(1)  # ast-grep-ignore: t.danger  because\r\nother(1)  # ast-grep-ignore: t.other\r\n";
     let project = one(TWO, code)?;
     licensed(&project, "[\"src\"]", &["t.danger", "t.other"], "src/a.py")?;
     let before = project.check(&[])?;
     assert_eq!(
         before.stdout,
         format!(
-            "src/a.py:1:12: {PRAGMA}: ast-grep-ignore is now law: ignore[t.danger, t.other]\nsrc/a.py:2:11: {PRAGMA}: ast-grep-ignore is now law: ignore[t.other]\n\nFound 2 findings (2 errors, 0 warnings).\n"
+            "src/a.py:1:12: {PRAGMA}: ast-grep-ignore is now law: ignore[t.danger]\nsrc/a.py:2:11: {PRAGMA}: ast-grep-ignore is now law: ignore[t.other]\n\nFound 2 findings (2 errors, 0 warnings).\n"
         )
     );
     let fixed = project.check(&["--fix"])?;
     assert_eq!(fixed.stdout, "Fixed 2 findings.\nAll checks passed.\n");
     assert_eq!(
         std::fs::read_to_string(project.path().join("src/a.py"))?,
-        "danger(1)  # law: ignore[t.danger, t.other]  because\r\nother(1)  # law: ignore[t.other]\r\n"
+        "danger(1)  # law: ignore[t.danger]  because\r\nother(1)  # law: ignore[t.other]\r\n"
     );
     Ok(())
 }
@@ -385,7 +388,9 @@ fn ignore_shape_a_whole_file_pragma_on_any_later_line_does_not_reach_line_1() ->
     let out = project.check(&[])?;
     assert_eq!(
         out.stdout,
-        "src/a.py:1:1: t.shape shape holds: 2 classes, 1 allowed\n\nFound 1 finding (1 error, 0 warnings).\n"
+        format!(
+            "src/a.py:1:1: t.shape shape holds: 2 classes, 1 allowed\nsrc/a.py:2:1: {DEAD}: t.shape flags nothing at line 3\n\nFound 2 findings (2 errors, 0 warnings).\n"
+        )
     );
     Ok(())
 }
@@ -445,7 +450,9 @@ fn ignore_tree_a_directory_finding_has_no_line_to_carry_a_pragma() -> Outcome {
     let out = project.check(&[])?;
     assert_eq!(
         out.stdout,
-        "src/pkg/logic:1:1: t.logic logic holds: x.py is not allowed\n\nFound 1 finding (1 error, 0 warnings).\n"
+        format!(
+            "src/pkg/logic:1:1: t.logic logic holds: x.py is not allowed\nsrc/pkg/logic/x.py:1:1: {DEAD}: t.logic flags nothing at line 2\n\nFound 2 findings (2 errors, 0 warnings).\n"
+        )
     );
     Ok(())
 }

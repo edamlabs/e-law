@@ -1701,6 +1701,197 @@ a module that holds a Engine holds that one class: each other class goes to the 
     ```
 
 
+### `natures.entity-companion`
+
+a category folder of entities (`logic/<category>/`, `api/<category>/`) holds its entities and the closed list of companions (`[tool.law.profiles.logic] companions`: models, ports, wires, auth, bank, vendor, base, handle, nodes, and those a project declares): any other module or folder that holds no entity is a drawer, a name for what belongs to an entity or to the layers `models/` and `ports/`
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which entity the module belongs to, or which companion it is, is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/cards/accept.py"
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/bank.py"
+    class Words: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/models.py"
+    class Piece: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/cards/accept/card.py"
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/accept/models.py"
+    class Piece: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/cards/accept.py"
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/helpers.py"
+    class Piece: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/cards/accept.py"
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/pieces/amount.py"
+    class Amount: ...
+    ```
+
+
+### `natures.entity-sibling`
+
+a companion beside several entities is the family's or one entity's: in a folder of entities (`logic/agents/`, `logic/tools/` — a module or a folder holding a class that bears the surname of a folder above it), a declared companion that no entity reads is nobody's and goes; one that a single entity reads is that entity's and lives in its package (`<entity>/models.py`); one that several read is the family's, which is its `base.py` (or the folder's `ports.py`): a loose `models.py` or `bank.py` shared by siblings has its content moved there
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — which entity owns the companion, and what of it joins the family's base.py, is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/cards/accept.py"
+    from pkg.logic.cards.base import Card
+
+
+    class AcceptCard(Card): ...
+    ```
+
+    ```python title="src/pkg/logic/cards/base.py"
+    class Card: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/offer.py"
+    from pkg.logic.cards.base import Card
+
+
+    class OfferCard(Card): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/cards/accept/card.py"
+    from pkg.logic.cards.accept.models import Piece
+
+
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/accept/models.py"
+    class Piece: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/offer.py"
+    class OfferCard: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/cards/accept.py"
+    from pkg.logic.cards.ports import CardPort
+
+
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/offer.py"
+    from pkg.logic.cards.ports import CardPort
+
+
+    class OfferCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/ports.py"
+    from typing import Protocol
+
+
+    class CardPort(Protocol): ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/logic/cards/accept.py"
+    from pkg.logic.cards.models import Piece
+
+
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/models.py"
+    class Piece: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/cards/accept.py"
+    from pkg.logic.cards.models import Piece
+
+
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/models.py"
+    class Piece: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/offer.py"
+    class OfferCard: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/cards/accept.py"
+    from pkg.logic.cards.models import Piece
+
+
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/models.py"
+    class Piece: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/offer.py"
+    from pkg.logic.cards.models import Piece
+
+
+    class OfferCard: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/cards/accept.py"
+    class AcceptCard: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/bank.py"
+    class Words: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/offer.py"
+    class OfferCard: ...
+    ```
+
+
 ### `natures.entity-stem`
 
 a layer's root module holds the entity it is named for: `processors/catalog.py` holds `CatalogProcessor`, `engines/http.py` holds `HTTPEngine`; the module's name in CapWords (an acronym keeps its capitals), then the kind, and a second name is a second module
@@ -1768,7 +1959,7 @@ a layer's root module holds the entity it is named for: `processors/catalog.py` 
 
 ### `natures.layer-root`
 
-a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each, and its pure state branch `state.py` (read by the layer alone, `natures.state-pure`): models, enums and nodes sit elsewhere, a state branch another layer reads and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`
+a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each: models, enums and nodes sit elsewhere, a state branch another layer reads and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`
 
 | | |
 |---|---|
@@ -1782,10 +1973,6 @@ a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<
 
     ```python title="src/pkg/engines/cache.py"
     class CacheEngine: ...
-    ```
-
-    ```python title="src/pkg/engines/state.py"
-    class EnginesState: ...
     ```
 
     ```python title="src/pkg/models/processors.py"
@@ -4346,6 +4533,55 @@ imports are absolute, spelled in full from the root: never `from .`
     ```
 
 
+### `ost.no-stray-dir`
+
+a folder holds something: one left with nothing but its `__pycache__` is what a moved or deleted module leaves behind — remove it, so no later module lands in a path nobody planned
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `tree` |
+| Fix | none — the folder holds no file, so whether it is a leftover or a place held for a module about to land is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/forms/base.py"
+    class Form: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/forms/__pycache__/base.cpython-313.pyc"
+    x
+    ```
+
+    ```python title="src/pkg/logic/forms/base.py"
+    class Form: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/cards/base.py"
+    class Card: ...
+    ```
+
+    ```python title="src/pkg/logic/forms/__pycache__/base.cpython-313.pyc"
+    x
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/cards/base.py"
+    class Card: ...
+    ```
+
+    ```python title="tests/unit/pkg/old/__pycache__/test_gone.cpython-313.pyc"
+    x
+    ```
+
+
 ### `ost.no-toplevel-adapters`
 
 no top-level `adapters/`: directly under the package it is `providers/adapters/`
@@ -4398,6 +4634,59 @@ no top-level `adapters/`: directly under the package it is `providers/adapters/`
 
     ```python title="src/pkg/providers/adapters/store/redis.py"
     from pkg.providers.adapters.agui import x
+    ```
+
+
+### `ost.no-twin-class`
+
+a class name is written once in a layer: two modules of `logic/`, of `api/`, of `models/` writing `Form` or `Held` are two concepts under one word (or one concept written twice), and an import of either reads as the other — one word per concept, so the second is renamed for what it is, or the two become one
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `graph` |
+| Fix | none — whether the twins are one concept to merge or two to tell apart by name is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/ask/form.py"
+    class AskForm: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/form.py"
+    class CardForm: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/api/held.py"
+    class Held: ...
+    ```
+
+    ```python title="src/pkg/logic/ask/held.py"
+    class Held: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/ask/form.py"
+    class Form: ...
+    ```
+
+    ```python title="src/pkg/logic/cards/form.py"
+    class Form: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/providers/drivers/store/psql.py"
+    class Row: ...
+    ```
+
+    ```python title="src/pkg/providers/drivers/store/redis.py"
+    class Row: ...
     ```
 
 
@@ -7068,6 +7357,2048 @@ an entity module of `logic/` holds its entity and at most 3 companions: past the
 
 
     class OfferPricing: ...
+    ```
+
+
+### `stratify.module-lines`
+
+no module of the project is past 500 lines, whatever its category — a tool, a middleware, a domain, a card, an agent, an api, an op: past its measure it is a package, `<name>/` with the entity's file and its companions beside it, or two entities; providers, engines and processors are stratify.entity-lines', models and nodes stratify.part-lines'
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `metric` |
+| Fix | none — where the module splits, and which part is the entity, is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/logic/tools/price.py"
+    class PriceTool: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/engines/cache.py"
+    x0 = 1
+    x1 = 1
+    x2 = 1
+    x3 = 1
+    x4 = 1
+    x5 = 1
+    x6 = 1
+    x7 = 1
+    x8 = 1
+    x9 = 1
+    x10 = 1
+    x11 = 1
+    x12 = 1
+    x13 = 1
+    x14 = 1
+    x15 = 1
+    x16 = 1
+    x17 = 1
+    x18 = 1
+    x19 = 1
+    x20 = 1
+    x21 = 1
+    x22 = 1
+    x23 = 1
+    x24 = 1
+    x25 = 1
+    x26 = 1
+    x27 = 1
+    x28 = 1
+    x29 = 1
+    x30 = 1
+    x31 = 1
+    x32 = 1
+    x33 = 1
+    x34 = 1
+    x35 = 1
+    x36 = 1
+    x37 = 1
+    x38 = 1
+    x39 = 1
+    x40 = 1
+    x41 = 1
+    x42 = 1
+    x43 = 1
+    x44 = 1
+    x45 = 1
+    x46 = 1
+    x47 = 1
+    x48 = 1
+    x49 = 1
+    x50 = 1
+    x51 = 1
+    x52 = 1
+    x53 = 1
+    x54 = 1
+    x55 = 1
+    x56 = 1
+    x57 = 1
+    x58 = 1
+    x59 = 1
+    x60 = 1
+    x61 = 1
+    x62 = 1
+    x63 = 1
+    x64 = 1
+    x65 = 1
+    x66 = 1
+    x67 = 1
+    x68 = 1
+    x69 = 1
+    x70 = 1
+    x71 = 1
+    x72 = 1
+    x73 = 1
+    x74 = 1
+    x75 = 1
+    x76 = 1
+    x77 = 1
+    x78 = 1
+    x79 = 1
+    x80 = 1
+    x81 = 1
+    x82 = 1
+    x83 = 1
+    x84 = 1
+    x85 = 1
+    x86 = 1
+    x87 = 1
+    x88 = 1
+    x89 = 1
+    x90 = 1
+    x91 = 1
+    x92 = 1
+    x93 = 1
+    x94 = 1
+    x95 = 1
+    x96 = 1
+    x97 = 1
+    x98 = 1
+    x99 = 1
+    x100 = 1
+    x101 = 1
+    x102 = 1
+    x103 = 1
+    x104 = 1
+    x105 = 1
+    x106 = 1
+    x107 = 1
+    x108 = 1
+    x109 = 1
+    x110 = 1
+    x111 = 1
+    x112 = 1
+    x113 = 1
+    x114 = 1
+    x115 = 1
+    x116 = 1
+    x117 = 1
+    x118 = 1
+    x119 = 1
+    x120 = 1
+    x121 = 1
+    x122 = 1
+    x123 = 1
+    x124 = 1
+    x125 = 1
+    x126 = 1
+    x127 = 1
+    x128 = 1
+    x129 = 1
+    x130 = 1
+    x131 = 1
+    x132 = 1
+    x133 = 1
+    x134 = 1
+    x135 = 1
+    x136 = 1
+    x137 = 1
+    x138 = 1
+    x139 = 1
+    x140 = 1
+    x141 = 1
+    x142 = 1
+    x143 = 1
+    x144 = 1
+    x145 = 1
+    x146 = 1
+    x147 = 1
+    x148 = 1
+    x149 = 1
+    x150 = 1
+    x151 = 1
+    x152 = 1
+    x153 = 1
+    x154 = 1
+    x155 = 1
+    x156 = 1
+    x157 = 1
+    x158 = 1
+    x159 = 1
+    x160 = 1
+    x161 = 1
+    x162 = 1
+    x163 = 1
+    x164 = 1
+    x165 = 1
+    x166 = 1
+    x167 = 1
+    x168 = 1
+    x169 = 1
+    x170 = 1
+    x171 = 1
+    x172 = 1
+    x173 = 1
+    x174 = 1
+    x175 = 1
+    x176 = 1
+    x177 = 1
+    x178 = 1
+    x179 = 1
+    x180 = 1
+    x181 = 1
+    x182 = 1
+    x183 = 1
+    x184 = 1
+    x185 = 1
+    x186 = 1
+    x187 = 1
+    x188 = 1
+    x189 = 1
+    x190 = 1
+    x191 = 1
+    x192 = 1
+    x193 = 1
+    x194 = 1
+    x195 = 1
+    x196 = 1
+    x197 = 1
+    x198 = 1
+    x199 = 1
+    x200 = 1
+    x201 = 1
+    x202 = 1
+    x203 = 1
+    x204 = 1
+    x205 = 1
+    x206 = 1
+    x207 = 1
+    x208 = 1
+    x209 = 1
+    x210 = 1
+    x211 = 1
+    x212 = 1
+    x213 = 1
+    x214 = 1
+    x215 = 1
+    x216 = 1
+    x217 = 1
+    x218 = 1
+    x219 = 1
+    x220 = 1
+    x221 = 1
+    x222 = 1
+    x223 = 1
+    x224 = 1
+    x225 = 1
+    x226 = 1
+    x227 = 1
+    x228 = 1
+    x229 = 1
+    x230 = 1
+    x231 = 1
+    x232 = 1
+    x233 = 1
+    x234 = 1
+    x235 = 1
+    x236 = 1
+    x237 = 1
+    x238 = 1
+    x239 = 1
+    x240 = 1
+    x241 = 1
+    x242 = 1
+    x243 = 1
+    x244 = 1
+    x245 = 1
+    x246 = 1
+    x247 = 1
+    x248 = 1
+    x249 = 1
+    x250 = 1
+    x251 = 1
+    x252 = 1
+    x253 = 1
+    x254 = 1
+    x255 = 1
+    x256 = 1
+    x257 = 1
+    x258 = 1
+    x259 = 1
+    x260 = 1
+    x261 = 1
+    x262 = 1
+    x263 = 1
+    x264 = 1
+    x265 = 1
+    x266 = 1
+    x267 = 1
+    x268 = 1
+    x269 = 1
+    x270 = 1
+    x271 = 1
+    x272 = 1
+    x273 = 1
+    x274 = 1
+    x275 = 1
+    x276 = 1
+    x277 = 1
+    x278 = 1
+    x279 = 1
+    x280 = 1
+    x281 = 1
+    x282 = 1
+    x283 = 1
+    x284 = 1
+    x285 = 1
+    x286 = 1
+    x287 = 1
+    x288 = 1
+    x289 = 1
+    x290 = 1
+    x291 = 1
+    x292 = 1
+    x293 = 1
+    x294 = 1
+    x295 = 1
+    x296 = 1
+    x297 = 1
+    x298 = 1
+    x299 = 1
+    x300 = 1
+    x301 = 1
+    x302 = 1
+    x303 = 1
+    x304 = 1
+    x305 = 1
+    x306 = 1
+    x307 = 1
+    x308 = 1
+    x309 = 1
+    x310 = 1
+    x311 = 1
+    x312 = 1
+    x313 = 1
+    x314 = 1
+    x315 = 1
+    x316 = 1
+    x317 = 1
+    x318 = 1
+    x319 = 1
+    x320 = 1
+    x321 = 1
+    x322 = 1
+    x323 = 1
+    x324 = 1
+    x325 = 1
+    x326 = 1
+    x327 = 1
+    x328 = 1
+    x329 = 1
+    x330 = 1
+    x331 = 1
+    x332 = 1
+    x333 = 1
+    x334 = 1
+    x335 = 1
+    x336 = 1
+    x337 = 1
+    x338 = 1
+    x339 = 1
+    x340 = 1
+    x341 = 1
+    x342 = 1
+    x343 = 1
+    x344 = 1
+    x345 = 1
+    x346 = 1
+    x347 = 1
+    x348 = 1
+    x349 = 1
+    x350 = 1
+    x351 = 1
+    x352 = 1
+    x353 = 1
+    x354 = 1
+    x355 = 1
+    x356 = 1
+    x357 = 1
+    x358 = 1
+    x359 = 1
+    x360 = 1
+    x361 = 1
+    x362 = 1
+    x363 = 1
+    x364 = 1
+    x365 = 1
+    x366 = 1
+    x367 = 1
+    x368 = 1
+    x369 = 1
+    x370 = 1
+    x371 = 1
+    x372 = 1
+    x373 = 1
+    x374 = 1
+    x375 = 1
+    x376 = 1
+    x377 = 1
+    x378 = 1
+    x379 = 1
+    x380 = 1
+    x381 = 1
+    x382 = 1
+    x383 = 1
+    x384 = 1
+    x385 = 1
+    x386 = 1
+    x387 = 1
+    x388 = 1
+    x389 = 1
+    x390 = 1
+    x391 = 1
+    x392 = 1
+    x393 = 1
+    x394 = 1
+    x395 = 1
+    x396 = 1
+    x397 = 1
+    x398 = 1
+    x399 = 1
+    x400 = 1
+    x401 = 1
+    x402 = 1
+    x403 = 1
+    x404 = 1
+    x405 = 1
+    x406 = 1
+    x407 = 1
+    x408 = 1
+    x409 = 1
+    x410 = 1
+    x411 = 1
+    x412 = 1
+    x413 = 1
+    x414 = 1
+    x415 = 1
+    x416 = 1
+    x417 = 1
+    x418 = 1
+    x419 = 1
+    x420 = 1
+    x421 = 1
+    x422 = 1
+    x423 = 1
+    x424 = 1
+    x425 = 1
+    x426 = 1
+    x427 = 1
+    x428 = 1
+    x429 = 1
+    x430 = 1
+    x431 = 1
+    x432 = 1
+    x433 = 1
+    x434 = 1
+    x435 = 1
+    x436 = 1
+    x437 = 1
+    x438 = 1
+    x439 = 1
+    x440 = 1
+    x441 = 1
+    x442 = 1
+    x443 = 1
+    x444 = 1
+    x445 = 1
+    x446 = 1
+    x447 = 1
+    x448 = 1
+    x449 = 1
+    x450 = 1
+    x451 = 1
+    x452 = 1
+    x453 = 1
+    x454 = 1
+    x455 = 1
+    x456 = 1
+    x457 = 1
+    x458 = 1
+    x459 = 1
+    x460 = 1
+    x461 = 1
+    x462 = 1
+    x463 = 1
+    x464 = 1
+    x465 = 1
+    x466 = 1
+    x467 = 1
+    x468 = 1
+    x469 = 1
+    x470 = 1
+    x471 = 1
+    x472 = 1
+    x473 = 1
+    x474 = 1
+    x475 = 1
+    x476 = 1
+    x477 = 1
+    x478 = 1
+    x479 = 1
+    x480 = 1
+    x481 = 1
+    x482 = 1
+    x483 = 1
+    x484 = 1
+    x485 = 1
+    x486 = 1
+    x487 = 1
+    x488 = 1
+    x489 = 1
+    x490 = 1
+    x491 = 1
+    x492 = 1
+    x493 = 1
+    x494 = 1
+    x495 = 1
+    x496 = 1
+    x497 = 1
+    x498 = 1
+    x499 = 1
+    x500 = 1
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/logic/tools/quote/price/tool.py"
+    x0 = 1
+    x1 = 1
+    x2 = 1
+    x3 = 1
+    x4 = 1
+    x5 = 1
+    x6 = 1
+    x7 = 1
+    x8 = 1
+    x9 = 1
+    x10 = 1
+    x11 = 1
+    x12 = 1
+    x13 = 1
+    x14 = 1
+    x15 = 1
+    x16 = 1
+    x17 = 1
+    x18 = 1
+    x19 = 1
+    x20 = 1
+    x21 = 1
+    x22 = 1
+    x23 = 1
+    x24 = 1
+    x25 = 1
+    x26 = 1
+    x27 = 1
+    x28 = 1
+    x29 = 1
+    x30 = 1
+    x31 = 1
+    x32 = 1
+    x33 = 1
+    x34 = 1
+    x35 = 1
+    x36 = 1
+    x37 = 1
+    x38 = 1
+    x39 = 1
+    x40 = 1
+    x41 = 1
+    x42 = 1
+    x43 = 1
+    x44 = 1
+    x45 = 1
+    x46 = 1
+    x47 = 1
+    x48 = 1
+    x49 = 1
+    x50 = 1
+    x51 = 1
+    x52 = 1
+    x53 = 1
+    x54 = 1
+    x55 = 1
+    x56 = 1
+    x57 = 1
+    x58 = 1
+    x59 = 1
+    x60 = 1
+    x61 = 1
+    x62 = 1
+    x63 = 1
+    x64 = 1
+    x65 = 1
+    x66 = 1
+    x67 = 1
+    x68 = 1
+    x69 = 1
+    x70 = 1
+    x71 = 1
+    x72 = 1
+    x73 = 1
+    x74 = 1
+    x75 = 1
+    x76 = 1
+    x77 = 1
+    x78 = 1
+    x79 = 1
+    x80 = 1
+    x81 = 1
+    x82 = 1
+    x83 = 1
+    x84 = 1
+    x85 = 1
+    x86 = 1
+    x87 = 1
+    x88 = 1
+    x89 = 1
+    x90 = 1
+    x91 = 1
+    x92 = 1
+    x93 = 1
+    x94 = 1
+    x95 = 1
+    x96 = 1
+    x97 = 1
+    x98 = 1
+    x99 = 1
+    x100 = 1
+    x101 = 1
+    x102 = 1
+    x103 = 1
+    x104 = 1
+    x105 = 1
+    x106 = 1
+    x107 = 1
+    x108 = 1
+    x109 = 1
+    x110 = 1
+    x111 = 1
+    x112 = 1
+    x113 = 1
+    x114 = 1
+    x115 = 1
+    x116 = 1
+    x117 = 1
+    x118 = 1
+    x119 = 1
+    x120 = 1
+    x121 = 1
+    x122 = 1
+    x123 = 1
+    x124 = 1
+    x125 = 1
+    x126 = 1
+    x127 = 1
+    x128 = 1
+    x129 = 1
+    x130 = 1
+    x131 = 1
+    x132 = 1
+    x133 = 1
+    x134 = 1
+    x135 = 1
+    x136 = 1
+    x137 = 1
+    x138 = 1
+    x139 = 1
+    x140 = 1
+    x141 = 1
+    x142 = 1
+    x143 = 1
+    x144 = 1
+    x145 = 1
+    x146 = 1
+    x147 = 1
+    x148 = 1
+    x149 = 1
+    x150 = 1
+    x151 = 1
+    x152 = 1
+    x153 = 1
+    x154 = 1
+    x155 = 1
+    x156 = 1
+    x157 = 1
+    x158 = 1
+    x159 = 1
+    x160 = 1
+    x161 = 1
+    x162 = 1
+    x163 = 1
+    x164 = 1
+    x165 = 1
+    x166 = 1
+    x167 = 1
+    x168 = 1
+    x169 = 1
+    x170 = 1
+    x171 = 1
+    x172 = 1
+    x173 = 1
+    x174 = 1
+    x175 = 1
+    x176 = 1
+    x177 = 1
+    x178 = 1
+    x179 = 1
+    x180 = 1
+    x181 = 1
+    x182 = 1
+    x183 = 1
+    x184 = 1
+    x185 = 1
+    x186 = 1
+    x187 = 1
+    x188 = 1
+    x189 = 1
+    x190 = 1
+    x191 = 1
+    x192 = 1
+    x193 = 1
+    x194 = 1
+    x195 = 1
+    x196 = 1
+    x197 = 1
+    x198 = 1
+    x199 = 1
+    x200 = 1
+    x201 = 1
+    x202 = 1
+    x203 = 1
+    x204 = 1
+    x205 = 1
+    x206 = 1
+    x207 = 1
+    x208 = 1
+    x209 = 1
+    x210 = 1
+    x211 = 1
+    x212 = 1
+    x213 = 1
+    x214 = 1
+    x215 = 1
+    x216 = 1
+    x217 = 1
+    x218 = 1
+    x219 = 1
+    x220 = 1
+    x221 = 1
+    x222 = 1
+    x223 = 1
+    x224 = 1
+    x225 = 1
+    x226 = 1
+    x227 = 1
+    x228 = 1
+    x229 = 1
+    x230 = 1
+    x231 = 1
+    x232 = 1
+    x233 = 1
+    x234 = 1
+    x235 = 1
+    x236 = 1
+    x237 = 1
+    x238 = 1
+    x239 = 1
+    x240 = 1
+    x241 = 1
+    x242 = 1
+    x243 = 1
+    x244 = 1
+    x245 = 1
+    x246 = 1
+    x247 = 1
+    x248 = 1
+    x249 = 1
+    x250 = 1
+    x251 = 1
+    x252 = 1
+    x253 = 1
+    x254 = 1
+    x255 = 1
+    x256 = 1
+    x257 = 1
+    x258 = 1
+    x259 = 1
+    x260 = 1
+    x261 = 1
+    x262 = 1
+    x263 = 1
+    x264 = 1
+    x265 = 1
+    x266 = 1
+    x267 = 1
+    x268 = 1
+    x269 = 1
+    x270 = 1
+    x271 = 1
+    x272 = 1
+    x273 = 1
+    x274 = 1
+    x275 = 1
+    x276 = 1
+    x277 = 1
+    x278 = 1
+    x279 = 1
+    x280 = 1
+    x281 = 1
+    x282 = 1
+    x283 = 1
+    x284 = 1
+    x285 = 1
+    x286 = 1
+    x287 = 1
+    x288 = 1
+    x289 = 1
+    x290 = 1
+    x291 = 1
+    x292 = 1
+    x293 = 1
+    x294 = 1
+    x295 = 1
+    x296 = 1
+    x297 = 1
+    x298 = 1
+    x299 = 1
+    x300 = 1
+    x301 = 1
+    x302 = 1
+    x303 = 1
+    x304 = 1
+    x305 = 1
+    x306 = 1
+    x307 = 1
+    x308 = 1
+    x309 = 1
+    x310 = 1
+    x311 = 1
+    x312 = 1
+    x313 = 1
+    x314 = 1
+    x315 = 1
+    x316 = 1
+    x317 = 1
+    x318 = 1
+    x319 = 1
+    x320 = 1
+    x321 = 1
+    x322 = 1
+    x323 = 1
+    x324 = 1
+    x325 = 1
+    x326 = 1
+    x327 = 1
+    x328 = 1
+    x329 = 1
+    x330 = 1
+    x331 = 1
+    x332 = 1
+    x333 = 1
+    x334 = 1
+    x335 = 1
+    x336 = 1
+    x337 = 1
+    x338 = 1
+    x339 = 1
+    x340 = 1
+    x341 = 1
+    x342 = 1
+    x343 = 1
+    x344 = 1
+    x345 = 1
+    x346 = 1
+    x347 = 1
+    x348 = 1
+    x349 = 1
+    x350 = 1
+    x351 = 1
+    x352 = 1
+    x353 = 1
+    x354 = 1
+    x355 = 1
+    x356 = 1
+    x357 = 1
+    x358 = 1
+    x359 = 1
+    x360 = 1
+    x361 = 1
+    x362 = 1
+    x363 = 1
+    x364 = 1
+    x365 = 1
+    x366 = 1
+    x367 = 1
+    x368 = 1
+    x369 = 1
+    x370 = 1
+    x371 = 1
+    x372 = 1
+    x373 = 1
+    x374 = 1
+    x375 = 1
+    x376 = 1
+    x377 = 1
+    x378 = 1
+    x379 = 1
+    x380 = 1
+    x381 = 1
+    x382 = 1
+    x383 = 1
+    x384 = 1
+    x385 = 1
+    x386 = 1
+    x387 = 1
+    x388 = 1
+    x389 = 1
+    x390 = 1
+    x391 = 1
+    x392 = 1
+    x393 = 1
+    x394 = 1
+    x395 = 1
+    x396 = 1
+    x397 = 1
+    x398 = 1
+    x399 = 1
+    x400 = 1
+    x401 = 1
+    x402 = 1
+    x403 = 1
+    x404 = 1
+    x405 = 1
+    x406 = 1
+    x407 = 1
+    x408 = 1
+    x409 = 1
+    x410 = 1
+    x411 = 1
+    x412 = 1
+    x413 = 1
+    x414 = 1
+    x415 = 1
+    x416 = 1
+    x417 = 1
+    x418 = 1
+    x419 = 1
+    x420 = 1
+    x421 = 1
+    x422 = 1
+    x423 = 1
+    x424 = 1
+    x425 = 1
+    x426 = 1
+    x427 = 1
+    x428 = 1
+    x429 = 1
+    x430 = 1
+    x431 = 1
+    x432 = 1
+    x433 = 1
+    x434 = 1
+    x435 = 1
+    x436 = 1
+    x437 = 1
+    x438 = 1
+    x439 = 1
+    x440 = 1
+    x441 = 1
+    x442 = 1
+    x443 = 1
+    x444 = 1
+    x445 = 1
+    x446 = 1
+    x447 = 1
+    x448 = 1
+    x449 = 1
+    x450 = 1
+    x451 = 1
+    x452 = 1
+    x453 = 1
+    x454 = 1
+    x455 = 1
+    x456 = 1
+    x457 = 1
+    x458 = 1
+    x459 = 1
+    x460 = 1
+    x461 = 1
+    x462 = 1
+    x463 = 1
+    x464 = 1
+    x465 = 1
+    x466 = 1
+    x467 = 1
+    x468 = 1
+    x469 = 1
+    x470 = 1
+    x471 = 1
+    x472 = 1
+    x473 = 1
+    x474 = 1
+    x475 = 1
+    x476 = 1
+    x477 = 1
+    x478 = 1
+    x479 = 1
+    x480 = 1
+    x481 = 1
+    x482 = 1
+    x483 = 1
+    x484 = 1
+    x485 = 1
+    x486 = 1
+    x487 = 1
+    x488 = 1
+    x489 = 1
+    x490 = 1
+    x491 = 1
+    x492 = 1
+    x493 = 1
+    x494 = 1
+    x495 = 1
+    x496 = 1
+    x497 = 1
+    x498 = 1
+    x499 = 1
+    x500 = 1
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/infra/harness/harness.py"
+    x0 = 1
+    x1 = 1
+    x2 = 1
+    x3 = 1
+    x4 = 1
+    x5 = 1
+    x6 = 1
+    x7 = 1
+    x8 = 1
+    x9 = 1
+    x10 = 1
+    x11 = 1
+    x12 = 1
+    x13 = 1
+    x14 = 1
+    x15 = 1
+    x16 = 1
+    x17 = 1
+    x18 = 1
+    x19 = 1
+    x20 = 1
+    x21 = 1
+    x22 = 1
+    x23 = 1
+    x24 = 1
+    x25 = 1
+    x26 = 1
+    x27 = 1
+    x28 = 1
+    x29 = 1
+    x30 = 1
+    x31 = 1
+    x32 = 1
+    x33 = 1
+    x34 = 1
+    x35 = 1
+    x36 = 1
+    x37 = 1
+    x38 = 1
+    x39 = 1
+    x40 = 1
+    x41 = 1
+    x42 = 1
+    x43 = 1
+    x44 = 1
+    x45 = 1
+    x46 = 1
+    x47 = 1
+    x48 = 1
+    x49 = 1
+    x50 = 1
+    x51 = 1
+    x52 = 1
+    x53 = 1
+    x54 = 1
+    x55 = 1
+    x56 = 1
+    x57 = 1
+    x58 = 1
+    x59 = 1
+    x60 = 1
+    x61 = 1
+    x62 = 1
+    x63 = 1
+    x64 = 1
+    x65 = 1
+    x66 = 1
+    x67 = 1
+    x68 = 1
+    x69 = 1
+    x70 = 1
+    x71 = 1
+    x72 = 1
+    x73 = 1
+    x74 = 1
+    x75 = 1
+    x76 = 1
+    x77 = 1
+    x78 = 1
+    x79 = 1
+    x80 = 1
+    x81 = 1
+    x82 = 1
+    x83 = 1
+    x84 = 1
+    x85 = 1
+    x86 = 1
+    x87 = 1
+    x88 = 1
+    x89 = 1
+    x90 = 1
+    x91 = 1
+    x92 = 1
+    x93 = 1
+    x94 = 1
+    x95 = 1
+    x96 = 1
+    x97 = 1
+    x98 = 1
+    x99 = 1
+    x100 = 1
+    x101 = 1
+    x102 = 1
+    x103 = 1
+    x104 = 1
+    x105 = 1
+    x106 = 1
+    x107 = 1
+    x108 = 1
+    x109 = 1
+    x110 = 1
+    x111 = 1
+    x112 = 1
+    x113 = 1
+    x114 = 1
+    x115 = 1
+    x116 = 1
+    x117 = 1
+    x118 = 1
+    x119 = 1
+    x120 = 1
+    x121 = 1
+    x122 = 1
+    x123 = 1
+    x124 = 1
+    x125 = 1
+    x126 = 1
+    x127 = 1
+    x128 = 1
+    x129 = 1
+    x130 = 1
+    x131 = 1
+    x132 = 1
+    x133 = 1
+    x134 = 1
+    x135 = 1
+    x136 = 1
+    x137 = 1
+    x138 = 1
+    x139 = 1
+    x140 = 1
+    x141 = 1
+    x142 = 1
+    x143 = 1
+    x144 = 1
+    x145 = 1
+    x146 = 1
+    x147 = 1
+    x148 = 1
+    x149 = 1
+    x150 = 1
+    x151 = 1
+    x152 = 1
+    x153 = 1
+    x154 = 1
+    x155 = 1
+    x156 = 1
+    x157 = 1
+    x158 = 1
+    x159 = 1
+    x160 = 1
+    x161 = 1
+    x162 = 1
+    x163 = 1
+    x164 = 1
+    x165 = 1
+    x166 = 1
+    x167 = 1
+    x168 = 1
+    x169 = 1
+    x170 = 1
+    x171 = 1
+    x172 = 1
+    x173 = 1
+    x174 = 1
+    x175 = 1
+    x176 = 1
+    x177 = 1
+    x178 = 1
+    x179 = 1
+    x180 = 1
+    x181 = 1
+    x182 = 1
+    x183 = 1
+    x184 = 1
+    x185 = 1
+    x186 = 1
+    x187 = 1
+    x188 = 1
+    x189 = 1
+    x190 = 1
+    x191 = 1
+    x192 = 1
+    x193 = 1
+    x194 = 1
+    x195 = 1
+    x196 = 1
+    x197 = 1
+    x198 = 1
+    x199 = 1
+    x200 = 1
+    x201 = 1
+    x202 = 1
+    x203 = 1
+    x204 = 1
+    x205 = 1
+    x206 = 1
+    x207 = 1
+    x208 = 1
+    x209 = 1
+    x210 = 1
+    x211 = 1
+    x212 = 1
+    x213 = 1
+    x214 = 1
+    x215 = 1
+    x216 = 1
+    x217 = 1
+    x218 = 1
+    x219 = 1
+    x220 = 1
+    x221 = 1
+    x222 = 1
+    x223 = 1
+    x224 = 1
+    x225 = 1
+    x226 = 1
+    x227 = 1
+    x228 = 1
+    x229 = 1
+    x230 = 1
+    x231 = 1
+    x232 = 1
+    x233 = 1
+    x234 = 1
+    x235 = 1
+    x236 = 1
+    x237 = 1
+    x238 = 1
+    x239 = 1
+    x240 = 1
+    x241 = 1
+    x242 = 1
+    x243 = 1
+    x244 = 1
+    x245 = 1
+    x246 = 1
+    x247 = 1
+    x248 = 1
+    x249 = 1
+    x250 = 1
+    x251 = 1
+    x252 = 1
+    x253 = 1
+    x254 = 1
+    x255 = 1
+    x256 = 1
+    x257 = 1
+    x258 = 1
+    x259 = 1
+    x260 = 1
+    x261 = 1
+    x262 = 1
+    x263 = 1
+    x264 = 1
+    x265 = 1
+    x266 = 1
+    x267 = 1
+    x268 = 1
+    x269 = 1
+    x270 = 1
+    x271 = 1
+    x272 = 1
+    x273 = 1
+    x274 = 1
+    x275 = 1
+    x276 = 1
+    x277 = 1
+    x278 = 1
+    x279 = 1
+    x280 = 1
+    x281 = 1
+    x282 = 1
+    x283 = 1
+    x284 = 1
+    x285 = 1
+    x286 = 1
+    x287 = 1
+    x288 = 1
+    x289 = 1
+    x290 = 1
+    x291 = 1
+    x292 = 1
+    x293 = 1
+    x294 = 1
+    x295 = 1
+    x296 = 1
+    x297 = 1
+    x298 = 1
+    x299 = 1
+    x300 = 1
+    x301 = 1
+    x302 = 1
+    x303 = 1
+    x304 = 1
+    x305 = 1
+    x306 = 1
+    x307 = 1
+    x308 = 1
+    x309 = 1
+    x310 = 1
+    x311 = 1
+    x312 = 1
+    x313 = 1
+    x314 = 1
+    x315 = 1
+    x316 = 1
+    x317 = 1
+    x318 = 1
+    x319 = 1
+    x320 = 1
+    x321 = 1
+    x322 = 1
+    x323 = 1
+    x324 = 1
+    x325 = 1
+    x326 = 1
+    x327 = 1
+    x328 = 1
+    x329 = 1
+    x330 = 1
+    x331 = 1
+    x332 = 1
+    x333 = 1
+    x334 = 1
+    x335 = 1
+    x336 = 1
+    x337 = 1
+    x338 = 1
+    x339 = 1
+    x340 = 1
+    x341 = 1
+    x342 = 1
+    x343 = 1
+    x344 = 1
+    x345 = 1
+    x346 = 1
+    x347 = 1
+    x348 = 1
+    x349 = 1
+    x350 = 1
+    x351 = 1
+    x352 = 1
+    x353 = 1
+    x354 = 1
+    x355 = 1
+    x356 = 1
+    x357 = 1
+    x358 = 1
+    x359 = 1
+    x360 = 1
+    x361 = 1
+    x362 = 1
+    x363 = 1
+    x364 = 1
+    x365 = 1
+    x366 = 1
+    x367 = 1
+    x368 = 1
+    x369 = 1
+    x370 = 1
+    x371 = 1
+    x372 = 1
+    x373 = 1
+    x374 = 1
+    x375 = 1
+    x376 = 1
+    x377 = 1
+    x378 = 1
+    x379 = 1
+    x380 = 1
+    x381 = 1
+    x382 = 1
+    x383 = 1
+    x384 = 1
+    x385 = 1
+    x386 = 1
+    x387 = 1
+    x388 = 1
+    x389 = 1
+    x390 = 1
+    x391 = 1
+    x392 = 1
+    x393 = 1
+    x394 = 1
+    x395 = 1
+    x396 = 1
+    x397 = 1
+    x398 = 1
+    x399 = 1
+    x400 = 1
+    x401 = 1
+    x402 = 1
+    x403 = 1
+    x404 = 1
+    x405 = 1
+    x406 = 1
+    x407 = 1
+    x408 = 1
+    x409 = 1
+    x410 = 1
+    x411 = 1
+    x412 = 1
+    x413 = 1
+    x414 = 1
+    x415 = 1
+    x416 = 1
+    x417 = 1
+    x418 = 1
+    x419 = 1
+    x420 = 1
+    x421 = 1
+    x422 = 1
+    x423 = 1
+    x424 = 1
+    x425 = 1
+    x426 = 1
+    x427 = 1
+    x428 = 1
+    x429 = 1
+    x430 = 1
+    x431 = 1
+    x432 = 1
+    x433 = 1
+    x434 = 1
+    x435 = 1
+    x436 = 1
+    x437 = 1
+    x438 = 1
+    x439 = 1
+    x440 = 1
+    x441 = 1
+    x442 = 1
+    x443 = 1
+    x444 = 1
+    x445 = 1
+    x446 = 1
+    x447 = 1
+    x448 = 1
+    x449 = 1
+    x450 = 1
+    x451 = 1
+    x452 = 1
+    x453 = 1
+    x454 = 1
+    x455 = 1
+    x456 = 1
+    x457 = 1
+    x458 = 1
+    x459 = 1
+    x460 = 1
+    x461 = 1
+    x462 = 1
+    x463 = 1
+    x464 = 1
+    x465 = 1
+    x466 = 1
+    x467 = 1
+    x468 = 1
+    x469 = 1
+    x470 = 1
+    x471 = 1
+    x472 = 1
+    x473 = 1
+    x474 = 1
+    x475 = 1
+    x476 = 1
+    x477 = 1
+    x478 = 1
+    x479 = 1
+    x480 = 1
+    x481 = 1
+    x482 = 1
+    x483 = 1
+    x484 = 1
+    x485 = 1
+    x486 = 1
+    x487 = 1
+    x488 = 1
+    x489 = 1
+    x490 = 1
+    x491 = 1
+    x492 = 1
+    x493 = 1
+    x494 = 1
+    x495 = 1
+    x496 = 1
+    x497 = 1
+    x498 = 1
+    x499 = 1
+    x500 = 1
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/api/router/chat.py"
+    x0 = 1
+    x1 = 1
+    x2 = 1
+    x3 = 1
+    x4 = 1
+    x5 = 1
+    x6 = 1
+    x7 = 1
+    x8 = 1
+    x9 = 1
+    x10 = 1
+    x11 = 1
+    x12 = 1
+    x13 = 1
+    x14 = 1
+    x15 = 1
+    x16 = 1
+    x17 = 1
+    x18 = 1
+    x19 = 1
+    x20 = 1
+    x21 = 1
+    x22 = 1
+    x23 = 1
+    x24 = 1
+    x25 = 1
+    x26 = 1
+    x27 = 1
+    x28 = 1
+    x29 = 1
+    x30 = 1
+    x31 = 1
+    x32 = 1
+    x33 = 1
+    x34 = 1
+    x35 = 1
+    x36 = 1
+    x37 = 1
+    x38 = 1
+    x39 = 1
+    x40 = 1
+    x41 = 1
+    x42 = 1
+    x43 = 1
+    x44 = 1
+    x45 = 1
+    x46 = 1
+    x47 = 1
+    x48 = 1
+    x49 = 1
+    x50 = 1
+    x51 = 1
+    x52 = 1
+    x53 = 1
+    x54 = 1
+    x55 = 1
+    x56 = 1
+    x57 = 1
+    x58 = 1
+    x59 = 1
+    x60 = 1
+    x61 = 1
+    x62 = 1
+    x63 = 1
+    x64 = 1
+    x65 = 1
+    x66 = 1
+    x67 = 1
+    x68 = 1
+    x69 = 1
+    x70 = 1
+    x71 = 1
+    x72 = 1
+    x73 = 1
+    x74 = 1
+    x75 = 1
+    x76 = 1
+    x77 = 1
+    x78 = 1
+    x79 = 1
+    x80 = 1
+    x81 = 1
+    x82 = 1
+    x83 = 1
+    x84 = 1
+    x85 = 1
+    x86 = 1
+    x87 = 1
+    x88 = 1
+    x89 = 1
+    x90 = 1
+    x91 = 1
+    x92 = 1
+    x93 = 1
+    x94 = 1
+    x95 = 1
+    x96 = 1
+    x97 = 1
+    x98 = 1
+    x99 = 1
+    x100 = 1
+    x101 = 1
+    x102 = 1
+    x103 = 1
+    x104 = 1
+    x105 = 1
+    x106 = 1
+    x107 = 1
+    x108 = 1
+    x109 = 1
+    x110 = 1
+    x111 = 1
+    x112 = 1
+    x113 = 1
+    x114 = 1
+    x115 = 1
+    x116 = 1
+    x117 = 1
+    x118 = 1
+    x119 = 1
+    x120 = 1
+    x121 = 1
+    x122 = 1
+    x123 = 1
+    x124 = 1
+    x125 = 1
+    x126 = 1
+    x127 = 1
+    x128 = 1
+    x129 = 1
+    x130 = 1
+    x131 = 1
+    x132 = 1
+    x133 = 1
+    x134 = 1
+    x135 = 1
+    x136 = 1
+    x137 = 1
+    x138 = 1
+    x139 = 1
+    x140 = 1
+    x141 = 1
+    x142 = 1
+    x143 = 1
+    x144 = 1
+    x145 = 1
+    x146 = 1
+    x147 = 1
+    x148 = 1
+    x149 = 1
+    x150 = 1
+    x151 = 1
+    x152 = 1
+    x153 = 1
+    x154 = 1
+    x155 = 1
+    x156 = 1
+    x157 = 1
+    x158 = 1
+    x159 = 1
+    x160 = 1
+    x161 = 1
+    x162 = 1
+    x163 = 1
+    x164 = 1
+    x165 = 1
+    x166 = 1
+    x167 = 1
+    x168 = 1
+    x169 = 1
+    x170 = 1
+    x171 = 1
+    x172 = 1
+    x173 = 1
+    x174 = 1
+    x175 = 1
+    x176 = 1
+    x177 = 1
+    x178 = 1
+    x179 = 1
+    x180 = 1
+    x181 = 1
+    x182 = 1
+    x183 = 1
+    x184 = 1
+    x185 = 1
+    x186 = 1
+    x187 = 1
+    x188 = 1
+    x189 = 1
+    x190 = 1
+    x191 = 1
+    x192 = 1
+    x193 = 1
+    x194 = 1
+    x195 = 1
+    x196 = 1
+    x197 = 1
+    x198 = 1
+    x199 = 1
+    x200 = 1
+    x201 = 1
+    x202 = 1
+    x203 = 1
+    x204 = 1
+    x205 = 1
+    x206 = 1
+    x207 = 1
+    x208 = 1
+    x209 = 1
+    x210 = 1
+    x211 = 1
+    x212 = 1
+    x213 = 1
+    x214 = 1
+    x215 = 1
+    x216 = 1
+    x217 = 1
+    x218 = 1
+    x219 = 1
+    x220 = 1
+    x221 = 1
+    x222 = 1
+    x223 = 1
+    x224 = 1
+    x225 = 1
+    x226 = 1
+    x227 = 1
+    x228 = 1
+    x229 = 1
+    x230 = 1
+    x231 = 1
+    x232 = 1
+    x233 = 1
+    x234 = 1
+    x235 = 1
+    x236 = 1
+    x237 = 1
+    x238 = 1
+    x239 = 1
+    x240 = 1
+    x241 = 1
+    x242 = 1
+    x243 = 1
+    x244 = 1
+    x245 = 1
+    x246 = 1
+    x247 = 1
+    x248 = 1
+    x249 = 1
+    x250 = 1
+    x251 = 1
+    x252 = 1
+    x253 = 1
+    x254 = 1
+    x255 = 1
+    x256 = 1
+    x257 = 1
+    x258 = 1
+    x259 = 1
+    x260 = 1
+    x261 = 1
+    x262 = 1
+    x263 = 1
+    x264 = 1
+    x265 = 1
+    x266 = 1
+    x267 = 1
+    x268 = 1
+    x269 = 1
+    x270 = 1
+    x271 = 1
+    x272 = 1
+    x273 = 1
+    x274 = 1
+    x275 = 1
+    x276 = 1
+    x277 = 1
+    x278 = 1
+    x279 = 1
+    x280 = 1
+    x281 = 1
+    x282 = 1
+    x283 = 1
+    x284 = 1
+    x285 = 1
+    x286 = 1
+    x287 = 1
+    x288 = 1
+    x289 = 1
+    x290 = 1
+    x291 = 1
+    x292 = 1
+    x293 = 1
+    x294 = 1
+    x295 = 1
+    x296 = 1
+    x297 = 1
+    x298 = 1
+    x299 = 1
+    x300 = 1
+    x301 = 1
+    x302 = 1
+    x303 = 1
+    x304 = 1
+    x305 = 1
+    x306 = 1
+    x307 = 1
+    x308 = 1
+    x309 = 1
+    x310 = 1
+    x311 = 1
+    x312 = 1
+    x313 = 1
+    x314 = 1
+    x315 = 1
+    x316 = 1
+    x317 = 1
+    x318 = 1
+    x319 = 1
+    x320 = 1
+    x321 = 1
+    x322 = 1
+    x323 = 1
+    x324 = 1
+    x325 = 1
+    x326 = 1
+    x327 = 1
+    x328 = 1
+    x329 = 1
+    x330 = 1
+    x331 = 1
+    x332 = 1
+    x333 = 1
+    x334 = 1
+    x335 = 1
+    x336 = 1
+    x337 = 1
+    x338 = 1
+    x339 = 1
+    x340 = 1
+    x341 = 1
+    x342 = 1
+    x343 = 1
+    x344 = 1
+    x345 = 1
+    x346 = 1
+    x347 = 1
+    x348 = 1
+    x349 = 1
+    x350 = 1
+    x351 = 1
+    x352 = 1
+    x353 = 1
+    x354 = 1
+    x355 = 1
+    x356 = 1
+    x357 = 1
+    x358 = 1
+    x359 = 1
+    x360 = 1
+    x361 = 1
+    x362 = 1
+    x363 = 1
+    x364 = 1
+    x365 = 1
+    x366 = 1
+    x367 = 1
+    x368 = 1
+    x369 = 1
+    x370 = 1
+    x371 = 1
+    x372 = 1
+    x373 = 1
+    x374 = 1
+    x375 = 1
+    x376 = 1
+    x377 = 1
+    x378 = 1
+    x379 = 1
+    x380 = 1
+    x381 = 1
+    x382 = 1
+    x383 = 1
+    x384 = 1
+    x385 = 1
+    x386 = 1
+    x387 = 1
+    x388 = 1
+    x389 = 1
+    x390 = 1
+    x391 = 1
+    x392 = 1
+    x393 = 1
+    x394 = 1
+    x395 = 1
+    x396 = 1
+    x397 = 1
+    x398 = 1
+    x399 = 1
+    x400 = 1
+    x401 = 1
+    x402 = 1
+    x403 = 1
+    x404 = 1
+    x405 = 1
+    x406 = 1
+    x407 = 1
+    x408 = 1
+    x409 = 1
+    x410 = 1
+    x411 = 1
+    x412 = 1
+    x413 = 1
+    x414 = 1
+    x415 = 1
+    x416 = 1
+    x417 = 1
+    x418 = 1
+    x419 = 1
+    x420 = 1
+    x421 = 1
+    x422 = 1
+    x423 = 1
+    x424 = 1
+    x425 = 1
+    x426 = 1
+    x427 = 1
+    x428 = 1
+    x429 = 1
+    x430 = 1
+    x431 = 1
+    x432 = 1
+    x433 = 1
+    x434 = 1
+    x435 = 1
+    x436 = 1
+    x437 = 1
+    x438 = 1
+    x439 = 1
+    x440 = 1
+    x441 = 1
+    x442 = 1
+    x443 = 1
+    x444 = 1
+    x445 = 1
+    x446 = 1
+    x447 = 1
+    x448 = 1
+    x449 = 1
+    x450 = 1
+    x451 = 1
+    x452 = 1
+    x453 = 1
+    x454 = 1
+    x455 = 1
+    x456 = 1
+    x457 = 1
+    x458 = 1
+    x459 = 1
+    x460 = 1
+    x461 = 1
+    x462 = 1
+    x463 = 1
+    x464 = 1
+    x465 = 1
+    x466 = 1
+    x467 = 1
+    x468 = 1
+    x469 = 1
+    x470 = 1
+    x471 = 1
+    x472 = 1
+    x473 = 1
+    x474 = 1
+    x475 = 1
+    x476 = 1
+    x477 = 1
+    x478 = 1
+    x479 = 1
+    x480 = 1
+    x481 = 1
+    x482 = 1
+    x483 = 1
+    x484 = 1
+    x485 = 1
+    x486 = 1
+    x487 = 1
+    x488 = 1
+    x489 = 1
+    x490 = 1
+    x491 = 1
+    x492 = 1
+    x493 = 1
+    x494 = 1
+    x495 = 1
+    x496 = 1
+    x497 = 1
+    x498 = 1
+    x499 = 1
+    x500 = 1
     ```
 
 

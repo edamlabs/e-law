@@ -28,6 +28,12 @@ approved = "Damien, 2026-12-01"
 categories = ["insurer"]
 line = ["shop.ports.providers.base.ProviderPort"]
 
+[tool.law.profiles.logic]              # the closed list of companions of a folder of entities, extended
+companions = ["rules"]
+
+[tool.law.profiles.test]               # test files owed no module of the mirrored folder, one by one
+exempt = ["test_form_*.py"]
+
 [tool.law.genos.drivers]               # the same, seen as a tree cut by categories
 cap = 20
 

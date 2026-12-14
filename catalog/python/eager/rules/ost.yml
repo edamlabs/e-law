@@ -290,6 +290,33 @@
           src/pkg/doc/loader/cache.py: "x = 1\n"
           src/pkg/app.py: "from pkg.doc.loader import cache as doc_loader_cache\n"
 
+- id: ost.no-twin-class
+  message: "a class name is written once in a layer: two modules of `logic/`, of `api/`, of `models/` writing `Form` or `Held` are two concepts under one word (or one concept written twice), and an import of either reads as the other — one word per concept, so the second is renamed for what it is, or the two become one"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["src/**/*.py"]
+  severity: error
+  check:
+    engine: graph
+    aspect: twice
+    deeper: [providers]
+  fix: {safety: none, reason: "whether the twins are one concept to merge or two to tell apart by name is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/ask/form.py: "class AskForm: ...\n"
+          src/pkg/logic/cards/form.py: "class CardForm: ...\n"
+      - files:
+          src/pkg/logic/ask/held.py: "class Held: ...\n"
+          src/pkg/api/held.py: "class Held: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/ask/form.py: "class Form: ...\n"
+          src/pkg/logic/cards/form.py: "class Form: ...\n"
+      - files:
+          src/pkg/providers/drivers/store/redis.py: "class Row: ...\n"
+          src/pkg/providers/drivers/store/psql.py: "class Row: ...\n"
+
 - id: ost.no-twin-module
   message: "one name, one place: a module `<x>.py` never sits beside a folder `<x>/` — a layer that needs several modules is a folder whose common part is `base.py` (`ports/providers/base.py`), and the module's content moves there"
   tags: {law: "1", set: OST, principle: Rooted}
@@ -312,6 +339,32 @@
       - files:
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
           src/pkg/engines/cache/models.py: "class CacheKey: ...\n"
+
+- id: ost.no-stray-dir
+  message: "a folder holds something: one left with nothing but its `__pycache__` is what a moved or deleted module leaves behind — remove it, so no later module lands in a path nobody planned"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    exclude: ["**/resources", "**/resources/**"]
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/**", "tests/**"]
+    stray: true
+  fix: {safety: none, reason: "the folder holds no file, so whether it is a leftover or a place held for a module about to land is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/forms/base.py: "class Form: ...\n"
+      - files:
+          src/pkg/logic/forms/base.py: "class Form: ...\n"
+          src/pkg/logic/forms/__pycache__/base.cpython-313.pyc: "x"
+    invalid:
+      - files:
+          src/pkg/logic/forms/__pycache__/base.cpython-313.pyc: "x"
+          src/pkg/logic/cards/base.py: "class Card: ...\n"
+      - files:
+          src/pkg/logic/cards/base.py: "class Card: ...\n"
+          tests/unit/pkg/old/__pycache__/test_gone.cpython-313.pyc: "x"
 
 - id: ost.no-init
   message: "no `__init__.py`: the tree is a namespace package, a folder is a package by its path"
@@ -1022,13 +1075,13 @@
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
 
 - id: ost.tests-mirror-src
-  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, `test_contract`, `test_imports`, mirrors nothing)"
+  message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py`, its stem the module's own — `test_b_extra.py` names no module, its scenarios are tests of `test_b.py` (a project allows the exceptions in `[tool.law.profiles.test] exempt = [...]`; a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, `test_contract`, `test_imports`, mirrors nothing)"
   tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["tests/unit/**", "tests/integration/**"]
-    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py", "test_purity*.py", "test_contract*.py", "test_imports*.py"]}
+    mirror: {tiers: [tests/unit, tests/integration], sources: [src], exact: true, by: test, exempt: ["test_parity*.py", "test_dead*.py", "test_categories*.py", "test_purity*.py", "test_contract*.py", "test_imports*.py"]}
   fix: {safety: none, reason: "whether the test moves, is renamed or tests a module that was never written is the author's"}
   cases:
     valid:
@@ -1040,7 +1093,7 @@
           tests/unit/pkg/a/test_b.py: "async def test_b() -> None: ...\n"
       - files:
           src/pkg/a/b.py: "x = 1\n"
-          tests/unit/pkg/a/test_b_extra.py: "async def test_b_extra() -> None: ...\n"
+          tests/unit/pkg/a/test_b.py: "async def test_b_extra() -> None: ...\n"
           tests/integration/pkg/a/test_b.py: "async def test_b() -> None: ...\n"
       - files:
           src/pkg/a/b.py: "x = 1\n"
@@ -1058,6 +1111,9 @@
           tests/unit/pkg/systems/kanon/test_categories.py: "async def test_categories() -> None: ...\n"
           tests/unit/pkg/test_imports.py: "async def test_imports_absolute() -> None: ...\n"
     invalid:
+      - files:
+          src/pkg/a/b.py: "x = 1\n"
+          tests/unit/pkg/a/test_b_extra.py: "async def test_b_extra() -> None: ...\n"
       - files:
           src/pkg/a/b.py: "x = 1\n"
           tests/unit/pkg/a/test_gone.py: "async def test_gone() -> None: ...\n"

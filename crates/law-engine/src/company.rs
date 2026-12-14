@@ -29,11 +29,14 @@ pub(crate) type Verdict = (PathBuf, Span, String);
 
 /// What a kind keeps beside its entity: the closed list of companions its profile declares, the suffix of its entity
 /// classes, and the one way a rule judges a directory by them.
+#[derive(Clone)]
 pub(crate) struct Company {
     pub(crate) judge: Judge,
     pub(crate) kind: String,
     pub(crate) suffix: String,
     pub(crate) stems: Vec<String>,
+    /// The surnames an entity of a kind with no suffix of its own bears, read off the folders above the directory.
+    pub(crate) surnames: Vec<String>,
 }
 
 /// A unit of a folder of brands that may read a companion: its name, and the modules it is made of.
@@ -43,6 +46,37 @@ struct Unit {
 }
 
 impl Company {
+    /// The company judging one directory: a kind with no suffix of its own (`logic`) has entities that bear the
+    /// surname of a folder above them (`agents` → `Agent`).
+    pub(crate) fn at(&self, surnames: Vec<String>) -> Self {
+        Self {
+            surnames: if self.suffix.is_empty() { surnames } else { Vec::new() },
+            ..self.clone()
+        }
+    }
+
+    /// Whether a class name is an entity's: it ends in the kind's suffix, or in a surname of the folders above it.
+    fn named(&self, name: &str) -> bool {
+        match self.suffix.as_str() {
+            "" => self
+                .surnames
+                .iter()
+                .any(|surname| name.len() > surname.len() && name.ends_with(surname.as_str())),
+            suffix => name.ends_with(suffix),
+        }
+    }
+
+    /// Whether a module of `dir` called `stem` writing `classes` is a brand's file.
+    fn brand(&self, dir: &str, stem: &str, classes: &[String]) -> bool {
+        match self.suffix.as_str() {
+            "" => self
+                .surnames
+                .iter()
+                .any(|surname| Brand::file(dir, stem, classes, surname)),
+            suffix => Brand::file(dir, stem, classes, suffix),
+        }
+    }
+
     fn module(&self) -> String {
         format!("{}{PYTHON}", self.kind)
     }
@@ -57,7 +91,7 @@ impl Company {
         Self::stem(entry).filter(|stem| self.stems.iter().any(|declared| declared == stem))
     }
 
-    fn named(&self, path: &Path) -> bool {
+    fn called(&self, path: &Path) -> bool {
         path.file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| self.stems.iter().any(|stem| stem == name))
@@ -85,14 +119,14 @@ impl Company {
     /// named like a companion is one only inside an entity's package; beside no `<kind>.py` it is a category or a
     /// capability (`store/auth/`), judged as any other.
     pub(crate) fn skips(&self, root: &Path, dir: &Path) -> bool {
-        let companion = |dir: &Path| self.named(dir) && dir.parent().is_some_and(|parent| self.packaged(root, parent));
+        let companion = |dir: &Path| self.called(dir) && dir.parent().is_some_and(|parent| self.packaged(root, parent));
         companion(dir) || dir.parent().is_some_and(companion)
     }
 
     /// A companion's folder holds modules only: each entry of it that is no Python module is a finding. Silent for any
     /// other judge, and for a directory that is no companion's folder.
     pub(crate) fn flat(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>) -> Vec<Verdict> {
-        let folder = self.named(dir) && dir.parent().is_some_and(|parent| self.packaged(root, parent));
+        let folder = self.called(dir) && dir.parent().is_some_and(|parent| self.packaged(root, parent));
         entries
             .iter()
             .filter(|_| folder && self.judge == Judge::Flat)
@@ -142,7 +176,7 @@ impl Company {
     }
 
     fn entity(&self, class: &Class) -> bool {
-        class.name.ends_with(&self.suffix)
+        self.named(&class.name)
     }
 
     /// The first entity class an entry holds, a module or anywhere below a folder.
@@ -313,7 +347,7 @@ impl Company {
                 let top = Self::top(&outline);
                 let stem = entry.trim_end_matches(PYTHON);
                 let brand = |class: &&&Arc<Class>| {
-                    self.entity(class) && Brand::file(name, stem, std::slice::from_ref(&class.name), &self.suffix)
+                    self.entity(class) && self.brand(name, stem, std::slice::from_ref(&class.name))
                 };
                 // ### The class that stays: the one the brand names, else the last entity, which the others precede.
                 let kept = top
@@ -366,7 +400,15 @@ impl Company {
         })
     }
 
-    fn shared(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry) -> Vec<Verdict> {
+    /// The units of a folder that may read a companion, each with the dotted names it imports: for a provider's kind a
+    /// brand's file or package; for a family (`logic/agents/`) any module or folder holding an entity of the folder.
+    fn readers(
+        &self,
+        root: &Path,
+        dir: &Path,
+        entries: &BTreeSet<String>,
+        family: bool,
+    ) -> Vec<(String, BTreeSet<String>)> {
         let name = dir.file_name().and_then(|name| name.to_str()).unwrap_or_default();
         let module = self.module();
         let unit = |entry: &String| {
@@ -376,22 +418,45 @@ impl Company {
                 files: Self::modules(root, &path),
             }
         };
-        let brands: Vec<(String, BTreeSet<String>)> = entries
+        entries
             .iter()
             .filter(|entry| self.declared(entry).is_none())
-            .filter(|entry| match entry.strip_suffix(SLASH) {
-                Some(folder) => root.join(dir).join(folder).join(&module).is_file(),
-                None => entry.strip_suffix(PYTHON).is_some_and(|stem| {
+            .filter(|entry| entry.ends_with(SLASH) || entry.ends_with(PYTHON))
+            .filter(|entry| **entry != INIT)
+            .filter(|entry| match (family, entry.strip_suffix(SLASH)) {
+                (true, _) => self.holds(root, &dir.join(entry.trim_end_matches(SLASH))).is_some(),
+                (false, Some(folder)) => root.join(dir).join(folder).join(&module).is_file(),
+                (false, None) => entry.strip_suffix(PYTHON).is_some_and(|stem| {
                     let classes: Vec<String> = Self::top(&Self::outline(root, &dir.join(entry)))
                         .iter()
                         .map(|class| class.name.clone())
                         .collect();
-                    Brand::file(name, stem, &classes, &self.suffix)
+                    self.brand(name, stem, &classes)
                 }),
             })
             .map(unit)
             .map(|brand| (brand.name, Self::imported(root, &brand.files)))
-            .collect();
+            .collect()
+    }
+
+    /// Each declared companion of a folder with the units that read it, directly or through another companion of the
+    /// folder: the family's base reads its ports for every unit.
+    fn readings(
+        &self,
+        root: &Path,
+        dir: &Path,
+        entries: &BTreeSet<String>,
+        ancestry: &Ancestry,
+        family: bool,
+    ) -> Vec<(String, Vec<String>)> {
+        let units = self.readers(root, dir, entries, family);
+        let unit = |entry: &String| {
+            let path = dir.join(entry.trim_end_matches(SLASH));
+            Unit {
+                name: Self::stem(entry).unwrap_or(entry).to_owned(),
+                files: Self::modules(root, &path),
+            }
+        };
         let companions: Vec<(String, BTreeSet<String>, BTreeSet<String>)> = entries
             .iter()
             .filter(|entry| self.declared(entry).is_some())
@@ -406,9 +471,9 @@ impl Company {
             .collect();
         companions
             .iter()
-            .filter_map(|(entry, dotted, _)| {
+            .map(|(entry, dotted, _)| {
                 let mut targets = dotted.clone();
-                // ### Through another companion of the folder: the family's base reads its ports for every brand.
+                // ### Through another companion of the folder: the family's base reads its ports for every unit.
                 while let Some(more) = companions
                     .iter()
                     .filter(|(_, other, _)| !other.is_subset(&targets))
@@ -416,15 +481,58 @@ impl Company {
                 {
                     targets.extend(more.1.iter().cloned());
                 }
-                let readers: Vec<&String> = brands
+                let readers: Vec<String> = units
                     .iter()
                     .filter(|(_, imports)| Self::reads(imports, &targets))
-                    .map(|(name, _)| name)
+                    .map(|(name, _)| name.clone())
                     .collect();
+                (entry.clone(), readers)
+            })
+            .collect()
+    }
+
+    fn shared(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry) -> Vec<Verdict> {
+        self.readings(root, dir, entries, ancestry, false)
+            .into_iter()
+            .filter_map(|(entry, readers)| {
                 let detail = match readers.as_slice() {
                     [] => format!("{entry} is read by no brand"),
                     [one] => format!("{entry} is read by {one} alone"),
                     _ => return None,
+                };
+                Some((dir.join(entry.trim_end_matches(SLASH)), Sink::origin(), detail))
+            })
+            .collect()
+    }
+
+    /// A family of entities in a folder: a companion no entity reads is nobody's, one that a single entity reads is that
+    /// entity's and moves into its package, and one that several read is the family's, so it is `base.py` or one of the
+    /// stems `allowed`. A folder of one entity is that entity's package: its companions are judged by no one.
+    fn family(
+        &self,
+        root: &Path,
+        dir: &Path,
+        entries: &BTreeSet<String>,
+        ancestry: &Ancestry,
+        allowed: &[String],
+    ) -> Vec<Verdict> {
+        let several = self.readers(root, dir, entries, true).len() > 1;
+        self.readings(root, dir, entries, ancestry, true)
+            .into_iter()
+            .filter(|_| several)
+            .filter_map(|(entry, readers)| {
+                let stem = Self::stem(&entry).unwrap_or(&entry);
+                // ### The family's own modules (a base, a need ports) belong to the folder, whoever reads them.
+                if allowed.iter().any(|kept| kept == stem) {
+                    return None;
+                }
+                let detail = match readers.as_slice() {
+                    [] => format!("{entry} is read by no entity of this folder: it is nobody's"),
+                    [one] => format!("{entry} is read by {one} alone: it belongs in {one}'s package"),
+                    _ => format!(
+                        "{entry} is read by {} entities: a companion shared by a family is its base.py",
+                        readers.len()
+                    ),
                 };
                 Some((dir.join(entry.trim_end_matches(SLASH)), Sink::origin(), detail))
             })
@@ -448,6 +556,7 @@ impl Company {
             Judge::Single => self.single(root, dir, entries, ancestry),
             Judge::Flat => Vec::new(),
             Judge::Shared => self.shared(root, dir, entries, ancestry),
+            Judge::Family { allowed } => self.family(root, dir, entries, ancestry, allowed),
             Judge::Entity { allowed } => self.entities(root, dir, entries, allowed),
             Judge::Vendor { home, data } => {
                 let but: Vec<String> = std::iter::once(home.clone()).chain(data.iter().cloned()).collect();

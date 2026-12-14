@@ -593,6 +593,52 @@ Any hides the type: name it — ruff ANN401 holds a signature's top level, this 
     ```
 
 
+### `symbolon.no-any-return`
+
+no `Any` as a return: name the type, bind a type parameter or a Protocol — ruff's ANN401 holds it too, but a per-file ignore of the project's ruff configuration silences that one and this one answers only to an exception
+
+| | |
+|---|---|
+| Law | 13 · Grounded |
+| Sets | SYMBOLON |
+| Severity | `error` |
+| Engine | `pattern` |
+| Fix | none — the real type is a fact about the data that the annotation does not hold |
+
+=== "Passes"
+
+    **Case 1**
+    ```python
+    def f(x: int) -> int: ...
+    ```
+
+    **Case 2**
+    ```python
+    def f(x: Any) -> None: ...
+    ```
+
+    **Case 3**
+    ```python
+    def f() -> list[Any]: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python
+    def f() -> Any: ...
+    ```
+
+    **Case 2**
+    ```python
+    import typing
+
+
+    class A:
+        async def load(self) -> typing.Any: ...
+    ```
+
+
 ### `symbolon.no-any-signature`
 
 no `Any` atop a signature: name the type, bind a type parameter or a Protocol
@@ -1211,7 +1257,7 @@ a port is a Protocol: it names Protocol among its own bases
 
 ### `symbolon.port-suffix`
 
-every port ends in Port, in every ports module — the project's `ports/`, a package's or a category's `ports.py`: a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), the base of a nature (`EnginePort`, `ProcessorPort`, never `Engine`), an entity port and a need port of logic (`CheckPort`, `ClockPort`, never `Check` nor `MinuteView`): no base is exempt; rename the class and every import of it
+every Protocol of the project ends in Port, wherever it sits — the project's `ports/`, a package's or a category's `ports.py`, and any other module (`infra/`, `ops/` included: a shape named `Named` or `TextSink` is a port named wrong): a capability named for what the world offers (`DatabasePort`, never `PostgresPort` nor `Database`), the base of a nature (`EnginePort`, `ProcessorPort`, never `Engine`), an entity port and a need port of logic (`CheckPort`, `ClockPort`, never `Check` nor `MinuteView`): no base is exempt; rename the class and every import of it
 
 | | |
 |---|---|
@@ -1273,9 +1319,33 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     class MinutePort(Protocol): ...
     ```
 
+    **Case 6**
+    ```python title="src/pkg/infra/opened.py"
+    from typing import Protocol
+
+
+    class NamedPort(Protocol): ...
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/infra/opened.py"
+    from typing import Protocol
+
+
+    class Named(Protocol): ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/ops/crypto.py"
+    from typing import Protocol
+
+
+    class CryptoConfig(Protocol): ...
+    ```
+
+    **Case 3**
     ```python title="src/pkg/logic/minutes/ports.py"
     from typing import Protocol
 
@@ -1283,7 +1353,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     class MinuteView(Protocol): ...
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/logic/middlewares/introspection/ports.py"
     from typing import Protocol
 
@@ -1291,7 +1361,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     class Check(Protocol): ...
     ```
 
-    **Case 3**
+    **Case 5**
     ```python title="src/pkg/ports/database.py"
     from typing import Protocol
 
@@ -1299,7 +1369,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     class Database(Protocol): ...
     ```
 
-    **Case 4**
+    **Case 6**
     ```python title="src/pkg/ports/database.py"
     import typing
 
@@ -1307,7 +1377,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     class PostgresDriver(Provider, typing.Protocol): ...
     ```
 
-    **Case 5**
+    **Case 7**
     ```python title="src/pkg/ports/engines.py"
     from typing import Protocol
 
@@ -1315,7 +1385,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     class Engine(Protocol): ...
     ```
 
-    **Case 6**
+    **Case 8**
     ```python title="src/pkg/ports/provider.py"
     from typing import Protocol
 
@@ -1323,7 +1393,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
     class Provider(Protocol): ...
     ```
 
-    **Case 7**
+    **Case 9**
     ```python title="src/pkg/ports/providers/store.py"
     from typing import Protocol
 
@@ -1515,7 +1585,7 @@ every port ends in Port, in every ports module — the project's `ports/`, a pac
 
 ### `symbolon.protocol-home`
 
-a Protocol always lives in a ports module, wherever it sits — the project's `ports/`, a package's `ports.py`, a mirror's `ports.py` (`api/lifespan/providers/ports.py`): a Protocol in `base.py`, `models.py` or an entity's module is a shape hidden where no one looks for it; `infra/` and `ops/` keep theirs beside their only reader — an op is an ephemeral, agnostic tool, its Protocol the shape of what it takes, no port of the app
+a Protocol always lives in a ports module, wherever it sits — the project's `ports/`, a package's `ports.py`, a mirror's `ports.py` (`api/lifespan/providers/ports.py`): a Protocol in `base.py`, `models.py` or an entity's module is a shape hidden where no one looks for it; `infra/` and `ops/` are no exception: a Protocol there is the shape of what the module takes, a port all the same
 
 | | |
 |---|---|
@@ -1528,15 +1598,12 @@ a Protocol always lives in a ports module, wherever it sits — the project's `p
 === "Passes"
 
     **Case 1**
-    ```python title="src/pkg/ops/crypto.py"
+    ```python title="src/pkg/ops/ports.py"
     from typing import Protocol
 
 
-    class CryptoConfig(Protocol):
+    class CryptoConfigPort(Protocol):
         key: bytes
-
-
-    def crypto_seal(text: str, config: CryptoConfig) -> bytes: ...
     ```
 
     **Case 2**
@@ -1563,7 +1630,9 @@ a Protocol always lives in a ports module, wherever it sits — the project's `p
     class EnginePort(Protocol): ...
     ```
 
-    **Case 5**
+=== "Breaks"
+
+    **Case 1**
     ```python title="src/pkg/infra/opened.py"
     from typing import Protocol
 
@@ -1571,9 +1640,15 @@ a Protocol always lives in a ports module, wherever it sits — the project's `p
     class Named(Protocol): ...
     ```
 
-=== "Breaks"
+    **Case 2**
+    ```python title="src/pkg/ops/crypto.py"
+    from typing import Protocol
 
-    **Case 1**
+
+    class CryptoConfig(Protocol): ...
+    ```
+
+    **Case 3**
     ```python title="src/pkg/api/lifespan/providers/base.py"
     from typing import Protocol
 
@@ -1581,7 +1656,7 @@ a Protocol always lives in a ports module, wherever it sits — the project's `p
     class Built(Protocol): ...
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/engines/cache/engine.py"
     import typing
 

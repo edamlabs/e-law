@@ -14,6 +14,14 @@ check:
   allow: ["*/"]                       # entries allowed; deny, require, name, holding, categories, twins, units…
 ```
 
+`stray: true` flags a directory that holds nothing but a `__pycache__`. `companions: {kind, judge: {family: {allowed}}}`
+judges a folder of several entities — modules or folders holding a class that bears the surname of a folder above
+(`agents/` → `Agent`) — by who reads each declared companion: none, nobody's; one, that entity's, which becomes its
+package; several, the family's, which is `base.py` or a stem of `allowed`. `ported: {bare, shape}` extends an entity-port
+check to a class with no method once a sibling descends from a contract, and to a class that has every member of the
+Protocol named for it without subclassing it. `mirror: {exact, by}` asks the stem of a test to equal a module, the files
+a project exempts under `[tool.law.profiles.<by>] exempt`.
+
 ## `pattern` — a shape in the code
 
 An [ast-grep](https://ast-grep.github.io/) rule, carried verbatim, in the catalog's language; it may carry a fix.
@@ -62,8 +70,11 @@ The threshold `over` names is the kind's profile's (`thresholds: {lines: 500}`),
 ```yaml
 check:
   engine: graph
-  aspect: cycle                       # orphan, edge, spread, serves
+  aspect: cycle                       # orphan, edge, spread, serves, twice
 ```
+
+`orphan` counts as importers only the modules `importers` names (`src/**`: a module only the tests import is dead);
+`twice` flags a top-level class name that two modules of one entity both write.
 
 ## `parity` — the names a class declares against the modules beside it
 

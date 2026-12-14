@@ -62,6 +62,7 @@
 
 - kind: layer
   home: ["src/*/*.py", "src/*/*/**/*.py"]
+  thresholds: {lines: 500}
   categories: [providers, engines, processors, ports, models, infra, ops, logic, api, cli, worker, mcp, main]
 
 - kind: infra
@@ -70,7 +71,7 @@
 
 - kind: api
   home: ["src/*/api/**/*.py"]
-  categories: [app, deps, state, models, ports, lifespan, middlewares, router, docs, security]
+  categories: [app, deps, models, ports, lifespan, middlewares, router, docs, security]
 
 - kind: config
   home: ["src/*/infra/config/*.py"]
@@ -91,3 +92,7 @@
 - kind: logic
   home: ["src/*/logic/**/*.py"]
   thresholds: {companions: 3}
+  companions: [models, ports, wires, auth, bank, vendor, base, handle, nodes]
+
+- kind: test
+  home: ["tests/unit/**/*.py", "tests/integration/**/*.py"]

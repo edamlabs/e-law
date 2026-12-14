@@ -333,3 +333,84 @@ no test classes: a test is a function, one behaviour; what its tests share is a 
             assert run() == 1
     ```
 
+
+### `elenchos.test-module-only`
+
+a test module holds tests and nothing else: no top-level class and no function that is not a `test_*` — a fake, a helper, a factory or a fixture is a fixture of the narrowest conftest (`conftest.py`, `confmodels.py`)
+
+| | |
+|---|---|
+| Law | 11 · Grounded |
+| Sets | ELENCHOS |
+| Severity | `error` |
+| Engine | `pattern` |
+| Fix | none — which conftest the helper or the fixture moves to, and whether it is a fixture at all, is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="tests/unit/pkg/test_run.py"
+    async def test_run() -> None:
+        assert await run() == 1
+    ```
+
+    **Case 2**
+    ```python title="tests/unit/pkg/test_run.py"
+    import pytest
+
+
+    @pytest.mark.parametrize("x", [1])
+    async def test_run(x: int) -> None:
+        def inner() -> int:
+            return x
+
+        assert inner() == 1
+    ```
+
+    **Case 3**
+    ```python title="tests/unit/pkg/conftest.py"
+    import pytest
+
+
+    @pytest.fixture
+    def fake() -> int:
+        return 1
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="tests/unit/pkg/test_run.py"
+    def helper() -> int:
+        return 1
+
+
+    async def test_run() -> None:
+        assert helper() == 1
+    ```
+
+    **Case 2**
+    ```python title="tests/unit/pkg/test_run.py"
+    class Fake:
+        def run(self) -> int:
+            return 1
+
+
+    async def test_run() -> None:
+        assert Fake().run() == 1
+    ```
+
+    **Case 3**
+    ```python title="tests/integration/pkg/test_run.py"
+    import pytest
+
+
+    @pytest.fixture
+    def fake() -> int:
+        return 1
+
+
+    async def test_run(fake: int) -> None:
+        assert fake == 1
+    ```
+

@@ -11,8 +11,12 @@ use crate::engine::Sink;
 use crate::fault::Fault;
 use crate::pragma::{Form, Pragma};
 use crate::reserved::ReservedRule;
+use crate::scope::ScopeMatcher;
 
 const BARE: &str = "names no rule";
+const PLACEHOLDERS: [&str; 5] = ["todo", "tbd", "fixme", "xxx", "placeholder"];
+const SECTION: char = '#';
+const GLOBBED: [char; 4] = ['*', '?', '[', '{'];
 const MEMBER: char = '.';
 const CLASS: &str = "class_definition";
 const FUNCTION: &str = "function_definition";
@@ -336,6 +340,108 @@ impl ExceptionLedger {
         for (pragma, (detail, fix)) in verdicts {
             sink.report(rule, &pragma.path, pragma.span.clone(), Some(&detail), fix);
         }
+    }
+
+    /// Whether a reason says nothing: empty, a section header (`## PRIVATE #####`), or opening with a placeholder word
+    /// (`TODO`, `TBD`, `FIXME`).
+    fn placeholder(reason: &str) -> bool {
+        let text = reason.trim();
+        let opening: String = text
+            .chars()
+            .take_while(|letter| letter.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect();
+        text.is_empty() || text.starts_with(SECTION) || PLACEHOLDERS.contains(&opening.as_str())
+    }
+
+    /// One finding per exception that is no licence, signed by the reserved rule, at the exceptions file: a reason that
+    /// says nothing, and every entry that repeats an earlier one (the same rule, path, symbol, reach and reason).
+    pub fn invalid(&self, rule: &ReservedRule, sink: &mut Sink) {
+        let mut seen: Vec<&Exception> = Vec::new();
+        self.live.iter().chain(&self.expired).for_each(|exception| {
+            let twice = seen.iter().any(|earlier| {
+                earlier.rule() == exception.rule()
+                    && earlier.path() == exception.path()
+                    && earlier.symbol() == exception.symbol()
+                    && earlier.reach() == exception.reach()
+                    && earlier.reason() == exception.reason()
+            });
+            seen.push(exception);
+            let detail = match (Self::placeholder(exception.reason()), twice) {
+                (true, _) => Some(format!("{}: its reason is a placeholder", Self::detail(exception))),
+                (false, true) => Some(format!(
+                    "{}: written twice with the same reason",
+                    Self::detail(exception)
+                )),
+                (false, false) => None,
+            };
+            if let Some(detail) = detail {
+                sink.report(rule, &self.file, Sink::origin(), Some(&detail), None);
+            }
+        });
+    }
+
+    /// One finding per live exception whose rules never look at its path: a path with no glob that no rule it chooses
+    /// admits in scope. Signed by the reserved `unused` rule, at the exceptions file.
+    pub fn stale(
+        &self,
+        rule: &ReservedRule,
+        known: &BTreeMap<RuleId, Tags>,
+        scopes: &BTreeMap<RuleId, ScopeMatcher>,
+        sink: &mut Sink,
+    ) {
+        self.live
+            .iter()
+            .filter_map(|exception| exception.path().map(|path| (exception, path)))
+            .filter(|(_, path)| !path.as_str().contains(GLOBBED))
+            .filter(|(exception, path)| {
+                let chosen: Vec<&RuleId> = known
+                    .iter()
+                    .filter(|(id, tags)| exception.rule().chooses(id, tags))
+                    .map(|(id, _)| id)
+                    .collect();
+                !chosen.is_empty()
+                    && chosen.iter().all(|id| {
+                        scopes
+                            .get(*id)
+                            .is_some_and(|scope| !scope.admits(Path::new(path.as_str())))
+                    })
+            })
+            .for_each(|(exception, _)| {
+                let detail = format!("{}: the rule's scope excludes the path", Self::detail(exception));
+                sink.report(rule, &self.file, Sink::origin(), Some(&detail), None);
+            });
+    }
+
+    /// One finding per id of a `law: ignore` pragma that silences nothing: a native rule that ran, which flags no line
+    /// the pragma covers. `flagged` is every finding of the run before any exception or pragma silenced one.
+    pub fn dead(
+        &self,
+        rule: &ReservedRule,
+        shown: (&[Pragma], &BTreeSet<RuleId>, &[(RuleId, Tags)]),
+        flagged: &BTreeSet<(PathBuf, u32, RuleId)>,
+        sink: &mut Sink,
+    ) {
+        let (pragmas, native, admitted) = shown;
+        pragmas
+            .iter()
+            .filter(|pragma| pragma.form != Form::Tool)
+            .for_each(|pragma| {
+                pragma
+                    .ids
+                    .iter()
+                    .filter_map(|id| id.parse::<RuleId>().ok())
+                    .filter(|id| native.contains(id) && admitted.iter().any(|(admit, _)| admit == id))
+                    .filter(|id| {
+                        !flagged
+                            .iter()
+                            .any(|(path, line, flagged)| flagged == id && *path == pragma.path && pragma.covers(*line))
+                    })
+                    .for_each(|id| {
+                        let detail = format!("{id} flags nothing at line {}", pragma.anchor);
+                        sink.report(rule, &pragma.path, pragma.span.clone(), Some(&detail), None);
+                    });
+            });
     }
 
     /// One finding per expired exception, signed by the reserved rule, at the exceptions file.

@@ -9,8 +9,12 @@ pub enum Reserved {
     Pragma,
     /// An exception past its expiry date.
     Expired,
-    /// An exception that silenced nothing in a whole-tree run.
+    /// An exception that silenced nothing in a whole-tree run, or whose rule never looks at its path.
     Unused,
+    /// An exception that is no licence: a placeholder for a reason, or an entry written twice.
+    Invalid,
+    /// A `law: ignore` pragma on a line its rule would not flag.
+    Dead,
 }
 
 /// A reserved rule, ready to sign findings.
@@ -27,6 +31,8 @@ impl Reserved {
             Self::Pragma => "law.pragma",
             Self::Expired => "law.exception-expired",
             Self::Unused => "law.exception-unused",
+            Self::Invalid => "law.exception-invalid",
+            Self::Dead => "law.pragma-dead",
         }
     }
 
@@ -35,6 +41,8 @@ impl Reserved {
             Self::Pragma => "silenced inline: register an exception instead",
             Self::Expired => "the exception has expired: renew it or remove it",
             Self::Unused => "the exception silences nothing: remove it",
+            Self::Invalid => "the exception is no licence: give it a real reason, once",
+            Self::Dead => "the pragma silences nothing, its rule would not flag the line: remove it",
         }
     }
 
