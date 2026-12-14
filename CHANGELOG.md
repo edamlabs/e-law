@@ -2,15 +2,20 @@
 
 ## [Unreleased]
 
-## [0.10.1] - 2026-12-14
+## [0.10.2] - 2026-12-14
 
-`natures.model-own` reads a contained model through its container, so splitting the contract one class a file, as
-`stratify.contract-unit` asks, no longer turns into false errors.
+The first published release of 0.10.1's fix: v0.10.1 was tagged but never published (its macOS wheels never found a
+runner).
 
 ### Changed
 
 - **Release.** No macOS wheels (GitHub's macOS runners were never acquired, three attempts): Linux x86_64 and
   aarch64, Windows x86_64 and the source distribution.
+
+## [0.10.1] - 2026-12-14 [YANKED: never published]
+
+`natures.model-own` reads a contained model through its container, so splitting the contract one class a file, as
+`stratify.contract-unit` asks, no longer turns into false errors.
 
 ### Fixed
 
