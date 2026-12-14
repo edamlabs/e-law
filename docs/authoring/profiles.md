@@ -28,6 +28,20 @@ thresholds = {lines = 400}
 law profile driver     # the effective profile: each entry from the default or the project
 ```
 
+Two keys name a kind's entities and its family:
+
+```yaml
+- kind: piece
+  home: ["src/*/logic/state/channels/**/*.py"]
+  base: Piece                   # an entity writes Piece among its own direct bases; no surname asked
+  shared: [models]              # the companions a family of pieces shares, not its base.py
+```
+
+`base` names entities by what they descend from directly (bare or dotted), alone or beside `suffix`; a kind that names
+its entities names them in its home for every companions rule, whatever kind the rule judges by. `shared` lets
+`natures.entity-sibling` accept a companion several entities of the kind read. A project declares a kind of its own in
+its configuration, with the same keys: see the configuration guide, "A project's own kinds".
+
 ## Sets: the named groups of the law
 
 A rule's `set` tag names the part of the law it belongs to; a catalog registers its sets, and `law coverage --by set`

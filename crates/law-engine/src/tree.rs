@@ -300,7 +300,7 @@ impl TreeRule {
 
     /// The surnames of the folders above a module, each folder's name in the singular with its first letter raised:
     /// `agents` → `Agent`, `middlewares` → `Middleware`, `categories` → `Category`.
-    fn surnames(dir: &Path) -> Vec<String> {
+    pub(crate) fn surnames(dir: &Path) -> Vec<String> {
         dir.components()
             .filter_map(|part| part.as_os_str().to_str())
             .map(|name| {
@@ -928,7 +928,7 @@ impl TreeRule {
     }
 
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
-        let company = self.company.as_ref().map(|company| company.at(Self::surnames(dir)));
+        let company = self.company.as_ref().map(|company| company.at(dir));
         if let Some(company) = company.as_ref().filter(|company| company.skips(root, dir)) {
             company
                 .flat(root, dir, entries)
@@ -1109,6 +1109,8 @@ impl TreeRule {
                     suffix: profile.and_then(|profile| profile.suffix.clone()).unwrap_or_default(),
                     stems: profile.map(|profile| profile.companions.clone()).unwrap_or_default(),
                     surnames: Vec::new(),
+                    kinds: profiles.values().cloned().collect(),
+                    shared: Vec::new(),
                 }
             }),
         })

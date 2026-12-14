@@ -132,11 +132,13 @@ impl ProfileRule {
         self.profiles.iter().filter(move |profile| profile.houses(path))
     }
 
-    fn entity(profile: &Profile, class: &Class) -> bool {
-        profile
-            .suffix
-            .as_ref()
-            .is_none_or(|suffix| class.name.ends_with(suffix.as_str()))
+    fn entity(outline: &Outline, profile: &Profile, class: &Class) -> bool {
+        let bases: Vec<String> = class
+            .bases
+            .iter()
+            .map(|base| Ancestry::written(outline, base))
+            .collect();
+        profile.identifies(&class.name, &bases)
     }
 
     fn lineal(&self) -> bool {
@@ -183,7 +185,7 @@ impl ProfileRule {
         let suffix = profile.suffix.as_deref().unwrap_or_default();
         let mut entities = classes
             .iter()
-            .filter(|(class, _)| Self::entity(profile, class))
+            .filter(|(class, _)| Self::entity(outline, profile, class))
             .peekable();
         match self.aspect {
             Aspect::Present if entities.peek().is_none() => {
@@ -332,7 +334,12 @@ impl FileEngine for ProfileEngine {
             .map(|class| {
                 rules
                     .iter()
-                    .any(|rule| rule.lineal() && rule.homed(path).any(|profile| ProfileRule::entity(profile, class)))
+                    .any(|rule| {
+                        rule.lineal()
+                            && rule
+                                .homed(path)
+                                .any(|profile| ProfileRule::entity(&outline, profile, class))
+                    })
                     .then(|| self.ancestry.of(&outline, class))
             })
             .collect();

@@ -12,6 +12,20 @@ pub enum Lacking {
     Threshold(String),
 }
 
+/// What is wrong with a project profile that declares a kind.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Misdeclared {
+    /// A new kind with nowhere to live.
+    #[error("declares a new kind with no `home`")]
+    Homeless,
+    /// A new kind that names no entity.
+    #[error("declares a new kind with neither `suffix` nor `base`")]
+    Nameless,
+    /// A catalog's kind given a field only a new kind writes.
+    #[error("redeclares `{0}` of a catalog's kind")]
+    Redeclared(&'static str),
+}
+
 /// Why a configuration or a catalogue could not be loaded; every one is collected, never the first alone.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Fault {
@@ -66,6 +80,16 @@ pub enum Fault {
         path: PathBuf,
         /// The kind.
         kind: Kind,
+    },
+    /// A project profile declaring a kind wrongly.
+    #[error("{}: profile `{kind}` {why}", path.display())]
+    MisdeclaredKind {
+        /// The configuration.
+        path: PathBuf,
+        /// The kind.
+        kind: Kind,
+        /// What is wrong.
+        why: Misdeclared,
     },
     /// A `profile` rule judging an aspect one of its kinds' profiles gives no data for.
     #[error("{}: rule `{rule}` judges `{aspect}`, which profile `{kind}` gives no data for", path.display())]
@@ -327,6 +351,7 @@ impl Fault {
             | Self::DuplicateProfile { .. }
             | Self::Indistinct { .. }
             | Self::UnknownKind { .. }
+            | Self::MisdeclaredKind { .. }
             | Self::UnfedAspect { .. }
             | Self::UnfedMeasure { .. }
             | Self::UnknownThreshold { .. }
@@ -377,6 +402,11 @@ impl Rooted for Fault {
             Self::UnknownKind { path, kind } => Self::UnknownKind {
                 path: path.rooted(root),
                 kind,
+            },
+            Self::MisdeclaredKind { path, kind, why } => Self::MisdeclaredKind {
+                path: path.rooted(root),
+                kind,
+                why,
             },
             Self::UnfedAspect {
                 path,

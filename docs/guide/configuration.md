@@ -45,6 +45,30 @@ cap = 20
 extra = ["base", "root"]
 ```
 
+## A project's own kinds
+
+A kind no catalog declares is declared in the same table: `home` and a `suffix` or a `base` make it, and the keys a
+known kind takes (`companions`, `categories`, `line`, `thresholds`, `exempt`) tune it.
+
+```toml
+[tool.law.profiles.predictor]          # a family of predictors
+home = ["src/*/logic/predictors/**/*.py"]
+suffix = "Predictor"
+shared = ["models", "bank"]            # companions the family shares: natures.entity-sibling lets them stand
+
+[tool.law.profiles.piece]              # state pieces, named by what they are, not by a surname
+home = ["src/*/logic/state/channels/**/*.py"]
+base = "Piece"                         # an entity writes Piece among its own direct bases
+```
+
+- `base` names entities by a class they write among their direct bases, bare or dotted; beside a `suffix`, an entity
+  meets both. A kind that names its entities names them in its home for every companions rule, whatever kind the rule
+  judges by: `natures.entity-companion` (kind `logic`) sees `Choice(Piece)` as an entity, so `channels/` is no drawer.
+- `shared` lists the companions several entities of a folder the kind's home reaches may read without them being
+  `base.py`. Empty, the default, `natures.entity-sibling` stays strict. A known kind may extend its `shared` too.
+- A new kind without `home`, or without `suffix` and `base`, fails the load; a known kind's `home`, `suffix` and
+  `base` are the catalog's and cannot be rewritten. `law profile predictor` shows the kind as it runs.
+
 In `law.toml` the same tables drop the `tool.law.` prefix: `[rules]`, `[per-file-ignores]`, `[[exception]]`,
 `[profiles.driver]`, `[seal]`.
 
