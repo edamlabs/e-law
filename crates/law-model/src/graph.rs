@@ -57,6 +57,11 @@ pub struct GraphSpec {
     /// tree (`models/<layer>`): a layer's model read by that layer alone belongs beside its entity.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub foreign: bool,
+    /// Whether `spread` counts among a target's readers those of every target that contains it — names it as a class's
+    /// base, in a field's annotation, a generic argument or a union member of a class or of a type alias —, through any
+    /// chain of them: a module that reads the container reads what it holds, a subclass's reader its base's fields.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub contained: bool,
     /// How many folders under the source package name an importer's entity (`src/<package>/<entity>`); absent, one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth: Option<u32>,

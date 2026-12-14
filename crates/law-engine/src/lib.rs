@@ -7,6 +7,7 @@ mod bank;
 mod brand;
 mod census;
 mod company;
+mod contents;
 mod digraph;
 mod directive;
 mod dotenv;
