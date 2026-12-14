@@ -7,6 +7,11 @@
 `natures.model-own` reads a contained model through its container, so splitting the contract one class a file, as
 `stratify.contract-unit` asks, no longer turns into false errors.
 
+### Changed
+
+- **Release.** No macOS wheels (GitHub's macOS runners were never acquired, three attempts): Linux x86_64 and
+  aarch64, Windows x86_64 and the source distribution.
+
 ### Fixed
 
 - **Graph.** Spec key `contained` (on `natures.model-own`): a target's readers include those of every target that
