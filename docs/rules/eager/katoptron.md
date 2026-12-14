@@ -237,7 +237,7 @@ the first level of `ports/` is a layer the ports serve (providers, engines, proc
 
 ### `natures.shared-serves`
 
-a shared model says at the top how many entities of the project it serves: its docstring ends `Serves <n> entities: a, b.`, the entities that read it (the folder right under the source package; `models/` and `ports/` serve, they are never served; a package of `shared/` counted whole)
+a shared model says at the top how many entities of the project it serves: its docstring ends `Serves <n> entities: a, b.`, the entities that read it (the folder right under the source package; `models/` and `ports/` serve, they are never served; each module counted by its own importers, a package of `shared/` no unit: a module no layer but one reads is not shared, and a count copied across a package is false)
 
 | | |
 |---|---|
@@ -320,6 +320,34 @@ a shared model says at the top how many entities of the project it serves: its d
     from pkg.models.shared.catalog import Edition
     ```
 
+    **Case 4**
+    ```python title="src/pkg/engines/catalog.py"
+    from pkg.models.shared.catalog.edition import Edition
+    from pkg.models.shared.catalog.scan import Scan
+    ```
+
+    ```python title="src/pkg/models/shared/catalog/edition.py"
+    """The edition.
+
+    Serves 2 entities: engines, processors.
+    """
+
+    class Edition: ...
+    ```
+
+    ```python title="src/pkg/models/shared/catalog/scan.py"
+    """The scan.
+
+    Serves 2 entities: engines, processors.
+    """
+
+    class Scan: ...
+    ```
+
+    ```python title="src/pkg/processors/catalog.py"
+    from pkg.models.shared.catalog.edition import Edition
+    ```
+
 === "Fixed — before"
 
     **Case 1**
@@ -397,7 +425,7 @@ a shared model says at the top how many entities of the project it serves: its d
 
 ### `natures.shared-spread`
 
-a model in `models/shared/` is read by more than one layer (engines, processors, providers, logic, api, cli): what one layer reads belongs in `models/<layer>.py`, or beside its entity
+a model in `models/shared/`, each module alone (a package of it is no unit), is read by more than one layer (engines, processors, providers, logic, api, cli): what one layer reads belongs in `models/<layer>.py`, or beside its entity
 
 | | |
 |---|---|
@@ -431,6 +459,21 @@ a model in `models/shared/` is read by more than one layer (engines, processors,
     class Edition: ...
     ```
 
+    ```python title="src/pkg/processors/catalog.py"
+    from pkg.models.shared.catalog.edition import Edition
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/engines/catalog.py"
+    from pkg.models.shared.catalog.edition import Edition
+    ```
+
+    ```python title="src/pkg/models/shared/catalog/edition.py"
+    class Edition: ...
+    ```
+
     ```python title="src/pkg/models/shared/catalog/scan.py"
     class Scan: ...
     ```
@@ -439,9 +482,7 @@ a model in `models/shared/` is read by more than one layer (engines, processors,
     from pkg.models.shared.catalog.scan import Scan
     ```
 
-=== "Breaks"
-
-    **Case 1**
+    **Case 2**
     ```python title="src/pkg/models/shared/catalog.py"
     class Edition: ...
     ```
@@ -454,7 +495,7 @@ a model in `models/shared/` is read by more than one layer (engines, processors,
     from pkg.models.shared.catalog import Edition
     ```
 
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/models/shared/catalog.py"
     class Edition: ...
     ```
@@ -525,7 +566,7 @@ a layer's state branch in `models/` names only what exists in the tree it mirror
 
 ### `ost.tests-mirror-src`
 
-the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py` (a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, `test_contract`, `test_imports`, mirrors nothing)
+the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py`, its stem the module's own — `test_b_extra.py` names no module, its scenarios are tests of `test_b.py` (a project allows the exceptions in `[tool.law.profiles.test] exempt = [...]`; a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, `test_contract`, `test_imports`, mirrors nothing)
 
 | | |
 |---|---|
@@ -564,7 +605,7 @@ the tests mirror the source tree: a unit or integration test lives where its mod
     async def test_b() -> None: ...
     ```
 
-    ```python title="tests/unit/pkg/a/test_b_extra.py"
+    ```python title="tests/unit/pkg/a/test_b.py"
     async def test_b_extra() -> None: ...
     ```
 
@@ -626,11 +667,20 @@ the tests mirror the source tree: a unit or integration test lives where its mod
     x = 1
     ```
 
+    ```python title="tests/unit/pkg/a/test_b_extra.py"
+    async def test_b_extra() -> None: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/a/b.py"
+    x = 1
+    ```
+
     ```python title="tests/unit/pkg/a/test_gone.py"
     async def test_gone() -> None: ...
     ```
 
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/a/b.py"
     x = 1
     ```
@@ -639,7 +689,7 @@ the tests mirror the source tree: a unit or integration test lives where its mod
     async def test_b() -> None: ...
     ```
 
-    **Case 3**
+    **Case 4**
     ```python title="src/pkg/a/c/d.py"
     x = 1
     ```
@@ -648,7 +698,7 @@ the tests mirror the source tree: a unit or integration test lives where its mod
     async def test_c_d() -> None: ...
     ```
 
-    **Case 4**
+    **Case 5**
     ```python title="src/pkg/a/c/d.py"
     x = 1
     ```

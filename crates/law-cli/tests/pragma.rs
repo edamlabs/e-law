@@ -158,11 +158,11 @@ fn pragma_known_id_without_exception_has_no_registered_exception() -> Outcome {
 
 #[test]
 fn pragma_each_id_of_a_list_is_judged_alone() -> Outcome {
-    let out = verdict("x = 1  # law: ignore[t.danger, other.rule]\n")?;
+    let out = verdict("danger(1)  # law: ignore[t.danger, other.rule]\n")?;
     assert_eq!(
         out.stdout,
         format!(
-            "src/a.py:1:8: {PRAGMA}: other.rule is not a rule\nsrc/a.py:1:8: {PRAGMA}: t.danger has no registered exception\n\nFound 2 findings (2 errors, 0 warnings).\n"
+            "src/a.py:1:1: t.danger no danger\nsrc/a.py:1:12: {PRAGMA}: other.rule is not a rule\nsrc/a.py:1:12: {PRAGMA}: t.danger has no registered exception\n\nFound 3 findings (3 errors, 0 warnings).\n"
         )
     );
     Ok(())
@@ -301,16 +301,18 @@ fn pragma_rule_cannot_be_ignored_or_deselected() -> Outcome {
 #[test]
 fn pragma_selection_of_another_rule_hides_the_pragma_that_names_none_of_it() -> Outcome {
     let project = Project::with_rules("[\"src\"]", DANGER)?;
-    project.file("src/a.py", "x = 1  # law: ignore\ny = 2  # law: ignore[t.danger]\n")?;
+    project.file("src/a.py", "x = 1  # law: ignore\ndanger(2)  # law: ignore[t.danger]\n")?;
     let alone = project.check(&["--select", "t.danger"])?;
     assert_eq!(
         alone.stdout,
-        only_pragma("2:8", "t.danger has no registered exception"),
+        format!(
+            "src/a.py:2:1: t.danger no danger\nsrc/a.py:2:12: {PRAGMA}: t.danger has no registered exception\n\nFound 2 findings (2 errors, 0 warnings).\n"
+        ),
         "a pragma that names the selected rule is its finding; the bare one is not"
     );
     let pragma = project.check(&["--select", "law.pragma"])?;
     assert!(pragma.stdout.contains("1:8"), "{}", pragma.stdout);
-    assert!(pragma.stdout.contains("2:8"), "{}", pragma.stdout);
+    assert!(pragma.stdout.contains("2:12"), "{}", pragma.stdout);
     Ok(())
 }
 
@@ -427,5 +429,26 @@ fn pragma_former_id_fix_is_safe_in_the_json_report() -> Outcome {
         .ok_or("no pragma finding")?;
     assert_eq!(finding["fix"]["safety"], "safe");
     assert_eq!(finding["fix"]["edits"][0]["text"], "t.danger");
+    Ok(())
+}
+
+#[test]
+fn pragma_on_a_line_its_rule_would_not_flag_is_dead() -> Outcome {
+    let exceptions = licence("t.danger", "src/a.py", "pragma", None);
+    let out = licensed(&exceptions, "safe(1)  # law: ignore[t.danger]\n")?;
+    assert!(out.stdout.contains("law.pragma-dead"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("t.danger flags nothing at line 1"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}
+
+#[test]
+fn pragma_on_a_line_its_rule_flags_is_not_dead() -> Outcome {
+    let exceptions = licence("t.danger", "src/a.py", "pragma", None);
+    let out = licensed(&exceptions, NAMED)?;
+    assert!(!out.stdout.contains("law.pragma-dead"), "{}", out.stdout);
     Ok(())
 }

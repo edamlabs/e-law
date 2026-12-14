@@ -2,7 +2,7 @@ mod common;
 
 use common::{Outcome, Project};
 
-const FACADE: &str = "\"\"\"findrlib: the library's public surface.\"\"\"\n\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from lib.infra.state import State\n";
+const FACADE: &str = "\"\"\"findrlib: the library's public surface.\"\"\"\n\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from lib.models.infra import State\n";
 
 fn library(config: &str) -> Result<Project, Box<dyn std::error::Error>> {
     let project = Project::new()?;
@@ -11,7 +11,7 @@ fn library(config: &str) -> Result<Project, Box<dyn std::error::Error>> {
         &format!("[project]\nname = \"lib\"\n\n[tool.law]\nroots = [\"src\"]\ncatalog = [\"eager\"]\nselect = [\"ost.no-init\", \"natures.state-pure\"]\n{config}"),
     )?;
     project.file("src/lib/__init__.py", FACADE)?;
-    project.file("src/lib/infra/state.py", "class State: ...\n")?;
+    project.file("src/lib/models/infra.py", "class State: ...\n")?;
     Ok(project)
 }
 

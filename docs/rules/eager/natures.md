@@ -352,7 +352,7 @@ a command is registered where the tree is built, never by decorator: a handler i
 
 ### `natures.door-root`
 
-`api/` is the HTTP door, a closed set — app.py, deps.py, state.py, models/, ports/, lifespan/, middlewares/, router/, docs.py, security.py, and those the project adds in `[tool.law.profiles.api] categories`; anything else belongs to a layer, or is a new piece of the door declared first
+`api/` is the HTTP door, a closed set — app.py, deps.py, models/, ports/, lifespan/, middlewares/, router/, docs.py, security.py, and those the project adds in `[tool.law.profiles.api] categories`; anything else belongs to a layer, or is a new piece of the door declared first
 
 | | |
 |---|---|
@@ -780,7 +780,7 @@ an entity descends from its layer's port: `class CatalogProcessor(Processor[[str
 
 ### `natures.entity-port`
 
-an entity of logic/ descends from its category's contract: a class with conduct (a method beyond the dunders) bearing its category's surname (the folder in the singular: agents → Agent, checks → Check) subclasses a port of a ports module, the base of a base.py in its folder or above, or a library's base; meeting the port by shape alone is not enough — subclass it, and where it is missing create it in the category's ports.py or base.py
+an entity of logic/ descends from its category's contract: a class bearing its category's surname (the folder in the singular: agents → Agent, checks → Check) subclasses a port of a ports module, the base of a base.py in its folder or above, or a library's base — a class with conduct (a method beyond the dunders) always, a class that only declares data once a sibling of its folder does; meeting a port by shape alone is not enough, whether it has no base or is never declared its subclass (a class holding every member of the `<Name>Port` Protocol of a ports module above it, `Item` for `ItemPort`, is a finding): subclass it, and where it is missing create it in the category's ports.py or base.py
 
 | | |
 |---|---|
@@ -863,6 +863,29 @@ an entity of logic/ descends from its category's contract: a class with conduct 
         def run(self) -> None: ...
     ```
 
+    **Case 6**
+    ```python title="src/pkg/logic/agents/graph.py"
+    class GraphAgent:
+        name: str
+    ```
+
+    **Case 7**
+    ```python title="src/pkg/logic/ask/item.py"
+    from pkg.logic.ask.ports import ItemPort
+
+
+    class Item(ItemPort):
+        name: str
+    ```
+
+    ```python title="src/pkg/logic/ask/ports.py"
+    from typing import Protocol
+
+
+    class ItemPort(Protocol):
+        name: str
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -896,6 +919,42 @@ an entity of logic/ descends from its category's contract: a class with conduct 
 
     ```python title="src/pkg/logic/graphs/helper.py"
     class Helper: ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/logic/agents/base.py"
+    from pkg.logic.agents.ports import AgentPort
+
+
+    class LineAgent(AgentPort):
+        async def run(self) -> None: ...
+    ```
+
+    ```python title="src/pkg/logic/agents/graph.py"
+    class GraphAgent:
+        name: str
+    ```
+
+    ```python title="src/pkg/logic/agents/ports.py"
+    from typing import Protocol
+
+
+    class AgentPort(Protocol):
+        async def run(self) -> None: ...
+    ```
+
+    **Case 5**
+    ```python title="src/pkg/logic/ask/item.py"
+    class Item:
+        name: str
+    ```
+
+    ```python title="src/pkg/logic/ask/ports.py"
+    from typing import Protocol
+
+
+    class ItemPort(Protocol):
+        name: str
     ```
 
 
@@ -2117,7 +2176,7 @@ every class of a provider's module ends in its nature, Driver under drivers/, Ad
 
 ### `natures.providers-root`
 
-`providers/` holds its two natures and its pure state branch: `drivers/` (the work happens outside the process), `adapters/` (a library runs inside it) and `state.py` (read by the layer alone); a loose module or any other folder is no provider — it belongs to a nature, or to another layer
+`providers/` holds its two natures: `drivers/` (the work happens outside the process) and `adapters/` (a library runs inside it); a loose module or any other folder is no provider — it belongs to a nature, or to another layer
 
 | | |
 |---|---|
@@ -2137,10 +2196,6 @@ every class of a provider's module ends in its nature, Driver under drivers/, Ad
     class DatabaseDriver: ...
     ```
 
-    ```python title="src/pkg/providers/state.py"
-    class ProvidersState: ...
-    ```
-
 === "Breaks"
 
     **Case 1**
@@ -2156,6 +2211,11 @@ every class of a provider's module ends in its nature, Driver under drivers/, Ad
     **Case 3**
     ```python title="src/pkg/providers/models.py"
     class Row: ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/providers/state.py"
+    class ProvidersState: ...
     ```
 
 
@@ -2285,39 +2345,52 @@ the first level of `src/<pkg>/` is the house's layers — providers, engines, pr
 
 ### `natures.state-pure`
 
-a layer's state branch stays in `<layer>/state.py` only while it is pure — read by its own layer alone; a branch another layer reads (the lifespan, the api) lives in `models/<layer>.py`, where every layer may read it
+a layer's state branch lives in `models/<layer>.py`, never in `<layer>/state.py`: the state is one tree typed by ports under `models/`, where every layer reads it and the module tree, the attribute chain and the construction order stay one hierarchy
 
 | | |
 |---|---|
 | Law | 22 · Rooted |
 | Sets | NATURES |
 | Severity | `error` |
-| Engine | `graph` |
+| Engine | `tree` |
 | Fix | none — the branch moves to models/<layer>.py and every importer follows; whether it splits first is the author's to say |
 
 === "Passes"
 
     **Case 1**
     ```python title="src/pkg/api/app.py"
-    from pkg.api.state import AppState
+    from pkg.models.api import ApiState
     ```
 
-    ```python title="src/pkg/api/state.py"
-    class AppState: ...
+    ```python title="src/pkg/models/api.py"
+    class ApiState: ...
     ```
 
     **Case 2**
-    ```python title="src/pkg/api/lifespan.py"
-    from pkg.models.logic import LogicState
+    ```python title="src/pkg/logic/ports/state.py"
+    from typing import Protocol
+
+
+    class StatePort(Protocol): ...
     ```
 
     ```python title="src/pkg/models/logic.py"
     class LogicState: ...
     ```
 
+    **Case 3**
+    ```python title="src/pkg/logic/state/channels.py"
+    class Channel: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/api/state.py"
+    class AppState: ...
+    ```
+
+    **Case 2**
     ```python title="src/pkg/api/lifespan.py"
     from pkg.logic.state import LogicState
     ```
@@ -2326,7 +2399,7 @@ a layer's state branch stays in `<layer>/state.py` only while it is pure — rea
     class LogicState: ...
     ```
 
-    **Case 2**
+    **Case 3**
     ```python title="src/pkg/api/app.py"
     from pkg.infra.state import InfraState
     ```

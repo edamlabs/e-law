@@ -303,3 +303,56 @@ fn exception_symbol_covers_a_class_attribute() -> Outcome {
     assert!(out.stdout.contains("a.py:1:"), "{}", out.stdout);
     Ok(())
 }
+
+fn reasoned(reason: &str, count: usize) -> String {
+    let one = format!(
+        "[[exception]]\nrule = \"t.elif\"\npath = \"src/pkg/a.py\"\nreason = \"{reason}\"\napproved = \"damien\"\n\n"
+    );
+    one.repeat(count)
+}
+
+#[test]
+fn exception_with_a_placeholder_reason_is_invalid() -> Outcome {
+    for reason in ["TODO", "todo: explain", "## PRIVATE #####", "  ", "TBD"] {
+        let out = project(&reasoned(reason, 1))?.check(&[])?;
+        assert!(out.stdout.contains("law.exception-invalid"), "{reason}: {}", out.stdout);
+        assert!(
+            out.stdout.contains("its reason is a placeholder"),
+            "{reason}: {}",
+            out.stdout
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn exception_with_a_real_reason_is_not_invalid() -> Outcome {
+    let out = project(&reasoned("legacy wire, replaced by the v2 door", 1))?.check(&[])?;
+    assert!(!out.stdout.contains("law.exception-invalid"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn exception_written_twice_is_invalid_once() -> Outcome {
+    let out = project(&reasoned("legacy wire", 3))?.check(&[])?;
+    assert_eq!(
+        out.stdout.matches("written twice with the same reason").count(),
+        2,
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}
+
+#[test]
+fn exception_whose_rule_scope_excludes_its_path_is_stale() -> Outcome {
+    let project = project(&exception("t.elif", "path = \"docs/a.py\"", None))?;
+    project.file("docs/a.py", WITH_ELIF)?;
+    let out = project.check(&[])?;
+    assert!(
+        out.stdout.contains("the rule's scope excludes the path"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}

@@ -2,6 +2,44 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
+What passed `law check` in aivo-agents while carrying ~75 violations of the house law, now refused.
+
+### Added
+
+- `law.exception-invalid`, `law.pragma-dead` (reserved rules) and a scope check on `law.exception-unused`: an exception
+  whose reason is a placeholder (`TODO`, `TBD`, `FIXME`, empty, a `## ...` header) or that repeats an earlier entry
+  fails; one whose rule's scope excludes its path is stale; a `law: ignore` on a line its rule would not flag is dead.
+- `natures.entity-sibling` and `natures.entity-companion` (`tree`, `companions` judge `family`): in a folder of entities
+  (`logic/`, `api/`, `cli/`, `systems/`; an entity bears the surname of a folder above it) a companion read by no
+  sibling is nobody's, by one is that entity's (its package), by several is the family's `base.py` (or `ports.py`); a
+  category folder holds its entities and the closed list of `[profiles.logic] companions` only.
+- `natures.entity-port` judges a class with no method once a sibling descends from a contract (`ported.bare`), and flags
+  a class that has every member of the Protocol named for it without subclassing it (`ported.shape`).
+- `ost.no-stray-dir` (`tree` `stray`): a folder holding nothing but a `__pycache__`.
+- `ost.no-twin-class` (`graph` aspect `twice`): a top-level class name written by two modules of one layer.
+- `stratify.module-lines`: no module of any layer past 500 lines (the measure only covered drivers, adapters, engines and
+  processors; `layer` carries `thresholds: {lines: 500}`).
+- `symbolon.no-any-return`: `-> Any` is a finding of this catalogue, no longer silenced by ruff's `per-file-ignores`.
+- `elenchos.test-module-only`: a `tests/unit|integration` `test_*.py` holds tests: no class, no function that is no test.
+- `[tool.law.profiles.test] exempt = [...]`: the test files a project allows that mirror no module; the `test` kind and
+  the `logic` kind's `companions` are new profiles.
+
+### Changed
+
+- `natures.state-pure` bans `<layer>/state.py` outright (the state branch is `models/<layer>.py`); `providers/` no
+  longer admits `state.py`.
+- `symbolon.port-suffix` judges every Protocol of `src/`, `infra/` and `ops/` included; `symbolon.protocol-home` no
+  longer spares them: a shape is a port, named `...Port`, in a ports module.
+- `phronesis.no-orphan-module` is an `error` and counts only importers under `src/` (`importers`): a module only the
+  tests import is dead.
+- `natures.shared-serves` and `natures.shared-spread` count each module of `models/shared/` by its own importers: a
+  package of it is no unit.
+- `ost.tests-mirror-src` is `exact`: `test_<module>.py`, no `test_<module>_<aspect>.py`.
+
+Proven by `law test` (245 rules, 1263 cases), `make check` and `crates/law-cli/tests/purge.rs`.
+
 ## [0.7.0] - 2026-12-10
 
 A dotenv key names a setting.

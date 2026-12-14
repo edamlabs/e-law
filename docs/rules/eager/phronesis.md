@@ -4,13 +4,13 @@ The `eager` rules whose own set is PHRONESIS.
 
 ### `phronesis.no-orphan-module`
 
-no module imports it and it is no door (the app, the main, a command, a runner or an op is one): dead, or loaded by a path or a name no import writes; a module only a dead one imports shows once that one goes
+no module of `src/` imports it and it is no door (the app, the main, a command, a runner or an op is one): dead, or loaded by a path or a name no import writes — a test that imports it does not keep it alive, only what runs does; a module only a dead one imports shows once that one goes
 
 | | |
 |---|---|
 | Law | 10 · Economical |
 | Sets | PHRONESIS |
-| Severity | `warning` |
+| Severity | `error` |
 | Engine | `graph` |
 | Fix | none — a module nothing imports may still be run by path or by name: whether it is dead is read, never guessed |
 
@@ -50,6 +50,10 @@ no module imports it and it is no door (the app, the main, a command, a runner o
     **Case 4**
     ```python title="src/pkg/app.py"
     class App: ...
+    ```
+
+    ```python title="src/pkg/main.py"
+    from pkg.app import App
     ```
 
     ```python title="tests/conftest.py"
@@ -101,7 +105,24 @@ no module imports it and it is no door (the app, the main, a command, a runner o
     from pkg import app
     ```
 
+    ```python title="tests/unit/pkg/test_dead.py"
+    from pkg.dead import y
+    ```
+
     **Case 2**
+    ```python title="src/pkg/app.py"
+    x = 1
+    ```
+
+    ```python title="src/pkg/dead.py"
+    y = 2
+    ```
+
+    ```python title="src/pkg/main.py"
+    from pkg import app
+    ```
+
+    **Case 3**
     ```python title="src/pkg/loop.py"
     import pkg.loop
     ```

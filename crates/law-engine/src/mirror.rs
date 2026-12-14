@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use law_model::Mirror;
+use law_model::{Glob, Mirror};
 
 const TEST: &str = "test_";
 const PYTHON: &str = ".py";
@@ -24,10 +24,10 @@ enum Verdict {
 }
 
 /// The mirror of a tree of tests on a tree of sources, judged one directory at a time.
-pub(crate) struct Mirroring<'a>(pub(crate) &'a Mirror);
+pub(crate) struct Mirroring<'a>(pub(crate) &'a Mirror, pub(crate) &'a [Glob]);
 
 impl Verdict {
-    fn of(base: &Path, shown: &Path, stem: &str, tier: &Path) -> Self {
+    fn of(base: &Path, shown: &Path, stem: &str, tier: &Path, exact: bool) -> Self {
         let module = |name: &str| {
             let word = (name == INIT).then_some(PACKAGE);
             let own = [format!("{name}{PYTHON}"), format!("{name}{STUB}")];
@@ -41,7 +41,7 @@ impl Verdict {
         let aspect = stem.split_once(ASPECT);
         match aspect {
             _ if module(stem) => Self::Mirrors,
-            Some((first, _)) if module(first) => Self::Mirrors,
+            Some((first, _)) if module(first) && !exact => Self::Mirrors,
             Some((first, tail)) if base.join(first).join(format!("{tail}{PYTHON}")).is_file() => Self::Absorbs(
                 shown.join(first).join(format!("{tail}{PYTHON}")),
                 tier.join(first).join(format!("{TEST}{tail}{PYTHON}")),
@@ -101,14 +101,22 @@ impl Mirroring<'_> {
         };
         entries
             .iter()
-            .filter(|entry| !self.0.exempt.iter().any(|glob| glob.matches(entry)))
+            .filter(|entry| !self.0.exempt.iter().chain(self.1).any(|glob| glob.matches(entry)))
             .filter_map(|entry| {
                 let stem = entry.strip_prefix(TEST)?.strip_suffix(PYTHON)?;
                 let told = self
                     .0
                     .sources
                     .iter()
-                    .map(|source| Verdict::of(&root.join(source).join(rel), &source.join(rel), stem, &tier.join(rel)))
+                    .map(|source| {
+                        Verdict::of(
+                            &root.join(source).join(rel),
+                            &source.join(rel),
+                            stem,
+                            &tier.join(rel),
+                            self.0.exact,
+                        )
+                    })
                     .try_fold(None, |first, verdict| match verdict {
                         Verdict::Mirrors => Err(()),
                         other => Ok(first.or(Some(other))),

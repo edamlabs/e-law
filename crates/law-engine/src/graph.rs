@@ -2,10 +2,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use law_model::{Edit, Fix, Glob, GraphAspect, GraphSpec, Rule, Safety};
+use ast_grep_language::{LanguageExt, SupportLang};
+use law_model::{Edit, Fix, Glob, GraphAspect, GraphSpec, Rule, Safety, Span};
 
 use crate::digraph::Graph;
 use crate::engine::{ProjectEngine, Sink};
+use crate::outline::Outline;
 use crate::scope::ScopeMatcher;
 
 const MODELS: &str = "models";
@@ -62,8 +64,11 @@ impl GraphRule {
 
     fn orphans(&self, graph: &Graph, sink: &mut Sink) {
         let nodes = graph.nodes();
+        let counts = |at: usize| {
+            self.spec.importers.is_empty() || self.spec.importers.iter().any(|glob| glob.matches(&nodes[at].path))
+        };
         graph
-            .orphans()
+            .orphans(&counts)
             .into_iter()
             .map(|at| &nodes[at].path)
             .filter(|path| self.scope.admits(path) && !self.spec.entries.iter().any(|entry| entry.matches(path)))
@@ -297,6 +302,43 @@ impl GraphRule {
         });
     }
 
+    /// The top-level class names written by two modules of one entity, a finding at each definition.
+    fn twice(&self, graph: &Graph, read: &dyn Fn(&Path) -> Option<String>, sink: &mut Sink) {
+        let inside =
+            |path: &Path| self.spec.targets.is_empty() || self.spec.targets.iter().any(|glob| glob.matches(path));
+        let mut seen: BTreeMap<(String, String), Vec<(PathBuf, Span)>> = BTreeMap::new();
+        graph
+            .nodes()
+            .iter()
+            .filter(|node| inside(&node.path) && self.scope.admits(&node.path))
+            .for_each(|node| {
+                let (Some(entity), Some(text)) = (self.entity(&node.path), read(&node.path)) else {
+                    return;
+                };
+                Outline::new(&node.path, &SupportLang::Python.ast_grep(text).root())
+                    .classes
+                    .values()
+                    .for_each(|class| {
+                        seen.entry((entity.clone(), class.name.clone()))
+                            .or_default()
+                            .push((node.path.clone(), class.span.clone()));
+                    });
+            });
+        seen.into_iter()
+            .filter(|(_, defined)| defined.len() > 1)
+            .for_each(|((_, name), defined)| {
+                for (path, span) in &defined {
+                    let others: Vec<String> = defined
+                        .iter()
+                        .filter(|(other, _)| other != path)
+                        .map(|(other, _)| other.display().to_string())
+                        .collect();
+                    let detail = format!("{name} is written again in {}", others.join(", "));
+                    sink.report(&self.rule, path, span.clone(), Some(&detail), None);
+                }
+            });
+    }
+
     /// A rule over the import graph.
     #[must_use]
     pub fn new(rule: &Rule, spec: &GraphSpec, scope: ScopeMatcher) -> Self {
@@ -337,6 +379,7 @@ impl GraphEngine {
             GraphAspect::Edge => rule.edges(graph, asked, sink),
             GraphAspect::Spread => rule.spread(graph, sink),
             GraphAspect::Serves => rule.serves(graph, read, sink),
+            GraphAspect::Twice => rule.twice(graph, read, sink),
         });
     }
 }

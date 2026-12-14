@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Edit, Expression, Fix, FixPolicy, Hook, Hooks, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec};
+use law_model::{
+    Edit, Expression, Fix, FixPolicy, Glob, Hook, Hooks, Kind, Profile, Rule, Safety, TreeRemedy, TreeSpec,
+};
 
 use crate::ancestry::Ancestry;
 use crate::brand::Brand;
@@ -39,6 +41,7 @@ const DRIVER: &str = "Driver";
 const ADAPTER: &str = "Adapter";
 const PORTS: &str = "ports";
 const PORTS_MODULE: &str = "ports.py";
+const PORT: &str = "Port";
 const PROTOCOL: &str = "Protocol";
 const COMMENT: &str = "comment";
 const STATEMENT: &str = "expression_statement";
@@ -57,6 +60,8 @@ pub struct TreeRule {
     /// How many categories count against the cap: those of the kinds that carry one, never the tree's own words.
     capped: usize,
     company: Option<Company>,
+    /// The test files a project exempts from the mirror, by the profile the mirror names.
+    exempt: Vec<Glob>,
 }
 
 /// The `tree` engine: what each directory holds.
@@ -730,45 +735,180 @@ impl TreeRule {
             .for_each(|(path, class, detail)| sink.report(&self.rule, path, class.span.clone(), Some(&detail), None));
     }
 
-    /// The entities of a directory that descend from no contract of their category.
+    /// Whether a class writes `Protocol` among its own bases.
+    fn protocol(class: &Class) -> bool {
+        class.bases.iter().any(|base| match base {
+            Base::Name(name) | Base::Expression(name) => name.ends_with(PROTOCOL),
+        })
+    }
+
+    /// The Protocols ending in `Port` that the ports modules of a directory and of every folder above it declare:
+    /// `ports.py`, `ports/*.py` and `ports/*/*.py` beside each, with the module's path from `root`.
+    fn shapes(root: &Path, dir: &Path) -> Vec<(Arc<Outline>, Arc<Class>)> {
+        let read = |path: PathBuf| {
+            let text = fs::read_to_string(root.join(&path)).ok()?;
+            Some(Arc::new(Outline::new(
+                &path,
+                &SupportLang::Python.ast_grep(text).root(),
+            )))
+        };
+        let modules = |folder: PathBuf| -> Vec<PathBuf> {
+            fs::read_dir(root.join(&folder))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .flat_map(|entry| {
+                    let path = folder.join(entry.file_name());
+                    let inner: Vec<PathBuf> = fs::read_dir(root.join(&path))
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|more| path.join(more.file_name()))
+                        .collect();
+                    std::iter::once(path).chain(inner).collect::<Vec<_>>()
+                })
+                .filter(|path| path.to_str().is_some_and(|text| text.ends_with(PYTHON)))
+                .collect()
+        };
+        dir.ancestors()
+            .filter(|above| above.components().count() > 1)
+            .flat_map(|above| {
+                std::iter::once(above.join(PORTS_MODULE))
+                    .chain(modules(above.join(PORTS)))
+                    .collect::<Vec<_>>()
+            })
+            .filter_map(read)
+            .flat_map(|outline| {
+                outline
+                    .classes
+                    .values()
+                    .filter(|class| Self::protocol(class) && class.name.ends_with(PORT))
+                    .map(|class| (Arc::clone(&outline), Arc::clone(class)))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// The names a class declares: its methods and the names its body binds.
+    fn members(class: &Class) -> BTreeSet<&str> {
+        class
+            .methods
+            .iter()
+            .map(|method| method.name.as_str())
+            .chain(class.bindings.iter().map(|binding| binding.name.as_str()))
+            .filter(|name| !name.starts_with(DUNDER))
+            .collect()
+    }
+
+    /// The entities of a directory that descend from no contract of their category: a class with conduct, a class of
+    /// none when a sibling descends from a contract (`bare`), and a class that has every member of a Protocol named
+    /// for it, yet does not subclass it (`shape`).
     fn ported(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
         let Some(ported) = &self.spec.ported else {
             return;
         };
         let surnames = Self::surnames(dir);
-        entries
+        let modules: Vec<(PathBuf, Arc<Outline>)> = entries
             .iter()
             .filter_map(|entry| entry.strip_suffix(PYTHON).map(|stem| (entry, stem)))
             .filter(|(_, stem)| !stem.starts_with(DUNDER) && !ported.beside.iter().any(|kept| kept == stem))
-            .for_each(|(entry, _)| {
+            .map(|(entry, _)| {
                 let path = dir.join(entry);
                 let text = fs::read_to_string(root.join(&path)).unwrap_or_default();
                 let outline = Arc::new(Outline::new(&path, &SupportLang::Python.ast_grep(text).root()));
-                outline
-                    .classes
-                    .values()
-                    .filter(|class| class.methods.iter().any(|method| !method.name.starts_with(DUNDER)))
-                    .filter(|class| {
-                        surnames
-                            .iter()
-                            .any(|surname| class.name.len() > surname.len() && class.name.ends_with(surname.as_str()))
+                (path, outline)
+            })
+            .collect();
+        let entity = |class: &Class| {
+            surnames
+                .iter()
+                .any(|surname| class.name.len() > surname.len() && class.name.ends_with(surname.as_str()))
+                && !Self::protocol(class)
+        };
+        let conduct = |class: &Class| class.methods.iter().any(|method| !method.name.starts_with(DUNDER));
+        let siblings = modules.iter().any(|(_, outline)| {
+            outline.classes.values().any(|class| {
+                entity(class)
+                    && !class.bases.is_empty()
+                    && Self::contracted(outline, class, dir, ancestry) == Some(true)
+            })
+        });
+        for (path, outline) in &modules {
+            for class in outline
+                .classes
+                .values()
+                .filter(|class| entity(class))
+                .filter(|class| conduct(class) || (ported.bare && siblings))
+                .filter(|class| {
+                    class.bases.is_empty() || Self::contracted(outline, class, dir, ancestry) == Some(false)
+                })
+            {
+                let detail = format!(
+                    "{} descends from no port, no base.py and no library: subclass its category's contract",
+                    class.name
+                );
+                sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
+            }
+        }
+        if ported.shape {
+            self.shaped(root, dir, &modules, ancestry, sink);
+        }
+    }
+
+    /// The classes of a directory that have every member of a Protocol named for them, and do not subclass it.
+    fn shaped(
+        &self,
+        root: &Path,
+        dir: &Path,
+        modules: &[(PathBuf, Arc<Outline>)],
+        ancestry: &Ancestry,
+        sink: &mut Sink,
+    ) {
+        let protocols = Self::shapes(root, dir);
+        for (path, outline) in modules {
+            for class in outline.classes.values().filter(|class| !Self::protocol(class)) {
+                let Ok(line) = ancestry.of(outline, class) else {
+                    continue;
+                };
+                let mut have = Self::members(class);
+                for ancestor in line.ancestors.iter() {
+                    have.extend(Self::members(&ancestor.class));
+                }
+                for (_, port) in protocols
+                    .iter()
+                    .filter(|(_, port)| {
+                        port.name
+                            .strip_suffix(PORT)
+                            .is_some_and(|stem| stem.len() > 2 && class.name.ends_with(stem))
                     })
-                    .filter(|class| {
-                        !class.bases.iter().any(|base| match base {
-                            Base::Name(name) | Base::Expression(name) => name.ends_with(PROTOCOL),
-                        })
+                    .filter(|(_, port)| !line.ancestors.iter().any(|ancestor| ancestor.class.name == port.name))
+                    .filter(|(_, port)| {
+                        let wanted = Self::members(port);
+                        !wanted.is_empty() && wanted.is_subset(&have)
                     })
-                    .filter(|class| {
-                        class.bases.is_empty() || Self::contracted(&outline, class, dir, ancestry) == Some(false)
-                    })
-                    .for_each(|class| {
-                        let detail = format!(
-                            "{} descends from no port, no base.py and no library: subclass its category's contract",
-                            class.name
-                        );
-                        sink.report(&self.rule, &path, class.span.clone(), Some(&detail), None);
-                    });
-            });
+                {
+                    let detail = format!(
+                        "{} meets {} by shape alone: subclass it, so the contract is declared where the entity is",
+                        class.name, port.name
+                    );
+                    sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
+                }
+            }
+        }
+    }
+
+    /// A directory that holds too few: a family under one package, or nothing at all.
+    fn sparse(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        self.alone(root, dir, sink);
+        self.stray(dir, entries, sink);
+    }
+
+    /// A directory that holds nothing: what a module moved or deleted left of its `__pycache__`.
+    fn stray(&self, dir: &Path, entries: &BTreeSet<String>, sink: &mut Sink) {
+        if self.spec.stray && entries.is_empty() {
+            let detail = "it holds nothing but a __pycache__";
+            sink.report(&self.rule, dir, Sink::origin(), Some(detail), None);
+        }
     }
 
     /// A package under which two classes end in the `alone` suffix: a family, one finding at the directory.
@@ -788,7 +928,8 @@ impl TreeRule {
     }
 
     fn check(&self, root: &Path, dir: &Path, entries: &BTreeSet<String>, ancestry: &Ancestry, sink: &mut Sink) {
-        if let Some(company) = self.company.as_ref().filter(|company| company.skips(root, dir)) {
+        let company = self.company.as_ref().map(|company| company.at(Self::surnames(dir)));
+        if let Some(company) = company.as_ref().filter(|company| company.skips(root, dir)) {
             company
                 .flat(root, dir, entries)
                 .into_iter()
@@ -799,18 +940,17 @@ impl TreeRule {
             .entity
             .iter()
             .for_each(|suffix| self.entity(root, dir, entries, suffix, sink));
-        self.alone(root, dir, sink);
+        self.sparse(root, dir, entries, sink);
         if let Some(suffix) = &self.spec.brand
             && !self.branded(root, dir, entries, suffix)
         {
             return;
         }
-        self.company.iter().for_each(|company| {
-            company
-                .judge(root, dir, entries, ancestry)
-                .into_iter()
-                .for_each(|(path, span, detail)| sink.report(&self.rule, &path, span, Some(&detail), None));
-        });
+        if let Some(company) = &company {
+            for (path, span, detail) in company.judge(root, dir, entries, ancestry) {
+                sink.report(&self.rule, &path, span, Some(&detail), None);
+            }
+        }
         self.spec.allow.iter().for_each(|allow| {
             entries
                 .iter()
@@ -881,7 +1021,7 @@ impl TreeRule {
                 });
         });
         self.spec.mirror.iter().for_each(|mirror| {
-            Mirroring(mirror)
+            Mirroring(mirror, &self.exempt)
                 .judge(root, dir, entries)
                 .iter()
                 .for_each(|(entry, detail)| {
@@ -953,6 +1093,14 @@ impl TreeRule {
                 .flat_map(|profile| profile.categories.iter())
                 .collect::<BTreeSet<_>>()
                 .len(),
+            exempt: spec
+                .mirror
+                .iter()
+                .filter_map(|mirror| mirror.by.as_ref())
+                .filter_map(|kind| profiles.get(kind))
+                .flat_map(|profile| profile.exempt.iter())
+                .filter_map(|name| name.parse().ok())
+                .collect(),
             company: spec.companions.as_ref().map(|companions| {
                 let profile = profiles.get(&companions.kind);
                 Company {
@@ -960,6 +1108,7 @@ impl TreeRule {
                     kind: companions.kind.as_str().to_owned(),
                     suffix: profile.and_then(|profile| profile.suffix.clone()).unwrap_or_default(),
                     stems: profile.map(|profile| profile.companions.clone()).unwrap_or_default(),
+                    surnames: Vec::new(),
                 }
             }),
         })

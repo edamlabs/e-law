@@ -48,7 +48,10 @@ expires = "2026-12-31"                         # optional: past it, the exceptio
 ```
 
 `reach = "file"` silences the rule's findings in the path; `reach = "pragma"` only licenses the pragmas written there.
-An exception nothing uses is reported (`law.exception-unused`), and one past its day too (`law.exception-expired`).
+An exception nothing uses is reported (`law.exception-unused`), and so is one whose rule never looks at its path — the
+rule's scope excludes it; one past its day too (`law.exception-expired`). An exception is a licence only with a reason: a
+placeholder (`TODO`, `TBD`, `FIXME`, an empty text, a section header such as `## PRIVATE #####`) and an entry written
+twice with the same rule, path, symbol, reach and reason are `law.exception-invalid`.
 
 ## Pragmas
 
@@ -57,6 +60,9 @@ elif kind is Kind.STORE:  # law: ignore[lexis.no-elif]
 ```
 
 A pragma silences one line, and only when an exception licenses it; otherwise it is itself a finding (`law.pragma`).
+A `law: ignore` that names a rule which flags nothing on that line (a parameter where the rule only reads fields, a line
+since fixed) is `law.pragma-dead`: remove it, and the exception that licensed it becomes unused. Only a whole run judges
+it, and only for the rules that ran.
 ruff's `# noqa: <code>` is read as the catalog rule that carries that code.
 
 ```bash

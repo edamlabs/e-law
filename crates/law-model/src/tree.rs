@@ -54,6 +54,15 @@ pub enum Judge {
     /// A declared companion beside brand files that fewer than two brands read, directly or through another companion
     /// of the folder: the one brand that reads it owns it, and none does when no brand reads it.
     Shared,
+    /// A folder of several entities, an entity being a module or a folder that holds a class bearing the surname of a
+    /// folder above it (`agents/` → `Agent`) or the kind's suffix: a declared companion read by no entity is nobody's,
+    /// one read by a single entity is that entity's and lives in its package, and one read by several belongs to the
+    /// family — `base.py`, or a stem named in `allowed`. The companions of the family are read through one another.
+    Family {
+        /// The companions that may be shared by several entities: a family's `base`, a need `ports`.
+        #[serde(default)]
+        allowed: Vec<String>,
+    },
     /// A class ending in the kind's suffix in a declared companion, but the stems named in `allowed` (a family's
     /// `base`).
     Entity {
@@ -184,6 +193,15 @@ pub struct Ported {
     /// The stems not read.
     #[serde(default)]
     pub beside: Vec<String>,
+    /// Whether a class with no method of its own, bearing the surname, is judged too once a sibling of its folder
+    /// descends from a contract: an entity class that only declares data is still the category's entity.
+    #[serde(default)]
+    pub bare: bool,
+    /// Whether a class that has every member (method or attribute) of a Protocol of a ports module above it, named
+    /// for the class (`Reopen` → `ReopenPort`, `AZSCarRequirement` → `RequirementPort`), yet does not descend from
+    /// it, is a finding: it meets the port by shape alone, a contract nobody declared.
+    #[serde(default)]
+    pub shape: bool,
 }
 
 /// When a module of a contract may hold several units — the strict tree folded: it is the twin of a module of the
@@ -211,6 +229,13 @@ pub struct Mirror {
     /// The test files owed no module, by name: a parity or a gate test checks the tree, not a module.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exempt: Vec<Glob>,
+    /// Whether the stem of a test must equal a module of the mirrored folder: `test_b_extra.py` for `b.py` is a finding
+    /// where `exact`, an aspect no module bears; absent, the aspect of a module passes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exact: bool,
+    /// The kind whose profile's `exempt` globs the project extends: the test files it allows beside `exempt`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Kind>,
 }
 
 /// What each directory matching `dirs` may hold, must not hold and must hold; an entry is a name, a subdirectory's with a trailing `/`.
@@ -266,6 +291,10 @@ pub struct TreeSpec {
     /// Whether a module `<x>.py` beside a folder `<x>/` is a finding, at the module: the folder is shadowed by it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub twins: bool,
+    /// Whether a directory holding nothing is a finding, at the directory: no file and no folder, a `__pycache__`
+    /// left by a module that was moved or deleted not counted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stray: bool,
     /// Whether a directory of declarations is a finding, at the directory: one that holds modules and no folder, none
     /// of them holding an entity — a function, a class with a method of its own beyond the dunders, or a class that
     /// descends from a class of a `base.py` in it or above it. Its declarations are a companion of the parent's,

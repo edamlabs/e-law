@@ -1025,6 +1025,29 @@
           src/pkg/engines/cache/models.py: "class Row: ...\n"
           src/pkg/app.py: "from pkg.engines.cache.engine import x0\nfrom pkg.engines.cache.models import Row\n"
 
+
+- id: stratify.module-lines
+  message: "no module of the project is past 500 lines, whatever its category — a tool, a middleware, a domain, a card, an agent, an api, an op: past its measure it is a package, `<name>/` with the entity's file and its companions beside it, or two entities; providers, engines and processors are stratify.entity-lines', models and nodes stratify.part-lines'"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    exclude: ["**/__init__.py", "**/models.py", "**/models/**", "**/enums.py", "**/nodes.py", "**/nodes/**", "src/*/providers/**", "src/*/engines/**", "src/*/processors/**"]
+  severity: error
+  check: {engine: metric, kinds: [layer], measure: lines, over: lines}
+  fix: {safety: none, reason: "where the module splits, and which part is the entity, is the author's to say"}
+  cases:
+    valid:
+      - path: src/pkg/logic/tools/price.py
+        code: "class PriceTool: ...\n"
+      - path: src/pkg/engines/cache.py
+        code: *entity-body
+    invalid:
+      - path: src/pkg/logic/tools/quote/price/tool.py
+        code: *entity-body
+      - path: src/pkg/logic/infra/harness/harness.py
+        code: *entity-body
+      - path: src/pkg/api/router/chat.py
+        code: *entity-body
+
 - id: stratify.entity-companions
   message: "an entity past its measure becomes a package: `<kind>s/<name>/<kind>.py` and its companions in `<kind>s/<name>/models.py`; the unsafe fix splits the module and rewrites every importer by the name it takes, and is not offered when a companion leans on the module's own names, a top-level statement has effects, or no companion would move"
   tags: {law: "1", set: OST, principle: Rooted}

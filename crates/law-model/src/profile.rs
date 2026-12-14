@@ -57,6 +57,10 @@ pub struct Profile {
     /// `<stem>/`: a closed list, a project extends it (`[profiles.<kind>] companions = [...]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub companions: Vec<String>,
+    /// The file names owed no mirror (`test_*.py` of a kind of tests that checks the tree, not a module): globs a project
+    /// extends (`[profiles.<kind>] exempt = [...]`) for the tests it allows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exempt: Vec<String>,
 }
 
 /// The values a project overrides in a profile: its thresholds, and the names its entity classes descend from.
@@ -78,6 +82,10 @@ pub struct Overrides {
     /// decision of the project's owner, written here. Distinct from the `companions` threshold, a count.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub companions: Vec<String>,
+    /// The file names the project exempts from a mirror, beside the profile's own: tests that name no module, allowed
+    /// one by one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exempt: Vec<String>,
 }
 
 /// What a `profile` rule judges of the entity classes of its kinds.
@@ -226,6 +234,13 @@ impl Profile {
             .cloned()
             .collect();
         self.companions.extend(declared);
+        let exempt: Vec<String> = overrides
+            .exempt
+            .iter()
+            .filter(|name| !self.exempt.contains(name))
+            .cloned()
+            .collect();
+        self.exempt.extend(exempt);
         self
     }
 }

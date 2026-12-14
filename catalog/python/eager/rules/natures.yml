@@ -895,7 +895,7 @@
         code: "class MaskProcessor:\n    def run(self, data: str) -> str: ...\n"
 
 - id: natures.layer-root
-  message: "a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each, and its pure state branch `state.py` (read by the layer alone, `natures.state-pure`): models, enums and nodes sit elsewhere, a state branch another layer reads and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`"
+  message: "a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each: models, enums and nodes sit elsewhere, a state branch another layer reads and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
@@ -911,7 +911,6 @@
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
           src/pkg/providers/drivers/database/models.py: "class Row: ...\n"
           src/pkg/models/processors.py: "class ProcessorsState: ...\n"
-          src/pkg/engines/state.py: "class EnginesState: ...\n"
     invalid:
       - files:
           src/pkg/processors/models.py: "class PIIKind: ...\n"
@@ -1259,14 +1258,13 @@
           src/pkg/models/product/line.py: "class Line: ...\n"
 
 - id: natures.shared-spread
-  message: "a model in `models/shared/` is read by more than one layer (engines, processors, providers, logic, api, cli): what one layer reads belongs in `models/<layer>.py`, or beside its entity"
+  message: "a model in `models/shared/`, each module alone (a package of it is no unit), is read by more than one layer (engines, processors, providers, logic, api, cli): what one layer reads belongs in `models/<layer>.py`, or beside its entity"
   tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: graph
     aspect: spread
     targets: ["src/*/models/shared/**/*.py"]
-    units: ["src/*/models/shared/*"]
     deeper: [providers]
     importers: ["src/*/api/**", "src/*/cli/**", "src/*/engines/**", "src/*/infra/**", "src/*/logic/**", "src/*/ops/**", "src/*/processors/**", "src/*/providers/**", "src/*/*.py"]
   fix: {safety: none, reason: "which layer or entity the model belongs to, and whether a second layer should read it, are the author's design"}
@@ -1278,10 +1276,14 @@
           src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
       - files:
           src/pkg/models/shared/catalog/edition.py: "class Edition: ...\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog.edition import Edition\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog.edition import Edition\n"
+    invalid:
+      - files:
+          src/pkg/models/shared/catalog/edition.py: "class Edition: ...\n"
           src/pkg/models/shared/catalog/scan.py: "class Scan: ...\n"
           src/pkg/processors/catalog.py: "from pkg.models.shared.catalog.scan import Scan\n"
           src/pkg/engines/catalog.py: "from pkg.models.shared.catalog.edition import Edition\n"
-    invalid:
       - files:
           src/pkg/models/shared/catalog.py: "class Edition: ...\n"
           src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
@@ -1290,14 +1292,13 @@
           src/pkg/models/shared/catalog.py: "class Edition: ...\n"
 
 - id: natures.shared-serves
-  message: "a shared model says at the top how many entities of the project it serves: its docstring ends `Serves <n> entities: a, b.`, the entities that read it (the folder right under the source package; `models/` and `ports/` serve, they are never served; a package of `shared/` counted whole)"
+  message: "a shared model says at the top how many entities of the project it serves: its docstring ends `Serves <n> entities: a, b.`, the entities that read it (the folder right under the source package; `models/` and `ports/` serve, they are never served; each module counted by its own importers, a package of `shared/` no unit: a module no layer but one reads is not shared, and a count copied across a package is false)"
   tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
     engine: graph
     aspect: serves
     targets: ["src/*/models/shared/**/*.py"]
-    units: ["src/*/models/shared/*"]
     deeper: [providers]
     importers: ["src/*/api/**", "src/*/cli/**", "src/*/engines/**", "src/*/infra/**", "src/*/logic/**", "src/*/ops/**", "src/*/processors/**", "src/*/providers/**", "src/*/*.py"]
   fix: {safety: safe}
@@ -1320,6 +1321,11 @@
           src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\n\nServes 3 entities: engines,\nmodels, processors.\n\"\"\"\n\nclass Edition: ...\n"
           src/pkg/processors/catalog.py: "from pkg.models.shared.catalog import Edition\n"
           src/pkg/engines/catalog.py: "from pkg.models.shared.catalog import Edition\n"
+      - files:
+          src/pkg/models/shared/catalog/edition.py: "\"\"\"The edition.\n\nServes 2 entities: engines, processors.\n\"\"\"\n\nclass Edition: ...\n"
+          src/pkg/models/shared/catalog/scan.py: "\"\"\"The scan.\n\nServes 2 entities: engines, processors.\n\"\"\"\n\nclass Scan: ...\n"
+          src/pkg/engines/catalog.py: "from pkg.models.shared.catalog.edition import Edition\nfrom pkg.models.shared.catalog.scan import Scan\n"
+          src/pkg/processors/catalog.py: "from pkg.models.shared.catalog.edition import Edition\n"
     fixed:
       - files:
           src/pkg/models/shared/catalog.py: "\"\"\"The catalogue's edition.\"\"\"\n\nclass Edition: ...\n"
@@ -2553,29 +2559,29 @@
         code: "class Door: ...\n\n\ndef main() -> None: ...\n"
 
 - id: natures.state-pure
-  message: "a layer's state branch stays in `<layer>/state.py` only while it is pure — read by its own layer alone; a branch another layer reads (the lifespan, the api) lives in `models/<layer>.py`, where every layer may read it"
+  message: "a layer's state branch lives in `models/<layer>.py`, never in `<layer>/state.py`: the state is one tree typed by ports under `models/`, where every layer reads it and the module tree, the attribute chain and the construction order stay one hierarchy"
   tags: {law: "22", set: NATURES, principle: Rooted}
   scope:
     exclude: ["src/*/models/**"]
   severity: error
   check:
-    engine: graph
-    aspect: spread
-    most: 0
-    foreign: true
-    deeper: [providers]
-    targets: ["src/*/*/state.py"]
-    importers: ["src/**"]
+    engine: tree
+    dirs: ["src/*/*"]
+    deny: ["state.py"]
   fix: {safety: none, reason: "the branch moves to models/<layer>.py and every importer follows; whether it splits first is the author's to say"}
   cases:
     valid:
       - files:
-          src/pkg/api/state.py: "class AppState: ...\n"
-          src/pkg/api/app.py: "from pkg.api.state import AppState\n"
+          src/pkg/models/api.py: "class ApiState: ...\n"
+          src/pkg/api/app.py: "from pkg.models.api import ApiState\n"
       - files:
           src/pkg/models/logic.py: "class LogicState: ...\n"
-          src/pkg/api/lifespan.py: "from pkg.models.logic import LogicState\n"
+          src/pkg/logic/ports/state.py: "from typing import Protocol\n\n\nclass StatePort(Protocol): ...\n"
+      - files:
+          src/pkg/logic/state/channels.py: "class Channel: ...\n"
     invalid:
+      - files:
+          src/pkg/api/state.py: "class AppState: ...\n"
       - files:
           src/pkg/logic/state.py: "class LogicState: ...\n"
           src/pkg/api/lifespan.py: "from pkg.logic.state import LogicState\n"
@@ -2606,7 +2612,7 @@
           src/pkg/infra/cache/store.py: "class Store: ...\n"
 
 - id: natures.door-root
-  message: "`api/` is the HTTP door, a closed set — app.py, deps.py, state.py, models/, ports/, lifespan/, middlewares/, router/, docs.py, security.py, and those the project adds in `[tool.law.profiles.api] categories`; anything else belongs to a layer, or is a new piece of the door declared first"
+  message: "`api/` is the HTTP door, a closed set — app.py, deps.py, models/, ports/, lifespan/, middlewares/, router/, docs.py, security.py, and those the project adds in `[tool.law.profiles.api] categories`; anything else belongs to a layer, or is a new piece of the door declared first"
   tags: {law: "23", set: NATURES, principle: Rooted}
   severity: error
   check:
@@ -2633,20 +2639,19 @@
           src/pkg/api/stuff/store.py: "class Store: ...\n"
 
 - id: natures.providers-root
-  message: "`providers/` holds its two natures and its pure state branch: `drivers/` (the work happens outside the process), `adapters/` (a library runs inside it) and `state.py` (read by the layer alone); a loose module or any other folder is no provider — it belongs to a nature, or to another layer"
+  message: "`providers/` holds its two natures: `drivers/` (the work happens outside the process) and `adapters/` (a library runs inside it); a loose module or any other folder is no provider — it belongs to a nature, or to another layer"
   tags: {law: "23", set: NATURES, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["src/*/providers"]
-    allow: ["drivers/", "adapters/", "state.py", "__init__.py"]
+    allow: ["drivers/", "adapters/", "__init__.py"]
   fix: {safety: none, reason: "which nature a stray module belongs to, and whether it is a driver or an adapter at all, is the author's to say"}
   cases:
     valid:
       - files:
           src/pkg/providers/drivers/store/database.py: "class DatabaseDriver: ...\n"
           src/pkg/providers/adapters/model/embed.py: "class EmbedAdapter: ...\n"
-          src/pkg/providers/state.py: "class ProvidersState: ...\n"
     invalid:
       - files:
           src/pkg/providers/loose.py: "class Loose: ...\n"
@@ -2654,6 +2659,8 @@
           src/pkg/providers/other/store.py: "class Store: ...\n"
       - files:
           src/pkg/providers/models.py: "class Row: ...\n"
+      - files:
+          src/pkg/providers/state.py: "class ProvidersState: ...\n"
 
 - id: natures.infra-config
   message: "`infra/config/` holds the settings clusters: one per layer that has knobs (`base`, `providers`, `logic`, `infra`…), and any other cluster named by the subject it configures (`theme`, `agent`) once the project declares it in `[tool.law.profiles.config] categories`; an undeclared cluster is a piece of configuration nobody can find"
@@ -2746,13 +2753,13 @@
       - path: src/pkg/logic/state/sale.py
         code: "from msgspec import json\n"
 - id: natures.entity-port
-  message: "an entity of logic/ descends from its category's contract: a class with conduct (a method beyond the dunders) bearing its category's surname (the folder in the singular: agents → Agent, checks → Check) subclasses a port of a ports module, the base of a base.py in its folder or above, or a library's base; meeting the port by shape alone is not enough — subclass it, and where it is missing create it in the category's ports.py or base.py"
+  message: "an entity of logic/ descends from its category's contract: a class bearing its category's surname (the folder in the singular: agents → Agent, checks → Check) subclasses a port of a ports module, the base of a base.py in its folder or above, or a library's base — a class with conduct (a method beyond the dunders) always, a class that only declares data once a sibling of its folder does; meeting a port by shape alone is not enough, whether it has no base or is never declared its subclass (a class holding every member of the `<Name>Port` Protocol of a ports module above it, `Item` for `ItemPort`, is a finding): subclass it, and where it is missing create it in the category's ports.py or base.py"
   tags: {law: "23", set: NATURES, principle: Rooted}
   severity: error
   check:
     engine: tree
     dirs: ["src/*/logic", "src/*/logic/**"]
-    ported: {beside: [ports, models, bank]}
+    ported: {beside: [ports, models, bank], bare: true, shape: true}
   scope:
     include: ["src/**"]
   fix: {safety: none, reason: "which port or base the entity takes, and creating it when missing, is design"}
@@ -2772,6 +2779,11 @@
           src/pkg/logic/agents/plain.py: "class Reply:\n    def text(self) -> str: ...\n"
       - files:
           src/pkg/logic/graphs/aivo.py: "from somelib import Graph\n\n\nclass AivoGraph(Graph):\n    def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/agents/graph.py: "class GraphAgent:\n    name: str\n"
+      - files:
+          src/pkg/logic/ask/ports.py: "from typing import Protocol\n\n\nclass ItemPort(Protocol):\n    name: str\n"
+          src/pkg/logic/ask/item.py: "from pkg.logic.ask.ports import ItemPort\n\n\nclass Item(ItemPort):\n    name: str\n"
     invalid:
       - files:
           src/pkg/logic/agents/car.py: "class CarAgent:\n    async def run(self) -> None: ...\n"
@@ -2781,6 +2793,13 @@
       - files:
           src/pkg/logic/graphs/helper.py: "class Helper: ...\n"
           src/pkg/logic/graphs/aivo.py: "from pkg.logic.graphs.helper import Helper\n\n\nclass AivoGraph(Helper):\n    def run(self) -> None: ...\n"
+      - files:
+          src/pkg/logic/agents/ports.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol):\n    async def run(self) -> None: ...\n"
+          src/pkg/logic/agents/base.py: "from pkg.logic.agents.ports import AgentPort\n\n\nclass LineAgent(AgentPort):\n    async def run(self) -> None: ...\n"
+          src/pkg/logic/agents/graph.py: "class GraphAgent:\n    name: str\n"
+      - files:
+          src/pkg/logic/ask/ports.py: "from typing import Protocol\n\n\nclass ItemPort(Protocol):\n    name: str\n"
+          src/pkg/logic/ask/item.py: "class Item:\n    name: str\n"
 - id: natures.provider-port
   message: "a provider descends from the capability port it meets: a driver of `providers/drivers/<category>/` or an adapter of `providers/adapters/<category>/` subclasses a port of `ports/providers/<category>.py` (or of `ports/providers/<category>/`) — the lifecycle base alone (`LifecycleProviderPort`) says how it lives, never what it offers: `FilesIpidDriver(IpidPort)`"
   tags: {law: "23", set: NATURES, principle: Rooted}
@@ -2806,6 +2825,76 @@
           src/pkg/ports/providers/base.py: "from typing import Protocol\n\n\nclass LifecycleProviderPort(Protocol): ...\n"
           src/pkg/ports/providers/document.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass IpidPort(LifecycleProviderPort): ...\n"
           src/pkg/providers/drivers/document/ipid/driver.py: "from pkg.ports.providers.base import LifecycleProviderPort\n\n\nclass FilesIpidDriver(LifecycleProviderPort): ...\n"
+- id: natures.entity-sibling
+  message: "a companion beside several entities is the family's or one entity's: in a folder of entities (`logic/agents/`, `logic/tools/` — a module or a folder holding a class that bears the surname of a folder above it), a declared companion that no entity reads is nobody's and goes; one that a single entity reads is that entity's and lives in its package (`<entity>/models.py`); one that several read is the family's, which is its `base.py` (or the folder's `ports.py`): a loose `models.py` or `bank.py` shared by siblings has its content moved there"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic", "src/*/logic/**", "src/*/api/**", "src/*/cli/**", "src/*/systems/**"]
+    companions: {kind: logic, judge: {family: {allowed: [base, ports]}}}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "which entity owns the companion, and what of it joins the family's base.py, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/cards/base.py: "class Card: ...\n"
+          src/pkg/logic/cards/accept.py: "from pkg.logic.cards.base import Card\n\n\nclass AcceptCard(Card): ...\n"
+          src/pkg/logic/cards/offer.py: "from pkg.logic.cards.base import Card\n\n\nclass OfferCard(Card): ...\n"
+      - files:
+          src/pkg/logic/cards/accept/card.py: "from pkg.logic.cards.accept.models import Piece\n\n\nclass AcceptCard: ...\n"
+          src/pkg/logic/cards/accept/models.py: "class Piece: ...\n"
+          src/pkg/logic/cards/offer.py: "class OfferCard: ...\n"
+      - files:
+          src/pkg/logic/cards/ports.py: "from typing import Protocol\n\n\nclass CardPort(Protocol): ...\n"
+          src/pkg/logic/cards/accept.py: "from pkg.logic.cards.ports import CardPort\n\n\nclass AcceptCard: ...\n"
+          src/pkg/logic/cards/offer.py: "from pkg.logic.cards.ports import CardPort\n\n\nclass OfferCard: ...\n"
+      - files:
+          src/pkg/logic/cards/models.py: "class Piece: ...\n"
+          src/pkg/logic/cards/accept.py: "from pkg.logic.cards.models import Piece\n\n\nclass AcceptCard: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/cards/models.py: "class Piece: ...\n"
+          src/pkg/logic/cards/accept.py: "from pkg.logic.cards.models import Piece\n\n\nclass AcceptCard: ...\n"
+          src/pkg/logic/cards/offer.py: "class OfferCard: ...\n"
+      - files:
+          src/pkg/logic/cards/models.py: "class Piece: ...\n"
+          src/pkg/logic/cards/accept.py: "from pkg.logic.cards.models import Piece\n\n\nclass AcceptCard: ...\n"
+          src/pkg/logic/cards/offer.py: "from pkg.logic.cards.models import Piece\n\n\nclass OfferCard: ...\n"
+      - files:
+          src/pkg/logic/cards/bank.py: "class Words: ...\n"
+          src/pkg/logic/cards/accept.py: "class AcceptCard: ...\n"
+          src/pkg/logic/cards/offer.py: "class OfferCard: ...\n"
+
+- id: natures.entity-companion
+  message: "a category folder of entities (`logic/<category>/`, `api/<category>/`) holds its entities and the closed list of companions (`[tool.law.profiles.logic] companions`: models, ports, wires, auth, bank, vendor, base, handle, nodes, and those a project declares): any other module or folder that holds no entity is a drawer, a name for what belongs to an entity or to the layers `models/` and `ports/`"
+  tags: {law: "1", set: OST, principle: Rooted}
+  severity: error
+  check:
+    engine: tree
+    dirs: ["src/*/logic/*", "src/*/api/*", "src/*/cli/*", "src/*/systems/*"]
+    companions: {kind: logic, judge: free}
+  scope:
+    include: ["src/**"]
+  fix: {safety: none, reason: "which entity the module belongs to, or which companion it is, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/logic/cards/accept.py: "class AcceptCard: ...\n"
+          src/pkg/logic/cards/models.py: "class Piece: ...\n"
+          src/pkg/logic/cards/bank.py: "class Words: ...\n"
+      - files:
+          src/pkg/logic/cards/accept/card.py: "class AcceptCard: ...\n"
+          src/pkg/logic/cards/accept/models.py: "class Piece: ...\n"
+    invalid:
+      - files:
+          src/pkg/logic/cards/accept.py: "class AcceptCard: ...\n"
+          src/pkg/logic/cards/helpers.py: "class Piece: ...\n"
+      - files:
+          src/pkg/logic/cards/accept.py: "class AcceptCard: ...\n"
+          src/pkg/logic/cards/pieces/amount.py: "class Amount: ...\n"
+
 - id: natures.companion-promotion
   message: "ports is one a main entity: a companion is right by default, but when more than 80% of an infrastructure's categories (the folders right under logic/ or api/) hold a ports.py at any depth or an entity that needs one, ports leaves them and opens as the infrastructure's own entity, `<infra>/ports/<category>.py`, one module a category — the root's form (`ports/{engines,processors}.py`); models and bank stay companions at the depth they serve; at or under 80% both forms stand, never mixed"
   tags: {law: "23", set: NATURES, principle: Rooted}

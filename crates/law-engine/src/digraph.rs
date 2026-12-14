@@ -321,22 +321,25 @@ impl Graph {
     }
 
     /// The modules no other module imports and none runs by itself (a `__main__` guard, a PEP 723 script): no edge
-    /// reaches them but their own; a package's `__init__` reached too when another module imports a module inside the
+    /// reaches them but their own, and an edge counts only when `counts` says its importer does; a package's `__init__` reached too when another module imports a module inside the
     /// package.
-    pub(crate) fn orphans(&self) -> Vec<usize> {
+    pub(crate) fn orphans(&self, counts: &dyn Fn(usize) -> bool) -> Vec<usize> {
         let mut imported = vec![false; self.nodes.len()];
         let mut packages: HashSet<&str> = HashSet::new();
-        self.edges.iter().filter(|edge| edge.from != edge.to).for_each(|edge| {
-            imported[edge.to] = true;
-            let name = self.nodes[edge.to].name.as_str();
-            let source = self.nodes[edge.from].name.as_str();
-            name.match_indices(DOT)
-                .map(|(at, _)| &name[..at])
-                .filter(|package| *package != source)
-                .for_each(|package| {
-                    packages.insert(package);
-                });
-        });
+        self.edges
+            .iter()
+            .filter(|edge| edge.from != edge.to && counts(edge.from))
+            .for_each(|edge| {
+                imported[edge.to] = true;
+                let name = self.nodes[edge.to].name.as_str();
+                let source = self.nodes[edge.from].name.as_str();
+                name.match_indices(DOT)
+                    .map(|(at, _)| &name[..at])
+                    .filter(|package| *package != source)
+                    .for_each(|package| {
+                        packages.insert(package);
+                    });
+            });
         self.nodes
             .iter()
             .enumerate()

@@ -30,7 +30,7 @@ use crate::fault::Fault;
 use crate::graph::GraphEngine;
 use crate::outline::Outline;
 use crate::plan::Plan;
-use crate::pragma::PragmaEngine;
+use crate::pragma::{Pragma, PragmaEngine};
 use crate::relocate::{Relocation, Relocator};
 use crate::reserved::{Reserved, ReservedRule};
 use crate::scope::ScopeMatcher;
@@ -68,6 +68,9 @@ pub struct Run {
     pragma: ReservedRule,
     expired: ReservedRule,
     unused: ReservedRule,
+    invalid: ReservedRule,
+    dead: ReservedRule,
+    scopes: BTreeMap<RuleId, ScopeMatcher>,
     ancestry: Arc<Ancestry>,
     profiled: bool,
     metered: bool,
@@ -374,14 +377,9 @@ impl Run {
             .iter()
             .filter_map(|catalogue| Self::stamp(catalogue).map_err(|fault| plan.faults.push(fault)).ok())
             .collect();
-        let [pragma, expired, unused] = [Reserved::Pragma, Reserved::Expired, Reserved::Unused].map(|reserved| {
-            reserved
-                .rule()
-                .map_err(|invalid| plan.faults.push(Fault::Reserved(invalid)))
-                .ok()
-        });
+        let [pragma, expired, unused, invalid, dead] = Self::signers(&mut plan);
         plan.faults.extend(Bank::fault());
-        let reserved = [&pragma, &expired, &unused];
+        let reserved = [&pragma, &expired, &unused, &invalid, &dead];
         let signed = || {
             reserved
                 .into_iter()
@@ -414,8 +412,11 @@ impl Run {
             .map(|rule| (rule.id.clone(), rule.tags.clone()))
             .chain(signed())
             .collect();
-        match (ledger, pragma, expired, unused) {
-            (Some(ledger), Some(pragma), Some(expired), Some(unused)) if plan.faults.is_empty() => {
+        let scopes = Self::scopes(loaded);
+        match (ledger, pragma, expired, unused, invalid, dead) {
+            (Some(ledger), Some(pragma), Some(expired), Some(unused), Some(invalid), Some(dead))
+                if plan.faults.is_empty() =>
+            {
                 let external = std::mem::take(&mut plan.external);
                 let dotenv = DotenvEngine::new(std::mem::take(&mut plan.dotenv));
                 let profiled = !plan.profile.is_empty();
@@ -445,6 +446,9 @@ impl Run {
                     pragma,
                     expired,
                     unused,
+                    invalid,
+                    dead,
+                    scopes,
                     ancestry,
                     profiled,
                     metered,
@@ -527,6 +531,77 @@ impl Run {
             .any(|selector| selector.chooses(self.pragma.id(), self.pragma.tags()))
     }
 
+    /// The reserved rules, each ready to sign; a fault of one is the plan's.
+    fn signers(plan: &mut Plan) -> [Option<ReservedRule>; 5] {
+        [
+            Reserved::Pragma,
+            Reserved::Expired,
+            Reserved::Unused,
+            Reserved::Invalid,
+            Reserved::Dead,
+        ]
+        .map(|reserved| {
+            reserved
+                .rule()
+                .map_err(|invalid| plan.faults.push(Fault::Reserved(invalid)))
+                .ok()
+        })
+    }
+
+    /// The scope of every rule of the catalogues, a rule whose scope does not compile left out: the faults are the plan's.
+    fn scopes(loaded: &Loaded) -> BTreeMap<RuleId, ScopeMatcher> {
+        let homes = ScopeMatcher::profiles(&loaded.catalogues);
+        loaded
+            .catalogues
+            .iter()
+            .flat_map(|catalogue| &catalogue.rules)
+            .filter_map(|rule| {
+                ScopeMatcher::new(rule, &homes)
+                    .ok()
+                    .map(|scope| (rule.id.clone(), scope))
+            })
+            .collect()
+    }
+
+    /// The findings of the reserved rules: the pragmas no exception licenses, the exceptions that are no licence, past
+    /// their date, written for nothing, and the pragmas that silence nothing. `flagged` is every place a rule flagged
+    /// before any exception or pragma silenced it; `used` marks the exceptions that held.
+    fn reserved(
+        &self,
+        pragmas: &[Pragma],
+        flagged: &BTreeSet<(PathBuf, u32, RuleId)>,
+        used: &mut [bool],
+        explicit: bool,
+    ) -> Sink {
+        let mut reserved = Sink::default();
+        self.ledger.license(
+            pragmas,
+            &self.roster,
+            (&self.pragma, self.pragma_selected(), &self.admitted),
+            used,
+            &mut reserved,
+        );
+        // ### The finding of the pragma rule is never silenced, but its fix is a fix like any: not applied unless chosen.
+        if !self.selection.chooses(self.pragma.id(), self.pragma.tags()) {
+            reserved.findings.iter_mut().for_each(|finding| finding.fix = None);
+        }
+        self.ledger.expired(&self.expired, &mut reserved);
+        self.ledger.invalid(&self.invalid, &mut reserved);
+        if !explicit {
+            self.ledger.dead(
+                &self.dead,
+                (pragmas, &self.roster.native, &self.admitted),
+                flagged,
+                &mut reserved,
+            );
+            self.ledger
+                .stale(&self.unused, &self.roster.known, &self.scopes, &mut reserved);
+            self.ledger
+                .unused(&self.unused, used, &self.roster.known, &self.admitted, &mut reserved);
+        }
+        reserved
+    }
+
     /// The report of the paths given, from the project root, or of the configured roots when none is; stamped `at`.
     #[must_use]
     pub fn check(&self, paths: &[PathBuf], at: Timestamp) -> Outcome {
@@ -586,6 +661,11 @@ impl Run {
             timings.push(Timing::new(GRAPH, started.elapsed()));
         }
         let mut used = self.ledger.unmarked();
+        let flagged: BTreeSet<(PathBuf, u32, RuleId)> = sink
+            .findings
+            .iter()
+            .map(|finding| (finding.path.clone(), finding.span.start.line, finding.rule.clone()))
+            .collect();
         let findings = self.ledger.apply(sink.findings, &mut used, &read);
         let findings = self.ledger.silence(
             &sink.pragmas,
@@ -595,23 +675,7 @@ impl Run {
                 .as_ref()
                 .is_some_and(|adoption| adoption.holds(self.today)),
         );
-        let mut reserved = Sink::default();
-        self.ledger.license(
-            &sink.pragmas,
-            &self.roster,
-            (&self.pragma, self.pragma_selected(), &self.admitted),
-            &mut used,
-            &mut reserved,
-        );
-        // ### The finding of the pragma rule is never silenced, but its fix is a fix like any: not applied unless chosen.
-        if !self.selection.chooses(self.pragma.id(), self.pragma.tags()) {
-            reserved.findings.iter_mut().for_each(|finding| finding.fix = None);
-        }
-        self.ledger.expired(&self.expired, &mut reserved);
-        if !explicit {
-            self.ledger
-                .unused(&self.unused, &used, &self.roster.known, &self.admitted, &mut reserved);
-        }
+        let reserved = self.reserved(&sink.pragmas, &flagged, &mut used, explicit);
         faults.extend(sink.faults);
         let mut census = sink.census;
         (census.project, census.foreign) = self.ancestry.read();
