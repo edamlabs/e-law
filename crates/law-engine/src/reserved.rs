@@ -15,6 +15,8 @@ pub enum Reserved {
     Invalid,
     /// A `law: ignore` pragma on a line its rule would not flag.
     Dead,
+    /// Exceptions and pragmas whose seal, the owner's signature, is missing, forged or outdated.
+    Sealed,
 }
 
 /// A reserved rule, ready to sign findings.
@@ -33,6 +35,7 @@ impl Reserved {
             Self::Unused => "law.exception-unused",
             Self::Invalid => "law.exception-invalid",
             Self::Dead => "law.pragma-dead",
+            Self::Sealed => "law.exception-sealed",
         }
     }
 
@@ -43,6 +46,7 @@ impl Reserved {
             Self::Unused => "the exception silences nothing: remove it",
             Self::Invalid => "the exception is no licence: give it a real reason, once",
             Self::Dead => "the pragma silences nothing, its rule would not flag the line: remove it",
+            Self::Sealed => "the exceptions and pragmas are not sealed by their owner",
         }
     }
 

@@ -49,6 +49,9 @@ pub enum Command {
     /// Scaffold the exceptions a project owes.
     #[command(subcommand)]
     Exceptions(ExceptionsCommand),
+    /// The seal of the exceptions: the text the owner signs, and whether the signature holds.
+    #[command(subcommand)]
+    Seal(SealCommand),
     /// Print the profiles a project runs: the catalogue's defaults with the project's own, each entry with its origin.
     Profile(ProfileArgs),
 }
@@ -241,6 +244,23 @@ pub enum ExceptionsCommand {
     /// Print one `[[exception]]` per file, rule and reason of the unlicensed pragmas, its reason from the `###` line
     /// above them, `approved` empty.
     Init(ExceptionsInitArgs),
+}
+
+/// What `law seal` does.
+#[derive(Debug, Subcommand)]
+pub enum SealCommand {
+    /// Print the canonical text of the exceptions and the pragma counts, what `ssh-keygen -Y sign` signs on stdin.
+    Canonical(SealArgs),
+    /// Verify the signature against the canonical text and the allowed signers; the exit code says whether it holds.
+    Verify(SealArgs),
+}
+
+/// The arguments of `law seal`.
+#[derive(Debug, Args)]
+pub struct SealArgs {
+    /// The project.
+    #[command(flatten)]
+    pub project: ProjectArgs,
 }
 
 /// The arguments of `law exceptions init`.

@@ -24,6 +24,10 @@ reach = "pragma"
 reason = "two stores differ: a table would hide it"
 approved = "Damien, 2026-12-01"
 
+[tool.law.seal]                        # the exceptions signed by their owner: see "Sealing the exceptions"
+signers = ".law/allowed_signers"
+signature = ".law/exceptions.sig"
+
 [tool.law.profiles.driver]             # a kind's profile, tuned: what the project adds to the catalog's
 categories = ["insurer"]
 line = ["shop.ports.providers.base.ProviderPort"]
@@ -42,7 +46,7 @@ extra = ["base", "root"]
 ```
 
 In `law.toml` the same tables drop the `tool.law.` prefix: `[rules]`, `[per-file-ignores]`, `[[exception]]`,
-`[profiles.driver]`.
+`[profiles.driver]`, `[seal]`.
 
 ## A library or an application
 

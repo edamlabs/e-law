@@ -18,13 +18,14 @@ mod project;
 mod report;
 mod rule;
 mod schema;
+mod seal;
 mod test;
 
 use std::process::ExitCode;
 
 use clap::Parser;
 
-use crate::cli::{Cli, Command, ExceptionsCommand};
+use crate::cli::{Cli, Command, ExceptionsCommand, SealCommand};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -39,6 +40,8 @@ fn main() -> ExitCode {
         Command::Catalog(args) => args.run().into(),
         Command::Hook(args) => args.run().into(),
         Command::Hooks(args) => args.run().into(),
+        Command::Seal(SealCommand::Canonical(args)) => args.canonical().into(),
+        Command::Seal(SealCommand::Verify(args)) => args.verify().into(),
         Command::Exceptions(ExceptionsCommand::Init(args)) => args.run().into(),
     }
 }

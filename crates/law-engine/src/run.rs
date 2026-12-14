@@ -34,6 +34,7 @@ use crate::pragma::{Pragma, PragmaEngine};
 use crate::relocate::{Relocation, Relocator};
 use crate::reserved::{Reserved, ReservedRule};
 use crate::scope::ScopeMatcher;
+use crate::seal::Sealer;
 use crate::source::Source;
 use crate::timing::Timing;
 use crate::tree::TreeEngine;
@@ -62,6 +63,7 @@ pub struct Run {
     batch: Vec<Box<dyn BatchEngine>>,
     external: BTreeMap<RuleId, ScopeMatcher>,
     ledger: ExceptionLedger,
+    sealer: Sealer,
     roster: Roster,
     messages: BTreeMap<RuleId, String>,
     admitted: Vec<(RuleId, Tags)>,
@@ -70,6 +72,7 @@ pub struct Run {
     unused: ReservedRule,
     invalid: ReservedRule,
     dead: ReservedRule,
+    sealed: ReservedRule,
     scopes: BTreeMap<RuleId, ScopeMatcher>,
     ancestry: Arc<Ancestry>,
     profiled: bool,
@@ -98,6 +101,10 @@ pub struct Outcome {
     pub timings: Vec<Timing>,
     /// The projects of their own the walk left alone, from the project root.
     pub nested: Vec<PathBuf>,
+    /// The text the exceptions' seal signs: the exceptions and the pragma counts of the tree.
+    pub canonical: String,
+    /// Whether the seal the project demands holds, or what refuses it; none when it demands none.
+    pub sealing: Option<Result<(), String>>,
 }
 
 impl Run {
@@ -377,9 +384,9 @@ impl Run {
             .iter()
             .filter_map(|catalogue| Self::stamp(catalogue).map_err(|fault| plan.faults.push(fault)).ok())
             .collect();
-        let [pragma, expired, unused, invalid, dead] = Self::signers(&mut plan);
+        let [pragma, expired, unused, invalid, dead, sealed] = Self::signers(&mut plan);
         plan.faults.extend(Bank::fault());
-        let reserved = [&pragma, &expired, &unused, &invalid, &dead];
+        let reserved = [&pragma, &expired, &unused, &invalid, &dead, &sealed];
         let signed = || {
             reserved
                 .into_iter()
@@ -412,9 +419,8 @@ impl Run {
             .map(|rule| (rule.id.clone(), rule.tags.clone()))
             .chain(signed())
             .collect();
-        let scopes = Self::scopes(loaded);
-        match (ledger, pragma, expired, unused, invalid, dead) {
-            (Some(ledger), Some(pragma), Some(expired), Some(unused), Some(invalid), Some(dead))
+        match (ledger, pragma, expired, unused, invalid, dead, sealed) {
+            (Some(ledger), Some(pragma), Some(expired), Some(unused), Some(invalid), Some(dead), Some(sealed))
                 if plan.faults.is_empty() =>
             {
                 let external = std::mem::take(&mut plan.external);
@@ -440,6 +446,7 @@ impl Run {
                     batch,
                     external,
                     ledger,
+                    sealer: Sealer::new(loaded, file),
                     roster,
                     messages,
                     admitted,
@@ -448,7 +455,8 @@ impl Run {
                     unused,
                     invalid,
                     dead,
-                    scopes,
+                    sealed,
+                    scopes: Self::scopes(loaded),
                     ancestry,
                     profiled,
                     metered,
@@ -463,6 +471,10 @@ impl Run {
 
     /// A finding at the level the project set for its rule, then softened by the adoption while it holds.
     fn leveled(&self, finding: &mut law_model::Finding) {
+        // ### The seal is the owner's alone: no level, adoption or per-file ignore of the configuration softens it.
+        if finding.rule == *self.sealed.id() {
+            return;
+        }
         if let Some(severity) = self
             .selection
             .levels
@@ -484,7 +496,7 @@ impl Run {
                 self.leveled(&mut finding);
                 finding
             })
-            .filter(|finding| !self.ignores.silences(finding))
+            .filter(|finding| finding.rule == *self.sealed.id() || !self.ignores.silences(finding))
             .collect();
         let mut report = Report::new(run, kept);
         report.rules = report
@@ -532,13 +544,14 @@ impl Run {
     }
 
     /// The reserved rules, each ready to sign; a fault of one is the plan's.
-    fn signers(plan: &mut Plan) -> [Option<ReservedRule>; 5] {
+    fn signers(plan: &mut Plan) -> [Option<ReservedRule>; 6] {
         [
             Reserved::Pragma,
             Reserved::Expired,
             Reserved::Unused,
             Reserved::Invalid,
             Reserved::Dead,
+            Reserved::Sealed,
         ]
         .map(|reserved| {
             reserved
@@ -572,6 +585,7 @@ impl Run {
         flagged: &BTreeSet<(PathBuf, u32, RuleId)>,
         used: &mut [bool],
         explicit: bool,
+        sealing: Option<&Result<(), String>>,
     ) -> Sink {
         let mut reserved = Sink::default();
         self.ledger.license(
@@ -598,6 +612,9 @@ impl Run {
                 .stale(&self.unused, &self.roster.known, &self.scopes, &mut reserved);
             self.ledger
                 .unused(&self.unused, used, &self.roster.known, &self.admitted, &mut reserved);
+            if let Some(Err(detail)) = sealing {
+                reserved.report(&self.sealed, self.sealer.file(), Sink::origin(), Some(detail), None);
+            }
         }
         reserved
     }
@@ -675,7 +692,9 @@ impl Run {
                 .as_ref()
                 .is_some_and(|adoption| adoption.holds(self.today)),
         );
-        let reserved = self.reserved(&sink.pragmas, &flagged, &mut used, explicit);
+        let canonical = self.sealer.canonical(&sink.pragmas);
+        let sealing = self.sealer.verify(&canonical);
+        let reserved = self.reserved(&sink.pragmas, &flagged, &mut used, explicit, sealing.as_ref());
         faults.extend(sink.faults);
         let mut census = sink.census;
         (census.project, census.foreign) = self.ancestry.read();
@@ -690,6 +709,8 @@ impl Run {
             declined,
             timings,
             nested: walk.nested,
+            canonical,
+            sealing,
         }
     }
 }
