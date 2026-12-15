@@ -1,9 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Position, Rule, Span};
+use law_model::{Check, DotenvSpec, Position, Rule, Span};
 
 use crate::engine::Sink;
 use crate::fault::Fault;
@@ -31,6 +31,8 @@ const DOTENV: &str = ".env";
 const EXAMPLE: &str = ".example";
 const SECTION: &str = "#####";
 const FOREIGN: &str = "(foreign)";
+const CONFIG: &str = "config";
+const COMMENT: char = '#';
 const NEAR_PERMILLE: usize = 500;
 const NEAR_TYPO: usize = 2;
 
@@ -38,6 +40,7 @@ const NEAR_TYPO: usize = 2;
 pub struct DotenvRule {
     rule: Rule,
     scope: ScopeMatcher,
+    clusters: bool,
 }
 
 /// The `dotenv` engine: the keys of the project's dotenv files (`.env`, `.env.example`, `.env.*.example`, at the
@@ -58,10 +61,12 @@ struct Key<'a> {
     column: usize,
 }
 
-/// A line of a dotenv file: a section header, the foreign kind or not, or a key, commented or not.
+/// A line of a dotenv file: a section header (its name, the foreign kind or not), a key (commented or not), blank, or
+/// anything else.
 enum Line<'a> {
-    Section { foreign: bool },
+    Section { name: &'a str, foreign: bool },
     Key(Key<'a>),
+    Blank,
     Other,
 }
 
@@ -72,7 +77,23 @@ impl DotenvRule {
         Self {
             rule: rule.clone(),
             scope,
+            clusters: matches!(rule.check, Check::Dotenv(DotenvSpec { clusters: true })),
         }
+    }
+
+    /// The cluster a settings file declares: the segment under `config/` (its stem when it is the file), else the
+    /// file's own stem, in capitals — `src/pkg/infra/config/infra.py` is `INFRA`, `src/pkg/infra/settings.py` `SETTINGS`.
+    fn cluster(path: &Path) -> String {
+        let parts: Vec<&str> = path.iter().filter_map(|part| part.to_str()).collect();
+        parts
+            .iter()
+            .position(|part| *part == CONFIG)
+            .and_then(|at| parts.get(at + 1))
+            .map_or_else(
+                || path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default(),
+                |part| part.strip_suffix(".py").unwrap_or(part),
+            )
+            .to_ascii_uppercase()
     }
 
     fn strings(node: &Syntax<'_>) -> Vec<String> {
@@ -135,7 +156,8 @@ impl DotenvRule {
             .collect()
     }
 
-    fn declared(&self, root: &Path, files: &[PathBuf], sink: &mut Sink) -> BTreeSet<String> {
+    /// Every environment name the settings declare, with the cluster that declares it.
+    fn declared(&self, root: &Path, files: &[PathBuf], sink: &mut Sink) -> BTreeMap<String, String> {
         files
             .iter()
             .filter(|path| self.scope.admits(path))
@@ -143,48 +165,54 @@ impl DotenvRule {
                 fs::read_to_string(root.join(path))
                     .map_err(|error| sink.faults.push(Fault::io(path, &error)))
                     .ok()
+                    .map(|text| (Self::cluster(path), text))
             })
-            .flat_map(|text| {
+            .flat_map(|(cluster, text)| {
                 let tree = SupportLang::Python.ast_grep(&text);
                 tree.root()
                     .dfs()
                     .filter(|node| node.kind() == CLASS)
                     .filter(|class| class.field(BASES).is_some_and(|bases| bases.text().contains(SETTINGS)))
                     .flat_map(|class| Self::names(&class))
+                    .map(|name| (name, cluster.clone()))
                     .collect::<Vec<_>>()
             })
             .collect()
     }
 
     /// The setting nearest a key: the one that shares most of its words, else a typo of it away.
-    fn nearest<'a>(key: &str, declared: &'a BTreeSet<String>) -> Option<&'a str> {
+    fn nearest<'a>(key: &str, declared: &'a BTreeMap<String, String>) -> Option<&'a str> {
         let words: BTreeSet<&str> = key.split('_').collect();
         let overlap = |name: &str| {
             let theirs: BTreeSet<&str> = name.split('_').collect();
             1000 * words.intersection(&theirs).count() / words.union(&theirs).count()
         };
         declared
-            .iter()
+            .keys()
             .map(|name| (overlap(name), strsim::levenshtein(key, name), name.as_str()))
             .filter(|(overlap, distance, _)| *overlap >= NEAR_PERMILLE || *distance <= NEAR_TYPO)
             .min_by_key(|(overlap, distance, _)| (std::cmp::Reverse(*overlap), *distance))
             .map(|(.., name)| name)
     }
 
-    fn judge(&self, path: &Path, text: &str, declared: &BTreeSet<String>, sink: &mut Sink) {
+    fn judge(&self, path: &Path, text: &str, declared: &BTreeMap<String, String>, sink: &mut Sink) {
+        if self.clusters {
+            self.judge_clusters(path, text, declared, sink);
+            return;
+        }
         let rows = Lines::new(text);
         let mut section: Option<bool> = None;
         text.lines()
             .enumerate()
-            .for_each(|(row, line)| match Line::read(line, row) {
-                Line::Section { foreign } => section = Some(foreign),
+            .for_each(|(row, line)| match Line::read(line, row, false) {
+                Line::Section { foreign, .. } => section = Some(foreign),
                 Line::Key(key) => {
                     let span = Self::span(&rows, &key);
                     if section.is_none() {
                         let detail = format!("`{}` sits under no `{SECTION} NAME {SECTION}` section", key.name);
                         sink.report(&self.rule, path, span.clone(), Some(&detail), None);
                     }
-                    if section != Some(true) && !declared.contains(&key.name.to_ascii_uppercase()) {
+                    if section != Some(true) && !declared.contains_key(&key.name.to_ascii_uppercase()) {
                         let near = Self::nearest(&key.name.to_ascii_uppercase(), declared)
                             .map(|name| format!("; nearest: `{name}`"))
                             .unwrap_or_default();
@@ -192,8 +220,63 @@ impl DotenvRule {
                         sink.report(&self.rule, path, span, Some(&detail), None);
                     }
                 }
-                Line::Other => {}
+                Line::Blank | Line::Other => {}
             });
+    }
+
+    /// The file by its clusters: each section a cluster or foreign, each key under the cluster that declares it, no
+    /// other line than the first comment, a section, a key or a blank. A key no setting declares, or under no section,
+    /// is the keys' rule's to find.
+    fn judge_clusters(&self, path: &Path, text: &str, declared: &BTreeMap<String, String>, sink: &mut Sink) {
+        let rows = Lines::new(text);
+        let mut section: Option<(&str, bool)> = None;
+        text.lines()
+            .enumerate()
+            .for_each(|(row, line)| match Line::read(line, row, true) {
+                Line::Section { name, foreign } => {
+                    let bare = name.trim().strip_suffix(FOREIGN).unwrap_or(name).trim();
+                    let plain = !bare.is_empty()
+                        && bare
+                            .chars()
+                            .all(|char| char.is_ascii_uppercase() || char.is_ascii_digit() || char == '_' || char == ' ')
+                        && (foreign || !bare.contains(' '));
+                    if !plain {
+                        let detail = format!(
+                            "`{SECTION} {} {SECTION}` is no `{SECTION} CLUSTER {SECTION}` nor `{SECTION} NAME {FOREIGN} {SECTION}`",
+                            name.trim()
+                        );
+                        sink.report(&self.rule, path, Self::row_span(&rows, row, line), Some(&detail), None);
+                    }
+                    section = Some((bare, foreign));
+                }
+                Line::Key(key) => {
+                    let owner = declared.get(&key.name.to_ascii_uppercase());
+                    if let (Some((under, false)), Some(owner)) = (section, owner)
+                        && under != owner
+                    {
+                        let detail = format!("`{}` is declared by `{owner}`, and sits under `{under}`", key.name);
+                        sink.report(&self.rule, path, Self::span(&rows, &key), Some(&detail), None);
+                    }
+                }
+                Line::Other if row > 0 || !line.trim_start().starts_with(COMMENT) => {
+                    let detail = "a line that is no key, no section and not the file's first comment".to_owned();
+                    sink.report(&self.rule, path, Self::row_span(&rows, row, line), Some(&detail), None);
+                }
+                Line::Blank | Line::Other => {}
+            });
+    }
+
+    fn row_span(rows: &Lines<'_>, row: usize, line: &str) -> Span {
+        let start = rows.start(row);
+        let at = |column: usize| Position {
+            line: u32::try_from(row + 1).unwrap_or(u32::MAX),
+            column: u32::try_from(column + 1).unwrap_or(u32::MAX),
+        };
+        Span {
+            start: at(0),
+            end: at(line.len()),
+            bytes: start..start + line.len(),
+        }
     }
 
     fn span(rows: &Lines<'_>, key: &Key<'_>) -> Span {
@@ -218,20 +301,31 @@ impl Line<'_> {
             && name.chars().all(|char| char.is_ascii_alphanumeric() || char == '_')
     }
 
-    fn read(line: &str, row: usize) -> Line<'_> {
+    /// The line read; `loose` also reads a key commented with a space after the hash (`# KEY=value`).
+    fn read(line: &str, row: usize, loose: bool) -> Line<'_> {
         let indent = line.len() - line.trim_start().len();
         let body = line.trim();
+        if body.is_empty() {
+            return Line::Blank;
+        }
         if let Some(inner) = body
             .strip_prefix(SECTION)
             .and_then(|rest| rest.trim_start_matches('#').strip_suffix(SECTION))
             .filter(|inner| !inner.trim_matches('#').trim().is_empty())
         {
             return Line::Section {
+                name: inner,
                 foreign: inner.contains(FOREIGN),
             };
         }
-        let (commented, rest) = body.strip_prefix('#').map_or((false, body), |rest| (true, rest));
-        let at = indent + usize::from(commented);
+        let (commented, rest) = body.strip_prefix(COMMENT).map_or((false, body), |rest| (true, rest));
+        let spaced = if commented && loose {
+            rest.len() - rest.trim_start().len()
+        } else {
+            0
+        };
+        let rest = &rest[spaced..];
+        let at = indent + usize::from(commented) + spaced;
         match rest.split_once('=') {
             Some((name, _)) if Self::key(name) && (!commented || name == name.to_ascii_uppercase()) => {
                 Line::Key(Key { name, row, column: at })

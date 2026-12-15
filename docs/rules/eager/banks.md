@@ -2,6 +2,111 @@
 
 The `eager` rules whose own set is BANKS.
 
+### `banks.env-clustered`
+
+a dotenv file is the settings tree: each section is `##### CLUSTER #####`, the settings cluster that declares its keys (the file's stem under `config/`, in capitals), or `##### NAME (foreign) #####`; a key sits under the cluster that declares it; no line is anything but the file's first comment, a section, a key (commented or not) or blank — a key's documentation is its setting's description
+
+| | |
+|---|---|
+| Law | 16 · Expressive |
+| Sets | BANKS |
+| Severity | `error` |
+| Engine | `dotenv` |
+| Fix | none — moving a key or a line between sections is a reading of what declares it, and a removed comment may hold what its setting's description lacks |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title=".env.example"
+    # pkg — copy to .env
+
+    ##### INFRA #####
+    APP_ENV=dev
+
+    ##### PROVIDERS #####
+    # DB_URL=postgres://x
+
+    ##### STACK (foreign) #####
+    POSTGRES_PASSWORD=x
+    ```
+
+    ```python title="src/pkg/infra/config/infra.py"
+    class InfraSettings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+    ```python title="src/pkg/infra/config/providers.py"
+    class ProvidersSettings(BaseSettings):
+        DB_URL: str = 'x'
+    ```
+
+    **Case 2**
+    ```python title=".env"
+    ##### LOGIC #####
+    RECALL_TTL=2
+    ```
+
+    ```python title="src/pkg/infra/config/logic/memory.py"
+    class MemorySettings(BaseSettings):
+        RECALL_TTL: int = 1
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title=".env.example"
+    ##### INFRA #####
+    APP_ENV=dev
+    DB_URL=x
+    ```
+
+    ```python title="src/pkg/infra/config/infra.py"
+    class InfraSettings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+    ```python title="src/pkg/infra/config/providers.py"
+    class ProvidersSettings(BaseSettings):
+        DB_URL: str = 'x'
+    ```
+
+    **Case 2**
+    ```python title=".env.example"
+    ##### INFRA #####
+    ### APP — local | test | prod
+    APP_ENV=dev
+    ```
+
+    ```python title="src/pkg/infra/config/infra.py"
+    class InfraSettings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+    **Case 3**
+    ```python title=".env.example"
+    ##### APP — where it listens #####
+    APP_ENV=dev
+    ```
+
+    ```python title="src/pkg/infra/config/infra.py"
+    class InfraSettings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+    **Case 4**
+    ```python title=".env.example"
+    # first
+    # second comment
+    ##### INFRA #####
+    APP_ENV=dev
+    ```
+
+    ```python title="src/pkg/infra/config/infra.py"
+    class InfraSettings(BaseSettings):
+        APP_ENV: str = 'dev'
+    ```
+
+
 ### `banks.env-declared`
 
 a dotenv key names a declared setting and sits under a `##### NAME #####` section; what something else reads sits under a `(foreign)` one
