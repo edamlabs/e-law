@@ -1,10 +1,10 @@
 # `eager`
 
-245 rules over 11 sets, every one proved by its cases.
+246 rules over 11 sets, every one proved by its cases.
 
 | Set | Rules |
 |---|---:|
-| [BANKS](banks.md) | 20 |
+| [BANKS](banks.md) | 21 |
 | [ELENCHOS](elenchos.md) | 8 |
 | [GENOS](genos.md) | 12 |
 | [KAIROS](kairos.md) | 13 |

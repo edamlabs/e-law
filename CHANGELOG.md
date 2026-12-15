@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-15
+
+A dotenv file read as the settings tree: its sections are the settings' clusters.
+
+### Added
+
+- **`banks.env-clustered`** (error; engine `dotenv` with `clusters: true`): each section of `.env`, `.env.example` and
+  `.env.*.example` is `##### CLUSTER #####` — the settings cluster that declares its keys, the file's stem under
+  `config/` in capitals (`infra/config/infra.py` is `INFRA`, `infra/config/logic/memory.py` `LOGIC`, `infra/settings.py`
+  `SETTINGS`) — or `##### NAME (foreign) #####`; a key sits under the cluster that declares it; no line is anything but
+  the file's first comment, a section, a key (commented, `#KEY=` or `# KEY=`) or blank: a key's documentation is its
+  setting's description. A key no setting declares, or under no section, stays `banks.env-declared`'s. Damien's rule,
+  15/12, from aivo-agents (HOLMES).
+- Proven by six cases (two `valid`: clusters with a foreign section and a commented key, a nested config folder; four
+  `invalid`: a key under another cluster, a `###` line, a free-text header, a second comment). On copies of today's
+  `.env.example`: findr-ground 65 findings, aivo-agents 227 — each repo adopts it with its bump.
+
 ## [0.10.3] - 2026-12-14
 
 Two rules that refused sound code: a contract folded beside a use-case package, and the implementation under

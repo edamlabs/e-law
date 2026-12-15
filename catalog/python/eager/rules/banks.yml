@@ -65,6 +65,38 @@
           src/pkg/infra/settings.py: "class Settings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
           .env: "##### APP #####\nAPP_ENVV=dev\n"
 
+- id: banks.env-clustered
+  message: "a dotenv file is the settings tree: each section is `##### CLUSTER #####`, the settings cluster that declares its keys (the file's stem under `config/`, in capitals), or `##### NAME (foreign) #####`; a key sits under the cluster that declares it; no line is anything but the file's first comment, a section, a key (commented or not) or blank — a key's documentation is its setting's description"
+  tags: {law: "16", set: BANKS, principle: Expressive}
+  scope:
+    include: ["src/*/infra/config/**/*.py", "src/*/infra/settings.py"]
+  severity: error
+  check: {engine: dotenv, clusters: true}
+  fix: {safety: none, reason: "moving a key or a line between sections is a reading of what declares it, and a removed comment may hold what its setting's description lacks"}
+  cases:
+    valid:
+      - files:
+          src/pkg/infra/config/infra.py: "class InfraSettings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          src/pkg/infra/config/providers.py: "class ProvidersSettings(BaseSettings):\n    DB_URL: str = 'x'\n"
+          .env.example: "# pkg — copy to .env\n\n##### INFRA #####\nAPP_ENV=dev\n\n##### PROVIDERS #####\n# DB_URL=postgres://x\n\n##### STACK (foreign) #####\nPOSTGRES_PASSWORD=x\n"
+      - files:
+          src/pkg/infra/config/logic/memory.py: "class MemorySettings(BaseSettings):\n    RECALL_TTL: int = 1\n"
+          .env: "##### LOGIC #####\nRECALL_TTL=2\n"
+    invalid:
+      - files:
+          src/pkg/infra/config/infra.py: "class InfraSettings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          src/pkg/infra/config/providers.py: "class ProvidersSettings(BaseSettings):\n    DB_URL: str = 'x'\n"
+          .env.example: "##### INFRA #####\nAPP_ENV=dev\nDB_URL=x\n"
+      - files:
+          src/pkg/infra/config/infra.py: "class InfraSettings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          .env.example: "##### INFRA #####\n### APP — local | test | prod\nAPP_ENV=dev\n"
+      - files:
+          src/pkg/infra/config/infra.py: "class InfraSettings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          .env.example: "##### APP — where it listens #####\nAPP_ENV=dev\n"
+      - files:
+          src/pkg/infra/config/infra.py: "class InfraSettings(BaseSettings):\n    APP_ENV: str = 'dev'\n"
+          .env.example: "# first\n# second comment\n##### INFRA #####\nAPP_ENV=dev\n"
+
 - id: banks.logger-singleton
   formerly: [logger-singleton]
   message: "one logger: import `logger` from infra/logger; a structlog logger built at a call site escapes the singleton (its setup, its redact stage, its tracer hook)"
