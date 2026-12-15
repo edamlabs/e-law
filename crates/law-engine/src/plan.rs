@@ -8,6 +8,7 @@ use crate::absolute::Absolute;
 use crate::ancestry::Ancestry;
 use crate::dotenv::DotenvRule;
 use crate::engine::FileEngine;
+use crate::entity::EntityRule;
 use crate::fault::{Fault, Feature};
 use crate::graph::{GraphEngine, GraphRule};
 use crate::members::{MembersEngine, MembersRule};
@@ -32,6 +33,7 @@ pub(crate) struct Plan {
     pub(crate) graph: Vec<GraphRule>,
     pub(crate) parity: Vec<ParityRule>,
     pub(crate) dotenv: Vec<DotenvRule>,
+    pub(crate) entity: Vec<EntityRule>,
     pub(crate) external: BTreeMap<RuleId, ScopeMatcher>,
     pub(crate) absolute: Vec<(RuleId, Safety)>,
     pub(crate) faults: Vec<Fault>,
@@ -71,6 +73,10 @@ impl Plan {
                 }
                 Check::Dotenv(_) => {
                     self.dotenv.push(DotenvRule::new(rule, scope));
+                    Ok(())
+                }
+                Check::Entity(spec) => {
+                    self.entity.push(EntityRule::new(rule, spec, scope));
                     Ok(())
                 }
                 Check::Ruff(spec) => {

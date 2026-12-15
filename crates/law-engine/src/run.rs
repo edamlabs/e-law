@@ -11,7 +11,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use law_config::{Loaded, Selection};
 use law_model::{
-    Adoption, Catalogue, Check, Former, Kind, Language, Profile, Report, RuleId, Safety, Stamp, Tags, Version,
+    Adoption, Catalogue, Check, Entities, Former, Kind, Language, Profile, Report, RuleId, Safety, Stamp, Tags, Version,
 };
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::Value;
@@ -24,6 +24,7 @@ use crate::census::Census;
 use crate::digraph::{Extent, Graph};
 use crate::dotenv::DotenvEngine;
 use crate::engine::{Author, BatchEngine, FileEngine, ProjectEngine, Sink};
+use crate::entity::EntityEngine;
 use crate::environment::Environment;
 use crate::exception::{ExceptionLedger, Roster};
 use crate::fault::Fault;
@@ -58,6 +59,7 @@ pub struct Run {
     tree: TreeEngine,
     graph: GraphEngine,
     dotenv: DotenvEngine,
+    entity: EntityEngine,
     relocator: Relocator,
     absolute: Absolute,
     batch: Vec<Box<dyn BatchEngine>>,
@@ -333,13 +335,36 @@ impl Run {
 
     /// The file the exceptions are declared in, from the root: the former separate file, or the configuration itself.
     fn ledgered(loaded: &Loaded) -> PathBuf {
+        loaded
+            .project
+            .config
+            .exceptions
+            .clone()
+            .unwrap_or_else(|| Self::configured(loaded))
+    }
+
+    /// The engines that judge the project as a whole, never the paths asked: the dotenv files, and the entities against
+    /// the registry of the configuration, which the seal signs.
+    fn whole(plan: &mut Plan, loaded: &Loaded) -> (DotenvEngine, EntityEngine) {
+        let config = &loaded.project.config;
+        (
+            DotenvEngine::new(std::mem::take(&mut plan.dotenv)),
+            EntityEngine::new(
+                std::mem::take(&mut plan.entity),
+                config.entities.clone(),
+                Self::configured(loaded),
+                config.seal.clone(),
+            ),
+        )
+    }
+
+    /// The file the configuration is, from the root: where the registry of entities is written.
+    fn configured(loaded: &Loaded) -> PathBuf {
         let project = &loaded.project;
-        project.config.exceptions.clone().unwrap_or_else(|| {
-            project
-                .path
-                .strip_prefix(&project.root)
-                .map_or_else(|_| project.path.clone(), Path::to_owned)
-        })
+        project
+            .path
+            .strip_prefix(&project.root)
+            .map_or_else(|_| project.path.clone(), Path::to_owned)
     }
 
     /// The profiles of the catalogues, each tuned by the project's overrides, and the kinds the project declares.
@@ -431,12 +456,11 @@ impl Run {
                 if plan.faults.is_empty() =>
             {
                 let external = std::mem::take(&mut plan.external);
-                let dotenv = DotenvEngine::new(std::mem::take(&mut plan.dotenv));
+                let (dotenv, entity) = Self::whole(&mut plan, loaded);
                 let profiled = !plan.profile.is_empty();
                 let metered = !plan.metric.is_empty();
                 let ancestry = Arc::new(Ancestry::new(&loaded.project.root, &config.roots, environment));
-                let relocator = plan.relocator();
-                let absolute = plan.absolute();
+                let (relocator, absolute) = (plan.relocator(), plan.absolute());
                 let (mut files, tree, graph) = plan.engines(Arc::clone(&ancestry), &loaded.project.root);
                 files.push(Box::new(PragmaEngine::new(&loaded.catalogues)));
                 Ok(Self {
@@ -448,6 +472,7 @@ impl Run {
                     tree,
                     graph,
                     dotenv,
+                    entity,
                     relocator,
                     absolute,
                     batch,
@@ -626,6 +651,23 @@ impl Run {
         reserved
     }
 
+    /// The entities the project holds as it stands, which a registry would list: the classes and the folders every
+    /// selected `entity` rule finds, whatever the registry says.
+    #[must_use]
+    pub fn entities(&self) -> (Entities, Vec<Fault>) {
+        let mut faults = Vec::new();
+        let root = fs::canonicalize(&self.root)
+            .map_err(|error| faults.push(Fault::io(&self.root, &error)))
+            .unwrap_or_else(|()| self.root.clone());
+        let starts = Self::starts(&root, &self.roots, &mut faults);
+        let walk = Walk::new(&root, &starts);
+        let mut sink = Sink::default();
+        let found = self.entity.found(&root, &walk.files, &mut sink);
+        faults.extend(walk.faults);
+        faults.extend(sink.faults);
+        (found, faults)
+    }
+
     /// The report of the paths given, from the project root, or of the configured roots when none is; stamped `at`.
     #[must_use]
     pub fn check(&self, paths: &[PathBuf], at: Timestamp) -> Outcome {
@@ -673,9 +715,10 @@ impl Run {
             .iter()
             .for_each(|dir| self.tree.check(&root, dir, &self.ancestry, &mut sink));
         timings.push(Timing::new(TREE, started.elapsed()));
-        // ### The dotenv files belong to the project, not to the paths asked: only a whole run judges them.
+        // ### The dotenv files and the registry of entities are the project's, not the paths' asked: only a whole run judges them.
         if !explicit {
             self.dotenv.check(&root, &walk.files, &mut sink);
+            self.entity.check(&root, &walk.files, &mut sink);
         }
         let started = Instant::now();
         let mut declined = Vec::new();

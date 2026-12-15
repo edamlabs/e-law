@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_config::{Loaded, Selection};
+use law_config::{Config, Loaded, Selection};
 use law_model::{
     Case, CaseKind, Check, Finding, FixPolicy, FixedCase, Glob, Kind, MetricSpec, Overrides, Profile, ProfileSpec,
     Rule, Safety, Snippet, Trial, Trials,
@@ -19,6 +19,7 @@ use crate::bank::Bank;
 use crate::digraph::Graph;
 use crate::dotenv::DotenvEngine;
 use crate::engine::{BatchEngine, CaseEngine, FileEngine, ProjectEngine, Sink};
+use crate::entity::{EntityEngine, EntityRule};
 use crate::environment::Environment;
 use crate::fault::{Fault, Feature};
 use crate::graph::GraphEngine;
@@ -36,6 +37,7 @@ const UNPROVEN: &str = "no case: an unproven rule is not a rule";
 const MIXED: &str = "a fixed case gives code and a text to expect, or files and files";
 const HOMELESS: &str = "every case sits outside the homes of its kinds: an unproven rule is not a rule";
 const ROOTS: [&str; 2] = ["src", "."];
+const CONFIG: &str = "law.toml";
 const HERE: &str = ".";
 
 /// What proves a rule: its file engines over it alone and the resolver of their bases, forgotten before each text so
@@ -51,6 +53,7 @@ enum Prover {
     Graph(GraphEngine, Ancestry),
     Parity(ParityEngine),
     Dotenv(DotenvEngine),
+    Entity(Vec<EntityRule>),
     Moved(Vec<Box<dyn FileEngine>>, Relocator, Ancestry),
     Tree(TreeEngine, Relocator, Ancestry),
     Batch(Arc<dyn BatchEngine>, ScopeMatcher),
@@ -95,10 +98,12 @@ impl Proven {
             Prover::Case(..) => {}
             Prover::Graph(engine, ancestry) => Self::graphed(engine, ancestry, [(path, text)], &mut sink),
             Prover::Parity(engine) => engine.case(&[(path, text)], &mut sink),
-            Prover::Tree(..) | Prover::Batch(..) | Prover::Dotenv(..) => sink.faults.push(Fault::Unsupported {
-                rule: self.rule.id.clone(),
-                feature: Feature::Code,
-            }),
+            Prover::Tree(..) | Prover::Batch(..) | Prover::Dotenv(..) | Prover::Entity(..) => {
+                sink.faults.push(Fault::Unsupported {
+                    rule: self.rule.id.clone(),
+                    feature: Feature::Code,
+                });
+            }
         }
         faults.extend(sink.faults);
         sink.findings
@@ -174,6 +179,28 @@ impl Proven {
         Ok((dir, root))
     }
 
+    /// The entity rules over a case's files, the registry being the `law.toml` among them, as in a project.
+    fn registered(rules: &[EntityRule], root: &Path, sink: &mut Sink) {
+        let file = Path::new(CONFIG);
+        let config = fs::read_to_string(root.join(file))
+            .ok()
+            .map(|text| Config::parse(&text, file))
+            .transpose()
+            .map_err(|fault| {
+                sink.faults.push(Fault::Io {
+                    path: file.to_owned(),
+                    message: fault.to_string(),
+                });
+            })
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap_or_default();
+        let walk = Walk::new(root, &[PathBuf::from(HERE)]);
+        sink.faults.extend(walk.faults);
+        EntityEngine::new(rules.to_vec(), config.entities, file.to_owned(), config.seal).check(root, &walk.files, sink);
+    }
+
     fn walked(engine: &TreeEngine, root: &Path, sink: &mut Sink) {
         let walk = Walk::new(root, &[PathBuf::from(HERE)]);
         sink.faults.extend(walk.faults);
@@ -209,6 +236,7 @@ impl Proven {
                     sink.faults.extend(walk.faults);
                     engine.check(&root, &walk.files, &mut sink);
                 }
+                Prover::Entity(rules) => Self::registered(rules, &root, &mut sink),
                 _ => {}
             },
             Err(fault) => sink.faults.push(fault),
@@ -219,7 +247,9 @@ impl Proven {
 
     fn tree(&self, files: &BTreeMap<PathBuf, String>, faults: &mut Vec<Fault>) -> Vec<Finding> {
         match &self.prover {
-            Prover::Tree(..) | Prover::Batch(..) | Prover::Dotenv(..) => self.projected(files, faults),
+            Prover::Tree(..) | Prover::Batch(..) | Prover::Dotenv(..) | Prover::Entity(..) => {
+                self.projected(files, faults)
+            }
             Prover::Graph(engine, ancestry) => {
                 let mut sink = Sink::default();
                 let outlines: Vec<Arc<Outline>> = files
@@ -462,6 +492,7 @@ impl TrialRunner {
                 ))
             }
             None if matches!(rule.check, Check::Dotenv(_)) => Ok(Prover::Dotenv(DotenvEngine::new(plan.dotenv))),
+            None if matches!(rule.check, Check::Entity(_)) => Ok(Prover::Entity(plan.entity)),
             None if matches!(rule.check, Check::Parity(_)) => {
                 Ok(Prover::Parity(ParityEngine::new(plan.parity, PathBuf::new())))
             }

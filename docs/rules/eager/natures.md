@@ -705,6 +705,120 @@ every class of an engine's or a processor's module ends in its nature, Engine un
     ```
 
 
+### `natures.entity-declared`
+
+every entity is declared: a class that bears a nature's surname (Engine, Processor, Runner, Driver, Adapter, Port) and a folder under a layer's root (engines, processors, providers/drivers, providers/adapters, ports, logic, api, mcp) is listed in the project's registry of entities, which the exceptions' seal signs; a new one waits for its owner, and a listed one that is gone leaves the registry
+
+| | |
+|---|---|
+| Law | 23 · Rooted |
+| Sets | NATURES |
+| Severity | `error` |
+| Engine | `entity` |
+| Fix | none — approving an entity is the owner's decision, written into the registry and signed again |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="law.toml"
+    [entities]
+    classes = ["VaultEngine"]
+    folders = ["src/pkg/engines/vault"]
+    ```
+
+    ```python title="src/pkg/engines/vault/engine.py"
+    class VaultEngine:
+        async def run(self): ...
+    ```
+
+    **Case 2**
+    ```python title="law.toml"
+    [entities]
+    folders = ["src/pkg/logic/memory/recall"]
+    ```
+
+    ```python title="src/pkg/logic/memory/recall/models.py"
+    class Row: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/engines/cache.py"
+    class Cache: ...
+
+    class CacheKey: ...
+    ```
+
+    **Case 4**
+    ```python title="law.toml"
+    [entities]
+    classes = ["StorePort"]
+    ```
+
+    ```python title="src/pkg/ports/store.py"
+    @runtime_checkable
+    class StorePort(Protocol): ...
+    ```
+
+    **Case 5**
+    ```python title="tests/unit/pkg/engines/vault/test_engine.py"
+    class FakeEngine: ...
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/engines/cache.py"
+    class CacheEngine:
+        async def run(self): ...
+    ```
+
+    **Case 2**
+    ```python title="law.toml"
+    [entities]
+    classes = []
+    ```
+
+    ```python title="src/pkg/engines/vault/models.py"
+    class Row: ...
+    ```
+
+    **Case 3**
+    ```python title="law.toml"
+    [entities]
+    folders = ["src/pkg/logic/memory"]
+    ```
+
+    ```python title="src/pkg/logic/memory/recall/models.py"
+    class Row: ...
+    ```
+
+    **Case 4**
+    ```python title="law.toml"
+    [entities]
+    classes = ["GoneEngine"]
+    ```
+
+    ```python title="src/pkg/engines/cache.py"
+    class Cache: ...
+    ```
+
+    **Case 5**
+    ```python title="law.toml"
+    [entities]
+    folders = ["src/pkg/engines/gone"]
+    ```
+
+    ```python title="src/pkg/engines/cache.py"
+    class Cache: ...
+    ```
+
+    **Case 6**
+    ```python title="src/pkg/providers/drivers/store/psycopg.py"
+    @final
+    class PsycopgStoreDriver: ...
+    ```
+
+
 ### `natures.entity-line`
 
 an entity descends from its layer's port: `class CatalogProcessor(Processor[[str], str])`, an Engine from the port of engines; judged for a kind whose port the project names, `[profiles.processor] line = ["<pkg>.ports.base.processor.Processor"]` in law.toml, and silent where it names none; the generic parameters are the author's to write

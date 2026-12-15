@@ -102,6 +102,33 @@ section whose header says `(foreign)` holds the keys something else reads (a scr
 A prefix or an alias written any other way than a string is not read, and a project with no settings class has nothing
 to judge. Only a whole run reads the dotenv files, never a run over named paths. It proves by `files` cases.
 
+## `entity` — the entities against the registry
+
+```yaml
+scope: {include: ["src/**/*.py"]}
+check:
+  engine: entity
+  surnames: [Engine, Processor, Runner, Driver, Adapter, Port]
+  layers: ["src/*/engines", "src/*/processors", "src/*/providers/drivers", "src/*/ports", "src/*/logic"]
+```
+
+An entity is a top-level class of a module in the scope whose name ends in one of the `surnames`, or a folder under the
+root of a `layers` glob (the root itself is not one) that holds a Python module of the scope. The registry is the
+project's, in its configuration, and the seal signs it with the exceptions:
+
+```toml
+[entities]                     # [tool.law.entities] in pyproject.toml
+classes = ["VaultEngine"]
+folders = ["src/pkg/engines/vault"]
+```
+
+A finding is an entity the registry does not list (a class at its name, a folder at the folder), and a listed entry that
+names no entity (stale, at the configuration file): the registry stays true. An absent registry lists nothing. Each
+finding says where the entry goes and, with a `[seal]`, how the owner signs again. The seal's canonical text carries one
+sorted line per entry (`entity class="X"`, `entity folder="…"`), none when the registry is empty. `law entities init`
+prints the registry as the project stands. Only a whole run judges the registry, never a run over named paths. It proves
+by `files` cases, whose `law.toml` is the project's configuration.
+
 ## `ruff`, `ty`, `tach` — the tools, behind e-law's ids
 
 ```yaml
@@ -131,5 +158,5 @@ check:
 | Engine | Python | Rust |
 |---|:---:|:---:|
 | `tree`, `pattern` | ✓ | ✓ |
-| `shape`, `members`, `profile`, `metric`, `graph`, `parity`, `dotenv` | ✓ | — |
+| `shape`, `members`, `profile`, `metric`, `graph`, `parity`, `dotenv`, `entity` | ✓ | — |
 | `ruff`, `ty`, `tach` | ✓ | — |

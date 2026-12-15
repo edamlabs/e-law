@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use law_model::{Adoption, Category, Exception, Glob, Ignores, Kind, Level, Overrides, RuleId, Selector};
+use law_model::{Adoption, Category, Entities, Exception, Glob, Ignores, Kind, Level, Overrides, RuleId, Selector};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
@@ -80,6 +80,10 @@ pub struct Config {
     /// exceptions and the pragma counts (`law seal canonical`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seal: Option<Seal>,
+    /// The entities the owner approved, signed with the exceptions: `natures.entity-declared` finds every entity
+    /// (a class bearing a nature's surname, a folder of a layer) not listed here, and every entry that names none.
+    #[serde(default, skip_serializing_if = "Entities::is_empty")]
+    pub entities: Entities,
     /// GENOS — the trees cut by a closed list of categories, each with what the project adds and its cap; a view
     /// over the kind's profile, folded into `profiles` at load.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -318,6 +322,7 @@ impl Default for Config {
             profiles: BTreeMap::new(),
             adopt: None,
             seal: None,
+            entities: Entities::default(),
             rules: BTreeMap::new(),
             per_file_ignores: BTreeMap::new(),
             ignores: Ignores::default(),

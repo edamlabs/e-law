@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::dotenv::DotenvSpec;
+use crate::entity::EntitySpec;
 use crate::graph::GraphSpec;
 use crate::members::MembersSpec;
 use crate::metric::MetricSpec;
@@ -43,6 +44,8 @@ pub enum Check {
     Metric(MetricSpec),
     /// What the project's dotenv files hold: keys that name a setting, each under a section.
     Dotenv(DotenvSpec),
+    /// What the project's entities are, against the registry its configuration holds.
+    Entity(EntitySpec),
 }
 
 impl Check {
@@ -62,6 +65,7 @@ impl Check {
             Self::Parity(_) => "parity",
             Self::Metric(_) => "metric",
             Self::Dotenv(_) => "dotenv",
+            Self::Entity(_) => "entity",
         }
     }
 
@@ -70,7 +74,13 @@ impl Check {
     pub fn filed(&self) -> bool {
         matches!(
             self,
-            Self::Graph(_) | Self::Parity(_) | Self::Tree(_) | Self::Tach(_) | Self::Ty(_) | Self::Dotenv(_)
+            Self::Graph(_)
+                | Self::Parity(_)
+                | Self::Tree(_)
+                | Self::Tach(_)
+                | Self::Ty(_)
+                | Self::Dotenv(_)
+                | Self::Entity(_)
         )
     }
 }

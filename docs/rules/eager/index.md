@@ -1,6 +1,6 @@
 # `eager`
 
-246 rules over 11 sets, every one proved by its cases.
+247 rules over 11 sets, every one proved by its cases.
 
 | Set | Rules |
 |---|---:|
@@ -11,7 +11,7 @@
 | [KATOPTRON](katoptron.md) | 10 |
 | [LEXIS](lexis.md) | 19 |
 | [METRON](metron.md) | 8 |
-| [NATURES](natures.md) | 41 |
+| [NATURES](natures.md) | 42 |
 | [OST](ost.md) | 78 |
 | [PHRONESIS](phronesis.md) | 1 |
 | [SYMBOLON](symbolon.md) | 35 |
