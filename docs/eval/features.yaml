@@ -210,6 +210,16 @@ features:
     kind: feature
     since: unknown
 
+  - id: engine.entity
+    title: "an entity is declared in the registry the seal signs"
+    description: >-
+      `natures.entity-declared` (engine `entity`) reports a class that bears a nature's surname and a folder of a layer
+      that `[entities]` (`[tool.law.entities]`) does not list, and a listed entry that names none; the seal's canonical
+      text carries each entry, and `law entities init` prints the registry as the project stands
+      (`crates/law-cli/tests/registry.rs`).
+    kind: feature
+    since: unknown
+
   - id: cli.outputs
     title: "law check, rule, test, schema and report, in text, JSON, SARIF 2.1.0 and Markdown"
     description: >-

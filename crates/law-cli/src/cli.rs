@@ -49,6 +49,9 @@ pub enum Command {
     /// Scaffold the exceptions a project owes.
     #[command(subcommand)]
     Exceptions(ExceptionsCommand),
+    /// Scaffold the registry of entities a project owes.
+    #[command(subcommand)]
+    Entities(EntitiesCommand),
     /// The seal of the exceptions: the text the owner signs, and whether the signature holds.
     #[command(subcommand)]
     Seal(SealCommand),
@@ -246,6 +249,14 @@ pub enum ExceptionsCommand {
     Init(ExceptionsInitArgs),
 }
 
+/// What `law entities` does.
+#[derive(Debug, Subcommand)]
+pub enum EntitiesCommand {
+    /// Print the registry of the entities the project holds today — every class bearing a nature's surname, every folder
+    /// of a layer — as `[entities]` (`[tool.law.entities]` in pyproject.toml), for the owner to review and sign.
+    Init(EntitiesInitArgs),
+}
+
 /// What `law seal` does.
 #[derive(Debug, Subcommand)]
 pub enum SealCommand {
@@ -259,6 +270,14 @@ pub enum SealCommand {
 #[derive(Debug, Args)]
 pub struct SealArgs {
     /// The project.
+    #[command(flatten)]
+    pub project: ProjectArgs,
+}
+
+/// The arguments of `law entities init`.
+#[derive(Debug, Args)]
+pub struct EntitiesInitArgs {
+    /// The project and the selection.
     #[command(flatten)]
     pub project: ProjectArgs,
 }

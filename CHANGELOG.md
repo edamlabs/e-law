@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+
+Every entity a project holds is declared, and the declaration is signed.
+
+### Added
+
+- **`natures.entity-declared`** (error; new engine `entity`): a class that bears a nature's surname — `Engine`,
+  `Processor`, `Runner`, `Driver`, `Adapter`, `Port` — and a folder holding a Python module under a layer's root
+  (`engines`, `processors`, `providers/drivers`, `providers/adapters`, `ports`, `logic`, `api`, `mcp`, at any depth) must
+  be listed in the project's registry; an entry that names no entity is a finding too, so the registry stays true.
+  `src/` only. Damien's rule, 15/12: a new engine, runner, driver or layer folder landed with every gate green and nobody
+  had approved it. The surnames and layers are the rule's spec: the profiles carry no `Runner`, and their homes would
+  hide a class written outside its home.
+- **`[entities]`** (`[tool.law.entities]` in `pyproject.toml`): `classes` and `folders`, typed, unknown keys refused; an
+  absent registry lists nothing, so every entity is a finding. Each finding says where the entry goes and, with a
+  `[seal]`, how the owner signs again.
+- **The seal signs the registry.** `law seal canonical` adds one line per entry, sorted — `entity class="X"`,
+  `entity folder="…"` — between the exceptions and the pragma counts; a project with no registry yields the same bytes as
+  before, so its signature keeps verifying.
+- **`law entities init`** prints the registry as the project stands, for the owner to review and sign, as
+  `law exceptions init` scaffolds the exceptions.
+- Proven by eleven cases (five `valid`, six `invalid`: an unlisted `*Engine`, an unlisted folder under `engines/`, a
+  stale class, a stale folder, a nested folder, a driver) and `crates/law-cli/tests/registry.rs` (`law test`: 247 rules,
+  1289 cases). On copies of today's `src/`: findr-ground needs 136 classes and 89 folders registered, aivo-agents 107
+  classes and 88 folders — each repo adopts it with its bump.
+
 ## [0.11.0] - 2026-12-15
 
 A dotenv file read as the settings tree: its sections are the settings' clusters.

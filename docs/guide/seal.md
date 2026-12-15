@@ -35,16 +35,22 @@ law seal verify      # prints `sealed` and exits 0, or says why on stderr and ex
 law-exceptions/1
 exception approved="damien" expires=null path="src/pkg/a.py" reach="file" reason="legacy" rule="t.elif" symbol=null
 exception approved="damien" expires=null path="src/pkg/b.py" reach="pragma" reason="kept" rule="t.elif" symbol=null
+entity class="VaultEngine"
+entity folder="src/pkg/engines/vault"
 pragma count=2 path="src/pkg/b.py" rule="t.elif"
 ```
 
 - One `exception` line per entry (inline and from a separate exceptions file), every field, named, in alphabetical order,
   strings quoted and escaped as JSON, an absent field `null`; the lines sorted.
+- Then one `entity` line per entry of the registry (`[entities]`, `[tool.law.entities]` in `pyproject.toml`): the classes,
+  then the folders, each sorted. A project with no registry has none, and its text is the same as before the registry
+  existed. `natures.entity-declared` finds every entity the registry lacks and every entry that names none; `law entities
+  init` prints the registry as the project stands.
 - Then one `pragma` line per file and rule: how many inline pragmas (`law: ignore`, `noqa`, `ty: ignore`, `tach-ignore`)
   name that rule there, sorted by path then rule; a pragma naming no rule counts under `*`. Counted over the configured
   roots.
 - Line numbers never enter it: moving a pragma inside its file changes nothing. A new, edited or removed entry, reason
-  or approver, a new or removed pragma, or a pragma moved to another file changes it, and the signature stops verifying.
+  or approver, a new or removed entity, a new or removed pragma, or a pragma moved to another file changes it, and the signature stops verifying.
 
 ## The rule
 

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use globset::Glob;
 use law_config::{Loaded, Seal};
-use law_model::Exception;
+use law_model::{Entities, Exception};
 use ssh_key::{HashAlg, PublicKey, SshSig};
 use thiserror::Error;
 
@@ -51,6 +51,7 @@ pub struct Sealer {
     file: PathBuf,
     spec: Option<Seal>,
     exceptions: Vec<Exception>,
+    entities: Entities,
 }
 
 impl Sealer {
@@ -167,6 +168,7 @@ impl Sealer {
             file,
             spec: loaded.project.config.seal.clone(),
             exceptions: loaded.exceptions.clone(),
+            entities: loaded.project.config.entities.clone(),
         }
     }
 
@@ -177,7 +179,8 @@ impl Sealer {
     }
 
     /// The text that is signed: a version line, every exception as a line (all its fields, sorted, the lines sorted
-    /// too), then the pragma count of each file and rule. Nothing in it moves with a line number.
+    /// too), every entity of the registry as a line (the classes, then the folders, each sorted), then the pragma count
+    /// of each file and rule. Nothing in it moves with a line number.
     #[must_use]
     pub fn canonical(&self, pragmas: &[Pragma]) -> String {
         let mut exceptions: Vec<String> = self.exceptions.iter().map(Self::line).collect();
@@ -189,8 +192,20 @@ impl Sealer {
                 Self::quoted(&rule)
             )
         });
+        let entities = self
+            .entities
+            .classes
+            .iter()
+            .map(|class| format!("entity class={}", Self::quoted(class)))
+            .chain(self.entities.folders.iter().map(|folder| {
+                format!(
+                    "entity folder={}",
+                    Self::quoted(&folder.to_string_lossy().replace('\\', "/"))
+                )
+            }));
         std::iter::once(HEADER.to_owned())
             .chain(exceptions)
+            .chain(entities)
             .chain(counts)
             .map(|line| line + "\n")
             .collect()
@@ -230,12 +245,17 @@ impl Sealer {
             .map_err(|_| Refusal::Drift)
     }
 
-    /// What a finding says to whoever meets a refusal: only the owner signs again, and how.
-    fn detail(spec: &Seal, refusal: &Refusal) -> String {
+    /// Who signs again, and how: what every finding that asks for a new signature says.
+    pub(crate) fn resign(spec: &Seal) -> String {
         format!(
-            "{refusal}; only Damien re-signs: `law seal canonical | ssh-keygen -Y sign -f ~/.ssh/id_damien -n {} > {}`",
+            "only Damien re-signs: `law seal canonical | ssh-keygen -Y sign -f ~/.ssh/id_damien -n {} > {}`",
             spec.namespace,
             spec.signature.display()
         )
+    }
+
+    /// What a finding says to whoever meets a refusal: only the owner signs again, and how.
+    fn detail(spec: &Seal, refusal: &Refusal) -> String {
+        format!("{refusal}; {}", Self::resign(spec))
     }
 }

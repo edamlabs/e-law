@@ -76,6 +76,7 @@ adopt = { until = "2026-12-31" }       # until then, unlicensed pragmas warn and
 ```bash
 law check --warn 'natures.*' --error ost.no-init --exit-zero
 law exceptions init                    # one exception per unlicensed pragma, for the owner to sign
+law entities init                      # the registry of the entities the project holds, for the owner to sign
 ```
 
 ### Catalogs
@@ -101,6 +102,7 @@ A package ships a catalog under `catalog/<language>/<name>/` and declares it in 
 | `graph` | the import graph: cycles, orphans, who reads what |
 | `parity` | the names a class declares against the modules beside it |
 | `dotenv` | the keys of the project's dotenv files against the settings its classes declare, each under a section |
+| `entity` | the classes that bear a nature's surname and the folders of a layer against the registry the configuration holds and the seal signs |
 | `ruff`, `ty`, `tach` | their own rules, behind e-law's ids, severities and exceptions |
 
 ## Development

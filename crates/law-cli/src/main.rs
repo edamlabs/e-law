@@ -7,6 +7,7 @@ mod check;
 mod cli;
 mod commit;
 mod coverage;
+mod entities;
 mod exceptions;
 mod exit;
 mod hook;
@@ -25,7 +26,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-use crate::cli::{Cli, Command, ExceptionsCommand, SealCommand};
+use crate::cli::{Cli, Command, EntitiesCommand, ExceptionsCommand, SealCommand};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -43,5 +44,6 @@ fn main() -> ExitCode {
         Command::Seal(SealCommand::Canonical(args)) => args.canonical().into(),
         Command::Seal(SealCommand::Verify(args)) => args.verify().into(),
         Command::Exceptions(ExceptionsCommand::Init(args)) => args.run().into(),
+        Command::Entities(EntitiesCommand::Init(args)) => args.run().into(),
     }
 }
