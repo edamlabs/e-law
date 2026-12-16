@@ -2618,12 +2618,12 @@
         code: "class Door: ...\n\n\ndef main() -> None: ...\n"
 
 - id: natures.state-pure
-  message: "a layer's state branch lives in `state/<layer>.py`, never in `<layer>/state.py` and never in `models/`: `models/` is the floor every layer reads and a branch names concretions, the top of the graph; `state/` stands at the composition root, one module per branch and `state/process.py` the root"
+  message: "a layer's state branch lives in `state/<layer>.py`, never in `<layer>/state.py` (`infra/state.py` is the node `State`, the one exception) and never in `models/`: `models/` is the floor every layer reads and a branch names concretions, the top of the graph; `state/` stands at the composition root, one module per branch and `state/process.py` the root"
   tags: {law: "22", set: NATURES, principle: Rooted}
   severity: error
   check:
     engine: tree
-    dirs: ["src/*/*", "src/*/models/**"]
+    dirs: ["src/*/providers", "src/*/engines", "src/*/processors", "src/*/ports", "src/*/ops", "src/*/logic", "src/*/systems", "src/*/api", "src/*/cli", "src/*/worker", "src/*/mcp", "src/*/models", "src/*/models/**"]
     deny: ["state.py"]
   fix: {safety: none, reason: "the branch moves to state/<layer>.py and every importer follows; whether it splits first is the author's to say"}
   cases:
@@ -2636,6 +2636,8 @@
           src/pkg/logic/ports/state.py: "from typing import Protocol\n\n\nclass StatePort(Protocol): ...\n"
       - files:
           src/pkg/logic/state/channels.py: "class Channel: ...\n"
+      - files:
+          src/pkg/infra/state.py: "class State: ...\n"
     invalid:
       - files:
           src/pkg/api/state.py: "class AppState: ...\n"
@@ -2643,10 +2645,12 @@
           src/pkg/logic/state.py: "class LogicState: ...\n"
           src/pkg/api/lifespan.py: "from pkg.logic.state import LogicState\n"
       - files:
-          src/pkg/infra/state.py: "class InfraState: ...\n"
-          src/pkg/api/app.py: "from pkg.infra.state import InfraState\n"
+          src/pkg/engines/state.py: "class EnginesState: ...\n"
+          src/pkg/api/app.py: "from pkg.engines.state import EnginesState\n"
       - files:
           src/pkg/models/logic/state.py: "class LogicState: ...\n"
+      - files:
+          src/pkg/models/state.py: "class State: ...\n"
 
 - id: natures.infra-root
   message: "`infra/` is a closed set of cross-cutting modules — config/, errors.py, claw.py, context.py, logger.py, opened.py, retry.py, settings.py, and those the project adds in `[tool.law.profiles.infra] categories`; anything else belongs to a layer, or is a new piece declared first"

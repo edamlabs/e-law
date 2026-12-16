@@ -2525,7 +2525,7 @@ the first level of `src/<pkg>/` is the house's layers — providers, engines, pr
 
 ### `natures.state-pure`
 
-a layer's state branch lives in `state/<layer>.py`, never in `<layer>/state.py` and never in `models/`: `models/` is the floor every layer reads and a branch names concretions, the top of the graph; `state/` stands at the composition root, one module per branch and `state/process.py` the root
+a layer's state branch lives in `state/<layer>.py`, never in `<layer>/state.py` (`infra/state.py` is the node `State`, the one exception) and never in `models/`: `models/` is the floor every layer reads and a branch names concretions, the top of the graph; `state/` stands at the composition root, one module per branch and `state/process.py` the root
 
 | | |
 |---|---|
@@ -2563,6 +2563,11 @@ a layer's state branch lives in `state/<layer>.py`, never in `<layer>/state.py` 
     class Channel: ...
     ```
 
+    **Case 4**
+    ```python title="src/pkg/infra/state.py"
+    class State: ...
+    ```
+
 === "Breaks"
 
     **Case 1**
@@ -2581,16 +2586,21 @@ a layer's state branch lives in `state/<layer>.py`, never in `<layer>/state.py` 
 
     **Case 3**
     ```python title="src/pkg/api/app.py"
-    from pkg.infra.state import InfraState
+    from pkg.engines.state import EnginesState
     ```
 
-    ```python title="src/pkg/infra/state.py"
-    class InfraState: ...
+    ```python title="src/pkg/engines/state.py"
+    class EnginesState: ...
     ```
 
     **Case 4**
     ```python title="src/pkg/models/logic/state.py"
     class LogicState: ...
+    ```
+
+    **Case 5**
+    ```python title="src/pkg/models/state.py"
+    class State: ...
     ```
 
 
