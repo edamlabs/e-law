@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-16
+
+An entity's contract is not the entity: logic may read an engine's or a provider's `models` and `ports`.
+
+### Fixed
+
+- `natures.logic-ports-only` no longer refuses `from <pkg>.engines.<x>.models|ports import …` (nor the `import` form): an entity's companion
+  `models` and `ports` modules are types, not the concretion the rule keeps out of `logic/`. A library that keeps an engine's values and
+  needs beside it (as `natures.model-own` asks) no longer forces per-file ignores on every app that reads them (findr-ground: 14).
+  Evidence: three valid and two invalid cases added; `law test --catalog eager`: 249 rules, 1302 cases, 0 failed.
+
 ## [0.12.3] - 2026-12-16
 
 State branches get their own layer, `state/`, and `models/` becomes the floor, values only.
