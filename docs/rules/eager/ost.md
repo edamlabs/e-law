@@ -1959,7 +1959,7 @@ a layer's root module holds the entity it is named for: `processors/catalog.py` 
 
 ### `natures.layer-root`
 
-a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each: models, enums and nodes sit elsewhere, a state branch another layer reads and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`
+a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each: models, enums and nodes sit elsewhere, what its entities share in `models/<layer>.py` (values only: the state branch is `state/<layer>.py`), what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`
 
 | | |
 |---|---|
@@ -1976,7 +1976,7 @@ a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<
     ```
 
     ```python title="src/pkg/models/processors.py"
-    class ProcessorsState: ...
+    class ScanResult: ...
     ```
 
     ```python title="src/pkg/processors/catalog.py"
@@ -1989,6 +1989,10 @@ a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<
 
     ```python title="src/pkg/providers/drivers/database/models.py"
     class Row: ...
+    ```
+
+    ```python title="src/pkg/state/processors.py"
+    class ProcessorsState: ...
     ```
 
 === "Breaks"
@@ -5277,9 +5281,9 @@ a module or package is one word: an underscore in a name is a folder that was no
     ```
 
 
-### `ost.state-mirrors-tree`
+### `ost.state-mirrors-layer`
 
-a typed branch names only what exists: each attribute of `<Layer>State` is a module or a folder beside it, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module
+a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module
 
 | | |
 |---|---|
@@ -5292,21 +5296,6 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
 === "Passes"
 
     **Case 1**
-    ```python title="src/pkg/logic/ports/agents.py"
-    from typing import Protocol
-
-
-    class AgentPort(Protocol): ...
-    ```
-
-    ```python title="src/pkg/logic/ports/state.py"
-    from typing import Protocol
-
-
-    class StatePort(Protocol): ...
-    ```
-
-    **Case 2**
     ```python title="src/pkg/engines/cache.py"
     class CacheEngine: ...
     ```
@@ -5319,91 +5308,28 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
     class LockEngine: ...
     ```
 
-    ```python title="src/pkg/engines/state.py"
+    ```python title="src/pkg/state/engines.py"
     class EnginesState:
         cache: CacheEngine
         lock: LockEngine
     ```
 
-    **Case 3**
-    ```python title="src/pkg/engines/agents/ocr.py"
-    class OCRAgent: ...
+    **Case 2**
+    ```python title="src/pkg/logic/memory/archive/find.py"
+    class FindRunner: ...
     ```
 
-    ```python title="src/pkg/engines/ports.py"
-    class EnginePort: ...
-    ```
-
-    ```python title="src/pkg/engines/state.py"
-    class EnginesState:
-        agents: AgentsState
-    ```
-
-    **Case 4**
-    ```python title="src/pkg/logic/graphs/models.py"
-    class Spec: ...
-    ```
-
-    ```python title="src/pkg/logic/graphs/run.py"
-    class Runner: ...
-    ```
-
-    ```python title="src/pkg/logic/graphs/state.py"
-    class GraphsState:
-        run: Runner
-    ```
-
-    **Case 5**
-    ```python title="src/pkg/engines/cache.py"
-    class CacheEngine: ...
-    ```
-
-    ```python title="src/pkg/engines/state.py"
-    class EnginesState:
-        cache: CacheEngine
-
-
-    class CacheState:
-        ghost: int
-    ```
-
-    **Case 6**
-    ```python title="src/pkg/api/state.py"
-    class AppState:
-        ghost: int
-    ```
-
-    ```python title="src/pkg/infra/state.py"
-    class State:
-        ghost: int
-    ```
-
-    ```python title="src/pkg/logic/infra/state.py"
+    ```python title="src/pkg/state/logic.py"
     class LogicState:
-        served: int
+        memory: MemoryState
     ```
 
-    ```python title="src/pkg/providers/state.py"
-    class ProvidersState:
-        store: StoreState
-    ```
-
-    **Case 7**
-    ```python title="src/pkg/mcp/server.py"
-    class Server: ...
-    ```
-
-    ```python title="src/pkg/mcp/state.py"
-    class MCPState:
-        server: Server
-    ```
-
-    **Case 8**
+    **Case 3**
     ```python title="src/pkg/processors/scan.py"
     class ScanProcessor: ...
     ```
 
-    ```python title="src/pkg/processors/state.py"
+    ```python title="src/pkg/state/processors.py"
     from findrlib.processors.document import DocumentProcessor
 
 
@@ -5412,19 +5338,28 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
         scan: ScanProcessor
     ```
 
-    **Case 9**
-    ```python title="src/pkg/providers/drivers/state.py"
-    import findrlib.providers.drivers.archive
+    **Case 4**
+    ```python title="src/pkg/engines/cache.py"
+    class CacheEngine: ...
+    ```
+
+    ```python title="src/pkg/state/engines.py"
+    class EnginesState:
+        cache: CacheEngine
 
 
-    class DriversState:
-        archive: findrlib.providers.drivers.archive.ArchiveDriver | None
+    class CacheState:
+        ghost: int
     ```
 
 === "Breaks"
 
     **Case 1**
-    ```python title="src/pkg/processors/state.py"
+    ```python title="src/pkg/processors/scan.py"
+    class ScanProcessor: ...
+    ```
+
+    ```python title="src/pkg/state/processors.py"
     from pkg.processors.ghost import GhostProcessor
 
 
@@ -5433,44 +5368,193 @@ a typed branch names only what exists: each attribute of `<Layer>State` is a mod
     ```
 
     **Case 2**
-    ```python title="src/pkg/engines/cache.py"
-    class CacheEngine: ...
-    ```
-
-    ```python title="src/pkg/engines/state.py"
-    class EnginesState:
-        cache: CacheEngine
-        lock: LockEngine
-    ```
-
-    **Case 3**
     ```python title="src/pkg/engines/models.py"
     class Spec: ...
     ```
 
-    ```python title="src/pkg/engines/state.py"
+    ```python title="src/pkg/state/engines.py"
     class EnginesState:
         models: int
     ```
 
-    **Case 4**
-    ```python title="src/pkg/logic/graphs/run.py"
-    class Runner: ...
+    **Case 3**
+    ```python title="src/pkg/logic/memory/find.py"
+    class FindRunner: ...
     ```
 
-    ```python title="src/pkg/logic/graphs/state.py"
-    class GraphsState:
-        run: Runner
+    ```python title="src/pkg/state/logic.py"
+    class LogicState:
+        memory: MemoryState
         ghost: Ghost
     ```
 
-    **Case 5**
+    **Case 4**
     ```python title="src/pkg/engines/cache.py"
     class CacheEngine: ...
     ```
 
-    ```python title="src/pkg/engines/state.py"
+    ```python title="src/pkg/state/engines.py"
     def build() -> None: ...
+    ```
+
+    **Case 5**
+    ```python title="src/pkg/state/engines.py"
+    class EnginesState:
+        cache: CacheEngine
+    ```
+
+
+### `ost.state-mirrors-process`
+
+the process state holds one branch per layer: each attribute of `ProcessState` in `state/process.py` is another module of `state/`, never a ghost; `api` is the door's framework state, not a layer branch, and `process` is not its own branch
+
+| | |
+|---|---|
+| Law | 22 · Rooted |
+| Sets | OST |
+| Severity | `warning` |
+| Engine | `parity` |
+| Fix | none — a ghost branch is a layer whose state module is not yet written or a name gone stale, and only its author knows which |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/state/engines.py"
+    class EnginesState: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    class LogicState: ...
+    ```
+
+    ```python title="src/pkg/state/process.py"
+    class ProcessState:
+        engines: Branch[EnginesState]
+        logic: Branch[LogicState]
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/state/api.py"
+    class AppState: ...
+    ```
+
+    ```python title="src/pkg/state/engines.py"
+    class EnginesState: ...
+    ```
+
+    ```python title="src/pkg/state/process.py"
+    class ProcessState:
+        engines: Branch[EnginesState]
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/state/api.py"
+    class AppState: ...
+    ```
+
+    ```python title="src/pkg/state/engines.py"
+    class EnginesState: ...
+    ```
+
+    ```python title="src/pkg/state/process.py"
+    class ProcessState:
+        engines: Branch[EnginesState]
+        api: Branch[AppState]
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/state/engines.py"
+    class EnginesState: ...
+    ```
+
+    ```python title="src/pkg/state/process.py"
+    class ProcessState:
+        engines: Branch[EnginesState]
+        ghost: Branch[GhostState]
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/state/engines.py"
+    class EnginesState: ...
+    ```
+
+    ```python title="src/pkg/state/process.py"
+    class ProcessState:
+        engines: Branch[EnginesState]
+        providers: Branch[ProvidersState]
+    ```
+
+
+### `ost.state-mirrors-providers`
+
+the providers branch is cut by category of service, as the ports are: each attribute of `ProvidersState` in `state/providers.py` is a category of `ports/providers/<category>.py`, never a nature (`drivers`, `adapters`) nor a ghost; a provider's nature is its `ProviderSpec`, so swapping a driver for an adapter moves no branch; an attribute typed by a class imported from outside the package is lent, and owes no category
+
+| | |
+|---|---|
+| Law | 22 · Rooted |
+| Sets | OST |
+| Severity | `warning` |
+| Engine | `parity` |
+| Fix | none — a ghost branch is a category not yet declared or a name gone stale, and only its author knows which |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/ports/providers/base.py"
+    class Provider: ...
+    ```
+
+    ```python title="src/pkg/ports/providers/speech.py"
+    class TranscribePort: ...
+    ```
+
+    ```python title="src/pkg/ports/providers/store.py"
+    class DatabasePort: ...
+    ```
+
+    ```python title="src/pkg/state/providers.py"
+    class ProvidersState:
+        store: StoreProvider
+        speech: SpeechProvider
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/ports/providers/store.py"
+    class DatabasePort: ...
+    ```
+
+    ```python title="src/pkg/state/providers.py"
+    from findrlib.providers.drivers.archive import ArchiveDriver
+
+
+    class ProvidersState:
+        archive: ArchiveDriver | None
+        store: StoreProvider
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/ports/providers/store.py"
+    class DatabasePort: ...
+    ```
+
+    ```python title="src/pkg/state/providers.py"
+    class ProvidersState:
+        drivers: DriversState
+        store: StoreProvider
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/ports/providers/store.py"
+    class DatabasePort: ...
+    ```
+
+    ```python title="src/pkg/state/providers.py"
+    class ProvidersState:
+        ghost: GhostProvider
     ```
 
 

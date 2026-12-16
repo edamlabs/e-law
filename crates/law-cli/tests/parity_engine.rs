@@ -307,6 +307,91 @@ fn parity_a_glob_whose_directory_does_not_exist_matches_nothing() -> Outcome {
     Ok(())
 }
 
+const LAYER: &str = "src/pkg/state/engines.py";
+
+fn layer(entries: &str, relation: &str) -> String {
+    rule("class: \"{Stem}State\", of: attributes", entries, relation).replace("src/*/*/state.py", "src/*/state/*.py")
+}
+
+#[test]
+fn parity_stem_judges_the_attributes_against_the_layer_the_file_is_named_for() -> Outcome {
+    let out = checked(
+        &layer("stem: true", "names-in-entries"),
+        &[
+            (LAYER, "class EnginesState:\n    cache: int\n    agents: int\n"),
+            ("src/pkg/engines/cache.py", ""),
+            ("src/pkg/engines/agents/ocr.py", ""),
+            ("src/pkg/processors/lock.py", ""),
+        ],
+    )?;
+    assert!(passed(&out), "{out:?}");
+    Ok(())
+}
+
+#[test]
+fn parity_stem_an_attribute_with_no_module_in_the_layer_is_a_ghost() -> Outcome {
+    let out = checked(
+        &layer("stem: true", "names-in-entries"),
+        &[
+            (LAYER, "class EnginesState:\n    cache: int\n    ghost: int\n"),
+            ("src/pkg/engines/cache.py", ""),
+        ],
+    )?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/state/engines.py:3:5",
+            "t.parity",
+            "mirror: ghost names no module of the layer it stands for",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn parity_stem_exclude_leaves_entries_out() -> Outcome {
+    let files = [
+        (LAYER, "class EnginesState:\n    cache: int\n"),
+        ("src/pkg/engines/cache.py", ""),
+        ("src/pkg/engines/ports.py", ""),
+    ];
+    let out = checked(&layer("stem: true", "equal"), &files)?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/state/engines.py:1:7",
+            "t.parity",
+            "mirror: EnginesState has no attribute for ports",
+            1,
+            0
+        )
+    );
+    let out = checked(&layer("stem: true, exclude: [ports]", "equal"), &files)?;
+    assert!(passed(&out), "{out:?}");
+    Ok(())
+}
+
+#[test]
+fn parity_stem_a_layer_that_does_not_exist_leaves_every_attribute_a_ghost() -> Outcome {
+    let out = checked(
+        &layer("stem: true", "names-in-entries"),
+        &[(LAYER, "class EnginesState:\n    cache: int\n")],
+    )?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/state/engines.py:2:5",
+            "t.parity",
+            "mirror: cache names no module of the layer it stands for",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
 #[test]
 fn parity_only_the_class_the_directory_names_is_judged_a_helper_state_is_not() -> Outcome {
     let state = "class AgentsState:\n    ghost: int\n\n\nclass EnginesState:\n    lock: int\n\n\nclass Helper:\n    other: int\n";

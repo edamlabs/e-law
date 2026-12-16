@@ -30,7 +30,7 @@ pub enum Refusal {
     EmptyKinds,
     /// A case that sets neither or both of `code` and `files`, an empty `files`, or `files` with a `path`.
     BadCase,
-    /// Entries that set neither or both of `beside` and `glob`.
+    /// Entries that set none or more than one of `beside`, `glob` and `stem`, or `mirror` without `beside`.
     BadEntries,
     /// A setting holding a null, which TOML cannot write.
     BadSetting,

@@ -98,7 +98,7 @@ text = "turning every checkable law into a gate is the meta-law this catalogue s
 
 [[prose]]
 tags = {law = "22", set = "OST", principle = "Rooted"}
-text = "that each typed branch names only modules that exist beside it is read statically (ost.state-mirrors-tree); that one object is held at one path, that no node sits outside the package its path names and that the root is sealed need the program running; a module with no attribute is no finding, for a module is no singleton by being there; a domain's display order lives on its model, an `order` ClassVar checked at class creation, never in a separate form declaration — which declaration orders a domain is design"
+text = "that each typed branch of `state/` names only modules that exist in the layer it stands for is read statically (ost.state-mirrors-layer, ost.state-mirrors-providers, ost.state-mirrors-process); that one object is held at one path, that no node sits outside the package its path names and that the root is sealed need the program running; a module with no attribute is no finding, for a module is no singleton by being there; a domain's display order lives on its model, an `order` ClassVar checked at class creation, never in a separate form declaration — which declaration orders a domain is design"
 
 [[prose]]
 tags = {law = "23", set = "NATURES", principle = "Rooted"}

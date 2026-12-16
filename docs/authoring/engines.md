@@ -86,6 +86,12 @@ check:
   relation: names-in-entries
 ```
 
+`entries` is one of three: `beside: true` (the modules and packages of the declaring file's directory, `mirror: true` the
+directory its `models/` path stands for), `glob: "<pattern>"` (the stems of the files it matches) or `stem: true` (the
+modules and packages of `src/<pkg>/<stem>/`, `<pkg>` the declaring file's package and `<stem>` its own stem:
+`src/pkg/state/engines.py` is judged against `src/pkg/engines/`; a layer that does not exist has no entries). `exclude`
+leaves entry names out of any of them.
+
 ## `dotenv` — the dotenv files against the settings
 
 ```yaml

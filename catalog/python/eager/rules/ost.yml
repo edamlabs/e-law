@@ -981,98 +981,114 @@
       - "class A:\n    \"\"\"An A.\"\"\"\n\n    def run(self) -> None: ...\n"
       - "class P(Protocol):\n    \"\"\"A P.\"\"\"\n\n    def run(self) -> int:\n        return 1\n"
 
-- id: ost.model-state-mirrors-tree
-  message: "a layer's state branch in `models/` names only what exists in the tree it mirrors: each attribute of `<Dir>State` in `models/<layer>/<path>/state.py` is a module or a folder of `<layer>/<path>/`, never a ghost branch"
-  tags: {law: "22", set: [OST, KATOPTRON], principle: Rooted}
-  scope:
-    include: ["src/*/models/*/state.py", "src/*/models/*/**/state.py"]
-    exclude: ["src/*/models/infra/state.py", "src/*/models/api/state.py", "src/*/models/providers/state.py", "src/*/models/logic/infra/state.py"]
-  severity: warning
-  check:
-    engine: parity
-    names: {class: "{Dir}State", of: attributes}
-    entries: {beside: true, mirror: true, exclude: [ports, models, infra, state]}
-    relation: names-in-entries
-  fix: {safety: none, reason: "a ghost branch is a module not yet written or a name gone stale, and only its author knows which"}
-  cases:
-    valid:
-      - files:
-          src/pkg/models/logic/memory/state.py: "class MemoryState:\n    archive: ArchiveState\n"
-          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
-      - files:
-          src/pkg/models/logic/memory/archive/state.py: "class ArchiveState:\n    find: FindRunner\n    ingest: IngestRunner\n"
-          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
-          src/pkg/logic/memory/archive/ingest.py: "class IngestRunner: ...\n"
-    invalid:
-      - files:
-          src/pkg/models/logic/memory/archive/state.py: "class ArchiveState:\n    find: FindRunner\n    ghost: GhostRunner\n"
-          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
-      - files:
-          src/pkg/models/logic/memory/archive/state.py: "class ArchiveState:\n    find: FindRunner\n"
-          src/pkg/models/logic/memory/archive/find.py: "class FindRunner: ...\n"
-
-- id: ost.state-mirrors-tree
-  message: "a typed branch names only what exists: each attribute of `<Layer>State` is a module or a folder beside it, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module"
+- id: ost.state-mirrors-layer
+  message: "a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module"
   tags: {law: "22", set: OST, principle: Rooted}
   scope:
-    include: ["src/*/*/state.py", "src/*/logic/*/state.py"]
-    exclude: ["src/*/infra/state.py", "src/*/api/state.py", "src/*/providers/state.py", "src/*/logic/infra/state.py", "src/*/logic/ports/state.py", "src/*/api/ports/state.py"]
+    include: ["src/*/state/*.py"]
+    exclude: ["src/*/state/providers.py", "src/*/state/process.py"]
   severity: warning
   check:
     engine: parity
-    names: {class: "{Dir}State", of: attributes}
-    entries: {beside: true, exclude: [ports, models, infra]}
+    names: {class: "{Stem}State", of: attributes}
+    entries: {stem: true, exclude: [ports, models, infra]}
     relation: names-in-entries
   fix: {safety: none, reason: "a ghost branch is a module not yet written or a name gone stale, and only its author knows which"}
   cases:
     valid:
       - files:
-          src/pkg/logic/ports/state.py: "from typing import Protocol\n\n\nclass StatePort(Protocol): ...\n"
-          src/pkg/logic/ports/agents.py: "from typing import Protocol\n\n\nclass AgentPort(Protocol): ...\n"
-      - files:
-          src/pkg/engines/state.py: "class EnginesState:\n    cache: CacheEngine\n    lock: LockEngine\n"
+          src/pkg/state/engines.py: "class EnginesState:\n    cache: CacheEngine\n    lock: LockEngine\n"
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
           src/pkg/engines/lock.py: "class LockEngine: ...\n"
           src/pkg/engines/helper.py: "x = 1\n"
       - files:
-          src/pkg/engines/state.py: "class EnginesState:\n    agents: AgentsState\n"
-          src/pkg/engines/agents/ocr.py: "class OCRAgent: ...\n"
-          src/pkg/engines/ports.py: "class EnginePort: ...\n"
+          src/pkg/state/logic.py: "class LogicState:\n    memory: MemoryState\n"
+          src/pkg/logic/memory/archive/find.py: "class FindRunner: ...\n"
       - files:
-          src/pkg/logic/graphs/state.py: "class GraphsState:\n    run: Runner\n"
-          src/pkg/logic/graphs/run.py: "class Runner: ...\n"
-          src/pkg/logic/graphs/models.py: "class Spec: ...\n"
-      - files:
-          src/pkg/engines/state.py: "class EnginesState:\n    cache: CacheEngine\n\n\nclass CacheState:\n    ghost: int\n"
-          src/pkg/engines/cache.py: "class CacheEngine: ...\n"
-      - files:
-          src/pkg/infra/state.py: "class State:\n    ghost: int\n"
-          src/pkg/api/state.py: "class AppState:\n    ghost: int\n"
-          src/pkg/providers/state.py: "class ProvidersState:\n    store: StoreState\n"
-          src/pkg/logic/infra/state.py: "class LogicState:\n    served: int\n"
-      - files:
-          src/pkg/mcp/state.py: "class MCPState:\n    server: Server\n"
-          src/pkg/mcp/server.py: "class Server: ...\n"
-      - files:
-          src/pkg/processors/state.py: "from findrlib.processors.document import DocumentProcessor\n\n\nclass ProcessorsState:\n    doc: DocumentProcessor\n    scan: ScanProcessor\n"
+          src/pkg/state/processors.py: "from findrlib.processors.document import DocumentProcessor\n\n\nclass ProcessorsState:\n    doc: DocumentProcessor\n    scan: ScanProcessor\n"
           src/pkg/processors/scan.py: "class ScanProcessor: ...\n"
       - files:
-          src/pkg/providers/drivers/state.py: "import findrlib.providers.drivers.archive\n\n\nclass DriversState:\n    archive: findrlib.providers.drivers.archive.ArchiveDriver | None\n"
+          src/pkg/state/engines.py: "class EnginesState:\n    cache: CacheEngine\n\n\nclass CacheState:\n    ghost: int\n"
+          src/pkg/engines/cache.py: "class CacheEngine: ...\n"
     invalid:
       - files:
-          src/pkg/processors/state.py: "from pkg.processors.ghost import GhostProcessor\n\n\nclass ProcessorsState:\n    ghost: GhostProcessor\n"
+          src/pkg/state/processors.py: "from pkg.processors.ghost import GhostProcessor\n\n\nclass ProcessorsState:\n    ghost: GhostProcessor\n"
+          src/pkg/processors/scan.py: "class ScanProcessor: ...\n"
       - files:
-          src/pkg/engines/state.py: "class EnginesState:\n    cache: CacheEngine\n    lock: LockEngine\n"
-          src/pkg/engines/cache.py: "class CacheEngine: ...\n"
-      - files:
-          src/pkg/engines/state.py: "class EnginesState:\n    models: int\n"
+          src/pkg/state/engines.py: "class EnginesState:\n    models: int\n"
           src/pkg/engines/models.py: "class Spec: ...\n"
       - files:
-          src/pkg/logic/graphs/state.py: "class GraphsState:\n    run: Runner\n    ghost: Ghost\n"
-          src/pkg/logic/graphs/run.py: "class Runner: ...\n"
+          src/pkg/state/logic.py: "class LogicState:\n    memory: MemoryState\n    ghost: Ghost\n"
+          src/pkg/logic/memory/find.py: "class FindRunner: ...\n"
       - files:
-          src/pkg/engines/state.py: "def build() -> None: ...\n"
+          src/pkg/state/engines.py: "def build() -> None: ...\n"
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
+      - files:
+          src/pkg/state/engines.py: "class EnginesState:\n    cache: CacheEngine\n"
+
+- id: ost.state-mirrors-providers
+  message: "the providers branch is cut by category of service, as the ports are: each attribute of `ProvidersState` in `state/providers.py` is a category of `ports/providers/<category>.py`, never a nature (`drivers`, `adapters`) nor a ghost; a provider's nature is its `ProviderSpec`, so swapping a driver for an adapter moves no branch; an attribute typed by a class imported from outside the package is lent, and owes no category"
+  tags: {law: "22", set: OST, principle: Rooted}
+  scope:
+    include: ["src/*/state/providers.py"]
+  severity: warning
+  check:
+    engine: parity
+    names: {class: ProvidersState, of: attributes}
+    entries: {glob: "src/*/ports/providers/*.py", exclude: [base]}
+    relation: names-in-entries
+  fix: {safety: none, reason: "a ghost branch is a category not yet declared or a name gone stale, and only its author knows which"}
+  cases:
+    valid:
+      - files:
+          src/pkg/state/providers.py: "class ProvidersState:\n    store: StoreProvider\n    speech: SpeechProvider\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+          src/pkg/ports/providers/speech.py: "class TranscribePort: ...\n"
+          src/pkg/ports/providers/base.py: "class Provider: ...\n"
+      - files:
+          src/pkg/state/providers.py: "from findrlib.providers.drivers.archive import ArchiveDriver\n\n\nclass ProvidersState:\n    archive: ArchiveDriver | None\n    store: StoreProvider\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+    invalid:
+      - files:
+          src/pkg/state/providers.py: "class ProvidersState:\n    drivers: DriversState\n    store: StoreProvider\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+      - files:
+          src/pkg/state/providers.py: "class ProvidersState:\n    ghost: GhostProvider\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+
+- id: ost.state-mirrors-process
+  message: "the process state holds one branch per layer: each attribute of `ProcessState` in `state/process.py` is another module of `state/`, never a ghost; `api` is the door's framework state, not a layer branch, and `process` is not its own branch"
+  tags: {law: "22", set: OST, principle: Rooted}
+  scope:
+    include: ["src/*/state/process.py"]
+  severity: warning
+  check:
+    engine: parity
+    names: {class: ProcessState, of: attributes}
+    entries: {beside: true, exclude: [api]}
+    relation: names-in-entries
+  fix: {safety: none, reason: "a ghost branch is a layer whose state module is not yet written or a name gone stale, and only its author knows which"}
+  cases:
+    valid:
+      - files:
+          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n    logic: Branch[LogicState]\n"
+          src/pkg/state/engines.py: "class EnginesState: ...\n"
+          src/pkg/state/logic.py: "class LogicState: ...\n"
+      - files:
+          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n"
+          src/pkg/state/engines.py: "class EnginesState: ...\n"
+          src/pkg/state/api.py: "class AppState: ...\n"
+    invalid:
+      - files:
+          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n    api: Branch[AppState]\n"
+          src/pkg/state/engines.py: "class EnginesState: ...\n"
+          src/pkg/state/api.py: "class AppState: ...\n"
+      - files:
+          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n    ghost: Branch[GhostState]\n"
+          src/pkg/state/engines.py: "class EnginesState: ...\n"
+      - files:
+          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n    providers: Branch[ProvidersState]\n"
+          src/pkg/state/engines.py: "class EnginesState: ...\n"
 
 - id: ost.tests-mirror-src
   message: "the tests mirror the source tree: a unit or integration test lives where its module does, `tests/<tier>/<pkg>/a/test_b.py` for `src/<pkg>/a/b.py`, its stem the module's own — `test_b_extra.py` names no module, its scenarios are tests of `test_b.py` (a project allows the exceptions in `[tool.law.profiles.test] exempt = [...]`; a parity or gate test, `test_parity`, `test_dead`, `test_categories`, `test_purity`, `test_contract`, `test_imports`, mirrors nothing)"

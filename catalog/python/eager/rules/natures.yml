@@ -818,6 +818,38 @@
           src/pkg/providers/drivers/store/postgres.py: "from pkg.engines.background.models import Task\n"
           src/pkg/engines/background/models.py: "class Task: ...\n"
 
+- id: natures.models-floor
+  message: "`models/` is the floor every layer reads, values only: a model imports nothing of `state/`, `engines/`, `processors/`, `providers/`, `ports/`, `logic/`, `systems/` or the doors — a state branch names concretions and lives in `state/<layer>.py`, a port's values stay values"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  scope:
+    include: ["src/**/*.py"]
+  severity: error
+  check:
+    engine: graph
+    aspect: edge
+    importers: ["src/*/models/**"]
+    targets: ["src/*/state/**", "src/*/engines/**", "src/*/processors/**", "src/*/providers/**", "src/*/ports/**", "src/*/logic/**", "src/*/systems/**", "src/*/api/**", "src/*/cli/**", "src/*/mcp/**", "src/*/worker/**"]
+  fix: {safety: none, reason: "whether the value moves to the layer that names it, or the concretion it names is handed in through a port, is the author's to say"}
+  cases:
+    valid:
+      - files:
+          src/pkg/models/processors.py: "from pkg.models.shared.task import Task\n"
+          src/pkg/models/shared/task.py: "class Task: ...\n"
+      - files:
+          src/pkg/state/engines.py: "from pkg.engines.cache import CacheEngine\n"
+          src/pkg/engines/cache.py: "from pkg.models.shared.task import Task\n"
+          src/pkg/models/shared/task.py: "class Task: ...\n"
+    invalid:
+      - files:
+          src/pkg/models/engines.py: "from pkg.engines.cache import CacheEngine\n"
+          src/pkg/engines/cache.py: "class CacheEngine: ...\n"
+      - files:
+          src/pkg/models/shared/task.py: "from pkg.state.engines import EnginesState\n"
+          src/pkg/state/engines.py: "class EnginesState: ...\n"
+      - files:
+          src/pkg/models/providers/store.py: "from pkg.ports.providers.store import DatabasePort\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+
 - id: natures.one-composition-root
   message: "only the composition root names a concretion: a driver or an adapter is imported by the lifespan, an entrypoint or the dependency chain, and everything else is handed it through its port"
   tags: {law: "23", set: NATURES, principle: Rooted}
@@ -895,7 +927,7 @@
         code: "class MaskProcessor:\n    def run(self, data: str) -> str: ...\n"
 
 - id: natures.layer-root
-  message: "a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each: models, enums and nodes sit elsewhere, a state branch another layer reads and what its entities share in `models/<layer>.py`, what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`"
+  message: "a layer's root holds only its entities, `<layer>/<name>.py`, one `<Name><Kind>(<KindPort>)` each: models, enums and nodes sit elsewhere, what its entities share in `models/<layer>.py` (values only: the state branch is `state/<layer>.py`), what one entity names beside it in its package (`<layer>/<name>/models.py`), a pure function in `ops/`"
   tags: {law: "1", set: OST, principle: Rooted}
   severity: error
   check:
@@ -910,7 +942,8 @@
           src/pkg/processors/catalog.py: "class CatalogProcessor: ...\n"
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
           src/pkg/providers/drivers/database/models.py: "class Row: ...\n"
-          src/pkg/models/processors.py: "class ProcessorsState: ...\n"
+          src/pkg/models/processors.py: "class ScanResult: ...\n"
+          src/pkg/state/processors.py: "class ProcessorsState: ...\n"
     invalid:
       - files:
           src/pkg/processors/models.py: "class PIIKind: ...\n"
@@ -1233,7 +1266,7 @@
           src/pkg/processors/scan/models.py: "\"\"\"Scan models.\"\"\"\n\nfrom dataclasses import dataclass\nfrom enum import StrEnum\n\n\n##### ENUMS #####\n\nclass Mode(StrEnum):\n    A = \"a\"\n\n\n##### MODELS #####\n\n@dataclass\nclass Result:\n    mode: Mode\n"
 
 - id: natures.models-layer
-  message: "the first level of `models/` is a layer's own, `models/<layer>.py` or `models/<layer>/` (providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, and those the project adds in `[tool.law.profiles.model] categories`), or `shared/` — a port's values live under the layer it serves (`models/providers/<category>.py`), never `models/ports/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure"
+  message: "the first level of `models/` is a layer's own values, `models/<layer>.py` or `models/<layer>/` (never a state branch: that is `state/<layer>.py`; providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, and those the project adds in `[tool.law.profiles.model] categories`), or `shared/` — a port's values live under the layer it serves (`models/providers/<category>.py`), never `models/ports/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure"
   tags: {law: "1", set: [OST, KATOPTRON], principle: Rooted}
   severity: error
   check:
@@ -1245,9 +1278,9 @@
   cases:
     valid:
       - files:
-          src/pkg/models/processors.py: "class ProcessorsState: ...\n"
+          src/pkg/models/processors.py: "class ScanResult: ...\n"
           src/pkg/models/shared/catalog.py: "class Edition: ...\n"
-          src/pkg/models/logic/tools.py: "class ToolsState: ...\n"
+          src/pkg/models/logic/tools.py: "class ToolSpec: ...\n"
     invalid:
       - files:
           src/pkg/models/edition.py: "class Edition: ...\n"
@@ -1988,7 +2021,7 @@
           src/pkg/ports/shared/value.py: "class ValuePort: ...\n"
 
 - id: natures.src-layer
-  message: "the first level of `src/<pkg>/` is the house's layers — providers, engines, processors, ports, models, infra, ops, logic — the doors of its software category — api, cli, worker (a queue consumer), mcp (an MCP server) — and `main.py`, the root; anything else is a layer nobody declared: add it in `[tool.law.profiles.layer] categories` only by a recorded decision (tach holds every layer that imports; this catches the one that imports nothing)"
+  message: "the first level of `src/<pkg>/` is the house's layers — providers, engines, processors, ports, models, state, infra, ops, logic — the doors of its software category — api, cli, worker (a queue consumer), mcp (an MCP server) — and `main.py`, the root; anything else is a layer nobody declared: add it in `[tool.law.profiles.layer] categories` only by a recorded decision (tach holds every layer that imports; this catches the one that imports nothing)"
   tags: {law: "23", set: NATURES, principle: Rooted}
   severity: error
   check:
@@ -2585,26 +2618,26 @@
         code: "class Door: ...\n\n\ndef main() -> None: ...\n"
 
 - id: natures.state-pure
-  message: "a layer's state branch lives in `models/<layer>.py`, never in `<layer>/state.py`: the state is one tree typed by ports under `models/`, where every layer reads it and the module tree, the attribute chain and the construction order stay one hierarchy"
+  message: "a layer's state branch lives in `state/<layer>.py`, never in `<layer>/state.py` (`infra/state.py` is the node `State`, the one exception) and never in `models/`: `models/` is the floor every layer reads and a branch names concretions, the top of the graph; `state/` stands at the composition root, one module per branch and `state/process.py` the root"
   tags: {law: "22", set: NATURES, principle: Rooted}
-  scope:
-    exclude: ["src/*/models/**"]
   severity: error
   check:
     engine: tree
-    dirs: ["src/*/*"]
+    dirs: ["src/*/providers", "src/*/engines", "src/*/processors", "src/*/ports", "src/*/ops", "src/*/logic", "src/*/systems", "src/*/api", "src/*/cli", "src/*/worker", "src/*/mcp", "src/*/models", "src/*/models/**"]
     deny: ["state.py"]
-  fix: {safety: none, reason: "the branch moves to models/<layer>.py and every importer follows; whether it splits first is the author's to say"}
+  fix: {safety: none, reason: "the branch moves to state/<layer>.py and every importer follows; whether it splits first is the author's to say"}
   cases:
     valid:
       - files:
-          src/pkg/models/api.py: "class ApiState: ...\n"
-          src/pkg/api/app.py: "from pkg.models.api import ApiState\n"
+          src/pkg/state/api.py: "class ApiState: ...\n"
+          src/pkg/api/app.py: "from pkg.state.api import ApiState\n"
       - files:
-          src/pkg/models/logic.py: "class LogicState: ...\n"
+          src/pkg/state/logic.py: "class LogicState: ...\n"
           src/pkg/logic/ports/state.py: "from typing import Protocol\n\n\nclass StatePort(Protocol): ...\n"
       - files:
           src/pkg/logic/state/channels.py: "class Channel: ...\n"
+      - files:
+          src/pkg/infra/state.py: "class State: ...\n"
     invalid:
       - files:
           src/pkg/api/state.py: "class AppState: ...\n"
@@ -2612,8 +2645,12 @@
           src/pkg/logic/state.py: "class LogicState: ...\n"
           src/pkg/api/lifespan.py: "from pkg.logic.state import LogicState\n"
       - files:
-          src/pkg/infra/state.py: "class InfraState: ...\n"
-          src/pkg/api/app.py: "from pkg.infra.state import InfraState\n"
+          src/pkg/engines/state.py: "class EnginesState: ...\n"
+          src/pkg/api/app.py: "from pkg.engines.state import EnginesState\n"
+      - files:
+          src/pkg/models/logic/state.py: "class LogicState: ...\n"
+      - files:
+          src/pkg/models/state.py: "class State: ...\n"
 
 - id: natures.infra-root
   message: "`infra/` is a closed set of cross-cutting modules — config/, errors.py, claw.py, context.py, logger.py, opened.py, retry.py, settings.py, and those the project adds in `[tool.law.profiles.infra] categories`; anything else belongs to a layer, or is a new piece declared first"

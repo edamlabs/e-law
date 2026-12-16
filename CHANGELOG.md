@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-16
+
+State branches get their own layer, `state/`, and `models/` becomes the floor, values only.
+
+### Changed
+
+- `state/` layer law (0.12.1): state branches live in `src/<pkg>/state/<layer>.py`, the root in `state/process.py`; `models/` is the floor, values only.
+- Engine `parity`: `entries: {stem: true, exclude: [...]}` judges `src/<pkg>/state/<layer>.py` against the twin directory `src/<pkg>/<layer>/` named by the file's stem; exclusive with `beside`/`glob`/`mirror` in serde and in the JSON schema. Evidence: four tests in `crates/law-cli/tests/parity_engine.rs` (valid, ghost, exclude, missing twin) and the serde/schema agreement cases in `crates/law-config/tests/parity.rs`.
+- eager catalog added: `natures.models-floor` (graph, edge: `models/` imports nothing of state, engines, processors, providers, ports, logic, systems, doors), `ost.state-mirrors-layer` (stem), `ost.state-mirrors-providers` (glob `src/*/ports/providers/*.py`, lent attributes exempt), `ost.state-mirrors-process` (beside, `api` excluded).
+- eager catalog retired: `ost.model-state-mirrors-tree`, `ost.state-mirrors-tree`. Rewritten: `natures.state-pure` (now also denies `models/**/state.py`), messages of `natures.layer-root`, `natures.models-layer`, `natures.src-layer`; layer profile gains the category `state`.
+- Evidence: `law test --catalog eager`: 249 rules, 1295 cases, 0 failed; `law check` on itself passes; `cases` goldens re-blessed only for the three reworded messages.
+- `natures.state-pure` no longer scans `infra/`: `infra/state.py` is the node `State` and stays allowed (its dirs are the named layers plus `models`); valid case added.
+
 ## [0.12.0] - 2026-12-15
 
 Every entity a project holds is declared, and the declaration is signed.
