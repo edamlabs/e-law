@@ -61,17 +61,22 @@ pub struct Entered {
     /// `src/<pkg>/models/<layer>/<path>/state.py` is judged against `src/<pkg>/<layer>/<path>/`.
     #[serde(default)]
     pub mirror: bool,
+    /// The modules and packages of `src/<pkg>/<stem>/`, `<stem>` the declaring file's own stem.
+    #[serde(default)]
+    pub stem: bool,
     /// The entry names left out: stems, a package by its folder name.
     #[serde(default)]
     pub exclude: Vec<String>,
 }
 
-/// What the names are compared with: the modules beside the declaring file, or the files of a glob; some left out.
+/// What the names are compared with: the modules beside the declaring file, the files of a glob, or the layer its stem
+/// names; some left out.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "Entered")]
 #[schemars(extend("oneOf" = [
-    {"required": ["beside"], "properties": {"beside": {"const": true}}, "not": {"required": ["glob"]}},
-    {"required": ["glob"], "properties": {"beside": {"const": false}, "glob": {"type": "string"}}},
+    {"required": ["beside"], "properties": {"beside": {"const": true}, "stem": {"const": false}}, "not": {"required": ["glob"]}},
+    {"required": ["glob"], "properties": {"beside": {"const": false}, "glob": {"type": "string"}, "stem": {"const": false}}},
+    {"required": ["stem"], "properties": {"stem": {"const": true}}, "not": {"anyOf": [{"required": ["beside"]}, {"required": ["glob"]}, {"required": ["mirror"]}]}},
 ]))]
 pub struct Entries {
     /// The modules and packages in the declaring file's own directory.
@@ -83,6 +88,9 @@ pub struct Entries {
     /// With `beside`, the directory the declaring file's `models/` path mirrors stands for its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mirror: bool,
+    /// The modules and packages of `src/<pkg>/<stem>/`, `<stem>` the declaring file's own stem, `<pkg>` its package.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stem: bool,
     /// The entry names left out: stems, a package by its folder name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
@@ -233,27 +241,44 @@ impl TryFrom<Entered> for Entries {
                 beside: true,
                 glob: None,
                 mirror,
+                stem: false,
                 exclude,
             } => Ok(Self {
                 beside: true,
                 glob: None,
                 mirror,
+                stem: false,
                 exclude,
             }),
             Entered {
                 beside: false,
                 glob: Some(glob),
                 mirror: false,
+                stem: false,
                 exclude,
             } => Ok(Self {
                 beside: false,
                 glob: Some(glob),
                 mirror: false,
+                stem: false,
+                exclude,
+            }),
+            Entered {
+                beside: false,
+                glob: None,
+                mirror: false,
+                stem: true,
+                exclude,
+            } => Ok(Self {
+                beside: false,
+                glob: None,
+                mirror: false,
+                stem: true,
                 exclude,
             }),
             Entered { .. } => Err(Invalid::new(
                 Refusal::BadEntries,
-                "entries set `beside: true` or a `glob`, one and not both; `mirror` only with `beside`",
+                "entries set `beside: true`, a `glob` or `stem: true`, one of them; `mirror` only with `beside`",
             )),
         }
     }

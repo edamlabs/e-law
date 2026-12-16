@@ -194,8 +194,8 @@ features:
   - id: engine.parity
     title: "the state tree's attributes stand for the modules beside them, checked statically"
     description: >-
-      `ost.state-mirrors-tree` (engine `parity`) reports a class attribute or enum member that names no module beside
-      it; booting the lifespans and catching one object held at two paths stays the project's own `test_parity.py`
+      `ost.state-mirrors-layer` (engine `parity`) reports a class attribute or enum member that names no module of the layer it stands for;
+      booting the lifespans and catching one object held at two paths stays the project's own `test_parity.py`
       (`crates/law-cli/tests/parity_engine.rs`).
     kind: feature
     since: unknown

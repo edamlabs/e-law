@@ -63,7 +63,7 @@
 - kind: layer
   home: ["src/*/*.py", "src/*/*/**/*.py"]
   thresholds: {lines: 500}
-  categories: [providers, engines, processors, ports, models, infra, ops, logic, api, cli, worker, mcp, main]
+  categories: [providers, engines, processors, ports, models, state, infra, ops, logic, api, cli, worker, mcp, main]
 
 - kind: infra
   home: ["src/*/infra/**/*.py"]

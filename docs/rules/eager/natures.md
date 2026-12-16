@@ -1447,6 +1447,72 @@ layers look only down: `ports/` and `providers/` stand under engines, processors
     ```
 
 
+### `natures.models-floor`
+
+`models/` is the floor every layer reads, values only: a model imports nothing of `state/`, `engines/`, `processors/`, `providers/`, `ports/`, `logic/`, `systems/` or the doors — a state branch names concretions and lives in `state/<layer>.py`, a port's values stay values
+
+| | |
+|---|---|
+| Law | 23 · Rooted |
+| Sets | NATURES |
+| Severity | `error` |
+| Engine | `graph` |
+| Fix | none — whether the value moves to the layer that names it, or the concretion it names is handed in through a port, is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```python title="src/pkg/models/processors.py"
+    from pkg.models.shared.task import Task
+    ```
+
+    ```python title="src/pkg/models/shared/task.py"
+    class Task: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/engines/cache.py"
+    from pkg.models.shared.task import Task
+    ```
+
+    ```python title="src/pkg/models/shared/task.py"
+    class Task: ...
+    ```
+
+    ```python title="src/pkg/state/engines.py"
+    from pkg.engines.cache import CacheEngine
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```python title="src/pkg/engines/cache.py"
+    class CacheEngine: ...
+    ```
+
+    ```python title="src/pkg/models/engines.py"
+    from pkg.engines.cache import CacheEngine
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/models/shared/task.py"
+    from pkg.state.engines import EnginesState
+    ```
+
+    ```python title="src/pkg/state/engines.py"
+    class EnginesState: ...
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/models/providers/store.py"
+    from pkg.ports.providers.store import DatabasePort
+    ```
+
+    ```python title="src/pkg/ports/providers/store.py"
+    class DatabasePort: ...
+    ```
+
+
 ### `natures.no-banned-third-party`
 
 a package the house refuses is never imported: configuration is read by `pydantic-settings` at the composition root, never by `python-dotenv` or `dynaconf`
@@ -2402,7 +2468,7 @@ a module imports another only through what that module's interface exposes
 
 ### `natures.src-layer`
 
-the first level of `src/<pkg>/` is the house's layers — providers, engines, processors, ports, models, infra, ops, logic — the doors of its software category — api, cli, worker (a queue consumer), mcp (an MCP server) — and `main.py`, the root; anything else is a layer nobody declared: add it in `[tool.law.profiles.layer] categories` only by a recorded decision (tach holds every layer that imports; this catches the one that imports nothing)
+the first level of `src/<pkg>/` is the house's layers — providers, engines, processors, ports, models, state, infra, ops, logic — the doors of its software category — api, cli, worker (a queue consumer), mcp (an MCP server) — and `main.py`, the root; anything else is a layer nobody declared: add it in `[tool.law.profiles.layer] categories` only by a recorded decision (tach holds every layer that imports; this catches the one that imports nothing)
 
 | | |
 |---|---|
@@ -2459,7 +2525,7 @@ the first level of `src/<pkg>/` is the house's layers — providers, engines, pr
 
 ### `natures.state-pure`
 
-a layer's state branch lives in `models/<layer>.py`, never in `<layer>/state.py`: the state is one tree typed by ports under `models/`, where every layer reads it and the module tree, the attribute chain and the construction order stay one hierarchy
+a layer's state branch lives in `state/<layer>.py`, never in `<layer>/state.py` and never in `models/`: `models/` is the floor every layer reads and a branch names concretions, the top of the graph; `state/` stands at the composition root, one module per branch and `state/process.py` the root
 
 | | |
 |---|---|
@@ -2467,16 +2533,16 @@ a layer's state branch lives in `models/<layer>.py`, never in `<layer>/state.py`
 | Sets | NATURES |
 | Severity | `error` |
 | Engine | `tree` |
-| Fix | none — the branch moves to models/<layer>.py and every importer follows; whether it splits first is the author's to say |
+| Fix | none — the branch moves to state/<layer>.py and every importer follows; whether it splits first is the author's to say |
 
 === "Passes"
 
     **Case 1**
     ```python title="src/pkg/api/app.py"
-    from pkg.models.api import ApiState
+    from pkg.state.api import ApiState
     ```
 
-    ```python title="src/pkg/models/api.py"
+    ```python title="src/pkg/state/api.py"
     class ApiState: ...
     ```
 
@@ -2488,7 +2554,7 @@ a layer's state branch lives in `models/<layer>.py`, never in `<layer>/state.py`
     class StatePort(Protocol): ...
     ```
 
-    ```python title="src/pkg/models/logic.py"
+    ```python title="src/pkg/state/logic.py"
     class LogicState: ...
     ```
 
@@ -2520,6 +2586,11 @@ a layer's state branch lives in `models/<layer>.py`, never in `<layer>/state.py`
 
     ```python title="src/pkg/infra/state.py"
     class InfraState: ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/models/logic/state.py"
+    class LogicState: ...
     ```
 
 

@@ -51,6 +51,19 @@ fn parity_spec_schema_and_serde_agree_on_each_check() -> Outcome {
             "glob with exclude",
             with(|p| p.1 = json!({"glob": "a/*.md", "exclude": ["x"]})),
         ),
+        ("stem", with(|p| p.1 = json!({"stem": true}))),
+        (
+            "stem with exclude",
+            with(|p| p.1 = json!({"stem": true, "exclude": ["ports"]})),
+        ),
+        ("stem false alone", with(|p| p.1 = json!({"stem": false}))),
+        ("stem and beside", with(|p| p.1 = json!({"stem": true, "beside": true}))),
+        ("stem and glob", with(|p| p.1 = json!({"stem": true, "glob": "a/*.md"}))),
+        (
+            "stem and mirror",
+            with(|p| p.1 = json!({"stem": true, "beside": true, "mirror": true})),
+        ),
+        ("stem not a bool", with(|p| p.1 = json!({"stem": "yes"}))),
         ("names-in-entries", with(|p| p.2 = json!("names-in-entries"))),
         ("entries-in-names", with(|p| p.2 = json!("entries-in-names"))),
         ("neither source", with(|p| p.1 = json!({"exclude": ["state"]}))),
@@ -149,11 +162,14 @@ fn parity_spec_serialises_without_its_defaults() -> Outcome {
 }
 
 #[test]
-fn parity_entries_refuse_neither_and_both_sources_with_their_code() {
+fn parity_entries_refuse_none_and_several_sources_with_their_code() {
     for entries in [
         json!({}),
         json!({"beside": false}),
         json!({"beside": true, "glob": "a/*"}),
+        json!({"stem": true, "beside": true}),
+        json!({"stem": true, "glob": "a/*"}),
+        json!({"stem": true, "mirror": true}),
     ] {
         let error = serde_json::from_value::<Entries>(entries.clone())
             .err()

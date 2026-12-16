@@ -17,6 +17,7 @@ const DUNDER: &str = "__";
 const INIT: &str = "__init__";
 const BESIDE: &str = "module beside it";
 const MIRRORED: &str = "module of the tree it mirrors";
+const STEMMED: &str = "module of the layer it stands for";
 const MODELS: &str = "models";
 
 /// A `parity` rule with its scope: the files that declare names.
@@ -61,6 +62,15 @@ impl ParityRule {
             .collect()
     }
 
+    /// The directory a file `src/<pkg>/<dir>/<stem>.py` stands for: `src/<pkg>/<stem>/`.
+    fn layer(path: &Path) -> PathBuf {
+        path.components()
+            .take(2)
+            .map(std::path::Component::as_os_str)
+            .chain(std::iter::once(path.file_stem().unwrap_or_default()))
+            .collect()
+    }
+
     fn named(dir: &Path, path: &Path, files: &[PathBuf], own: bool) -> BTreeSet<String> {
         let own = own.then(|| path.file_stem()).flatten();
         files
@@ -89,6 +99,10 @@ impl ParityRule {
                 .filter(|file| glob.matches(file))
                 .filter_map(|file| file.file_stem().and_then(|stem| stem.to_str()).map(str::to_owned))
                 .collect(),
+            None if spec.stem => {
+                let dir = Self::layer(path);
+                Self::named(&dir, path, &listing.files(&dir, faults), false)
+            }
             None if spec.mirror => {
                 let dir = Self::mirrored(path);
                 Self::named(&dir, path, &listing.files(&dir, faults), false)
@@ -146,7 +160,14 @@ impl ParityRule {
         let names = self.names(outline, class);
         let held: BTreeSet<String> = names.iter().map(|(name, _)| self.key(name)).collect();
         let target = self.spec.entries.glob.as_ref().map_or_else(
-            || if self.spec.entries.mirror { MIRRORED } else { BESIDE }.to_owned(),
+            || {
+                match (self.spec.entries.stem, self.spec.entries.mirror) {
+                    (true, _) => STEMMED,
+                    (false, true) => MIRRORED,
+                    (false, false) => BESIDE,
+                }
+                .to_owned()
+            },
             |glob| format!("file of {}", glob.as_str()),
         );
         if relation.names() {

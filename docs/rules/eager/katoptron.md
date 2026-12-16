@@ -279,7 +279,7 @@ what one entity alone reads never sits in `models/`: a layer's model that only i
 
 ### `natures.models-layer`
 
-the first level of `models/` is a layer's own, `models/<layer>.py` or `models/<layer>/` (providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, and those the project adds in `[tool.law.profiles.model] categories`), or `shared/` — a port's values live under the layer it serves (`models/providers/<category>.py`), never `models/ports/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure
+the first level of `models/` is a layer's own values, `models/<layer>.py` or `models/<layer>/` (never a state branch: that is `state/<layer>.py`; providers, engines, processors, infra, ops, logic, api, cli, worker, mcp, and those the project adds in `[tool.law.profiles.model] categories`), or `shared/` — a port's values live under the layer it serves (`models/providers/<category>.py`), never `models/ports/`; a model more than one major entity reads goes to `models/shared/<name>.py`, named for the entity the layers have in common, and a folder `shared/<name>/` only past the measure
 
 | | |
 |---|---|
@@ -292,11 +292,11 @@ the first level of `models/` is a layer's own, `models/<layer>.py` or `models/<l
 === "Passes"
 
     ```python title="src/pkg/models/logic/tools.py"
-    class ToolsState: ...
+    class ToolSpec: ...
     ```
 
     ```python title="src/pkg/models/processors.py"
-    class ProcessorsState: ...
+    class ScanResult: ...
     ```
 
     ```python title="src/pkg/models/shared/catalog.py"
@@ -623,69 +623,6 @@ a model in `models/shared/`, each module alone (a package of it is no unit), is 
     **Case 3**
     ```python title="src/pkg/models/shared/catalog.py"
     class Edition: ...
-    ```
-
-
-### `ost.model-state-mirrors-tree`
-
-a layer's state branch in `models/` names only what exists in the tree it mirrors: each attribute of `<Dir>State` in `models/<layer>/<path>/state.py` is a module or a folder of `<layer>/<path>/`, never a ghost branch
-
-| | |
-|---|---|
-| Law | 22 · Rooted |
-| Sets | KATOPTRON, OST |
-| Severity | `warning` |
-| Engine | `parity` |
-| Fix | none — a ghost branch is a module not yet written or a name gone stale, and only its author knows which |
-
-=== "Passes"
-
-    **Case 1**
-    ```python title="src/pkg/logic/memory/archive/find.py"
-    class FindRunner: ...
-    ```
-
-    ```python title="src/pkg/models/logic/memory/state.py"
-    class MemoryState:
-        archive: ArchiveState
-    ```
-
-    **Case 2**
-    ```python title="src/pkg/logic/memory/archive/find.py"
-    class FindRunner: ...
-    ```
-
-    ```python title="src/pkg/logic/memory/archive/ingest.py"
-    class IngestRunner: ...
-    ```
-
-    ```python title="src/pkg/models/logic/memory/archive/state.py"
-    class ArchiveState:
-        find: FindRunner
-        ingest: IngestRunner
-    ```
-
-=== "Breaks"
-
-    **Case 1**
-    ```python title="src/pkg/logic/memory/archive/find.py"
-    class FindRunner: ...
-    ```
-
-    ```python title="src/pkg/models/logic/memory/archive/state.py"
-    class ArchiveState:
-        find: FindRunner
-        ghost: GhostRunner
-    ```
-
-    **Case 2**
-    ```python title="src/pkg/models/logic/memory/archive/find.py"
-    class FindRunner: ...
-    ```
-
-    ```python title="src/pkg/models/logic/memory/archive/state.py"
-    class ArchiveState:
-        find: FindRunner
     ```
 
 
