@@ -197,7 +197,8 @@ features:
       `ost.state-mirrors-layer` (engine `parity`) reports a class attribute or enum member that names no module of the layer it stands for;
       an attribute typed by a class of the same file is a sub-branch, its attributes judged against the folder the attribute names, down as far as
       the folders go, and a sub-branch whose every attribute is typed by a class imported from outside the package (a category a dependency provides
-      whole) is lent and owes no module, a mixed or empty one is not;
+      whole) is lent and owes no module, a mixed or empty one is not; a mapping (`Mapping`, `MutableMapping`, `dict`, `MappingProxyType`) is judged by its values alone, its key
+      is an index and never a branch, nested mappings recursing;
       booting the lifespans and catching one object held at two paths stays the project's own `test_parity.py`
       (`crates/law-cli/tests/parity_engine.rs`).
     kind: feature

@@ -5283,7 +5283,7 @@ a module or package is one word: an underscore in a name is a folder that was no
 
 ### `ost.state-mirrors-layer`
 
-a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module; an attribute typed by a class declared in the same file is a sub-branch, which still names a module or a folder of the layer, and whose own attributes are judged the same way against that folder, down as far as the folders go; a sub-branch whose every attribute is lent is itself lent
+a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module; an attribute typed by a class declared in the same file is a sub-branch, which still names a module or a folder of the layer, and whose own attributes are judged the same way against that folder, down as far as the folders go; a sub-branch whose every attribute is lent is itself lent; a mapping (`Mapping`, `MutableMapping`, `dict`, `MappingProxyType`) is judged by its values alone, its key is an index and never a branch, so `Mapping[Graph, Viewer]` is lent when `Viewer` is a dependency's, whatever `Graph` is
 
 | | |
 |---|---|
@@ -5416,9 +5416,65 @@ a layer's state branch names only what exists in the layer it stands for: each a
         sale: SaleRunner
     ```
 
+    **Case 8**
+    ```python title="src/pkg/logic/memory/find.py"
+    class FindRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    from collections.abc import Mapping
+    from findrlib.ports.view import Viewer
+    from pkg.logic.graph import Graph
+
+
+    class LogicState:
+        viewers: Mapping[Graph, Viewer]
+        memory: MemoryState
+    ```
+
+    **Case 9**
+    ```python title="src/pkg/state/logic.py"
+    from collections.abc import Mapping
+    from findrlib.ports.view import Viewer
+    from pkg.logic.graph import Graph
+
+
+    class LogicState:
+        viewers: Mapping[Graph, Mapping[Graph, Viewer]] | None
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/logic/memory/find.py"
+    class FindRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    from collections.abc import Mapping
+    from pkg.logic.graph import Graph, Viewer
+
+
+    class LogicState:
+        viewers: Mapping[Graph, Viewer]
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/memory/find.py"
+    class FindRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    from collections.abc import Mapping
+    from findrlib.ports.view import Viewer
+    from pkg.logic.graph import Graph
+
+
+    class LogicState:
+        viewers: Mapping[Viewer, Graph]
+    ```
+
+    **Case 3**
     ```python title="src/pkg/logic/infra/graph.py"
     class GraphRunner: ...
     ```
@@ -5433,7 +5489,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         ghost: GhostRunner
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/logic/infra/graph.py"
     class GraphRunner: ...
     ```
@@ -5451,7 +5507,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         ghost: GhostRunner
     ```
 
-    **Case 3**
+    **Case 5**
     ```python title="src/pkg/logic/infra/graph.py"
     class GraphRunner: ...
     ```
@@ -5464,7 +5520,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
     class GhostState: ...
     ```
 
-    **Case 4**
+    **Case 6**
     ```python title="src/pkg/logic/infra/graph.py"
     class GraphRunner: ...
     ```
@@ -5478,7 +5534,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         graph: GraphRunner
     ```
 
-    **Case 5**
+    **Case 7**
     ```python title="src/pkg/processors/scan.py"
     class ScanProcessor: ...
     ```
@@ -5491,7 +5547,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         ghost: GhostProcessor
     ```
 
-    **Case 6**
+    **Case 8**
     ```python title="src/pkg/engines/models.py"
     class Spec: ...
     ```
@@ -5501,7 +5557,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         models: int
     ```
 
-    **Case 7**
+    **Case 9**
     ```python title="src/pkg/logic/memory/find.py"
     class FindRunner: ...
     ```
@@ -5512,7 +5568,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         ghost: Ghost
     ```
 
-    **Case 8**
+    **Case 10**
     ```python title="src/pkg/engines/cache.py"
     class CacheEngine: ...
     ```
@@ -5521,7 +5577,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
     def build() -> None: ...
     ```
 
-    **Case 9**
+    **Case 11**
     ```python title="src/pkg/state/engines.py"
     class EnginesState:
         cache: CacheEngine
@@ -5530,7 +5586,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
 
 ### `ost.state-mirrors-process`
 
-the process state holds one branch per layer: each attribute of `ProcessState` in `state/process.py` is another module of `state/`, never a ghost; `api` is the door's framework state, not a layer branch, and `process` is not its own branch
+the process state holds one branch per layer: each attribute of `ProcessState` in `state/process.py` is another module of `state/`, never a ghost, `api` included (`state/api.py` holds the `ApiState` mirroring `api/`; the framework's own state lives in `api/`, never in `state/`); `process` is not its own branch
 
 | | |
 |---|---|
@@ -5559,7 +5615,7 @@ the process state holds one branch per layer: each attribute of `ProcessState` i
 
     **Case 2**
     ```python title="src/pkg/state/api.py"
-    class AppState: ...
+    class ApiState: ...
     ```
 
     ```python title="src/pkg/state/engines.py"
@@ -5569,15 +5625,12 @@ the process state holds one branch per layer: each attribute of `ProcessState` i
     ```python title="src/pkg/state/process.py"
     class ProcessState:
         engines: Branch[EnginesState]
+        api: Branch[ApiState]
     ```
 
 === "Breaks"
 
     **Case 1**
-    ```python title="src/pkg/state/api.py"
-    class AppState: ...
-    ```
-
     ```python title="src/pkg/state/engines.py"
     class EnginesState: ...
     ```
@@ -5585,7 +5638,7 @@ the process state holds one branch per layer: each attribute of `ProcessState` i
     ```python title="src/pkg/state/process.py"
     class ProcessState:
         engines: Branch[EnginesState]
-        api: Branch[AppState]
+        api: Branch[ApiState]
     ```
 
     **Case 2**

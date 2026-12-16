@@ -982,7 +982,7 @@
       - "class P(Protocol):\n    \"\"\"A P.\"\"\"\n\n    def run(self) -> int:\n        return 1\n"
 
 - id: ost.state-mirrors-layer
-  message: "a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module; an attribute typed by a class declared in the same file is a sub-branch, which still names a module or a folder of the layer, and whose own attributes are judged the same way against that folder, down as far as the folders go; a sub-branch whose every attribute is lent is itself lent"
+  message: "a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module; an attribute typed by a class declared in the same file is a sub-branch, which still names a module or a folder of the layer, and whose own attributes are judged the same way against that folder, down as far as the folders go; a sub-branch whose every attribute is lent is itself lent; a mapping (`Mapping`, `MutableMapping`, `dict`, `MappingProxyType`) is judged by its values alone, its key is an index and never a branch, so `Mapping[Graph, Viewer]` is lent when `Viewer` is a dependency's, whatever `Graph` is"
   tags: {law: "22", set: OST, principle: Rooted}
   scope:
     include: ["src/*/state/*.py"]
@@ -1022,7 +1022,18 @@
       - files:
           src/pkg/state/logic.py: "from findrlib.ports.model import ChatPort\n\n\nclass LogicState:\n    infra: InfraState\n\n\nclass InfraState:\n    chat: ChatPort\n    sale: SaleRunner\n"
           src/pkg/logic/infra/sale.py: "class SaleRunner: ...\n"
+      - files:
+          src/pkg/state/logic.py: "from collections.abc import Mapping\nfrom findrlib.ports.view import Viewer\nfrom pkg.logic.graph import Graph\n\n\nclass LogicState:\n    viewers: Mapping[Graph, Viewer]\n    memory: MemoryState\n"
+          src/pkg/logic/memory/find.py: "class FindRunner: ...\n"
+      - files:
+          src/pkg/state/logic.py: "from collections.abc import Mapping\nfrom findrlib.ports.view import Viewer\nfrom pkg.logic.graph import Graph\n\n\nclass LogicState:\n    viewers: Mapping[Graph, Mapping[Graph, Viewer]] | None\n"
     invalid:
+      - files:
+          src/pkg/state/logic.py: "from collections.abc import Mapping\nfrom pkg.logic.graph import Graph, Viewer\n\n\nclass LogicState:\n    viewers: Mapping[Graph, Viewer]\n"
+          src/pkg/logic/memory/find.py: "class FindRunner: ...\n"
+      - files:
+          src/pkg/state/logic.py: "from collections.abc import Mapping\nfrom findrlib.ports.view import Viewer\nfrom pkg.logic.graph import Graph\n\n\nclass LogicState:\n    viewers: Mapping[Viewer, Graph]\n"
+          src/pkg/logic/memory/find.py: "class FindRunner: ...\n"
       - files:
           src/pkg/state/logic.py: "class LogicState:\n    infra: InfraState\n\n\nclass InfraState:\n    graph: GraphRunner\n    ghost: GhostRunner\n"
           src/pkg/logic/infra/graph.py: "class GraphRunner: ...\n"
@@ -1090,7 +1101,7 @@
           src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
 
 - id: ost.state-mirrors-process
-  message: "the process state holds one branch per layer: each attribute of `ProcessState` in `state/process.py` is another module of `state/`, never a ghost; `api` is the door's framework state, not a layer branch, and `process` is not its own branch"
+  message: "the process state holds one branch per layer: each attribute of `ProcessState` in `state/process.py` is another module of `state/`, never a ghost, `api` included (`state/api.py` holds the `ApiState` mirroring `api/`; the framework's own state lives in `api/`, never in `state/`); `process` is not its own branch"
   tags: {law: "22", set: OST, principle: Rooted}
   scope:
     include: ["src/*/state/process.py"]
@@ -1098,7 +1109,7 @@
   check:
     engine: parity
     names: {class: ProcessState, of: attributes}
-    entries: {beside: true, exclude: [api]}
+    entries: {beside: true}
     relation: names-in-entries
   fix: {safety: none, reason: "a ghost branch is a layer whose state module is not yet written or a name gone stale, and only its author knows which"}
   cases:
@@ -1108,14 +1119,13 @@
           src/pkg/state/engines.py: "class EnginesState: ...\n"
           src/pkg/state/logic.py: "class LogicState: ...\n"
       - files:
-          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n"
+          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n    api: Branch[ApiState]\n"
           src/pkg/state/engines.py: "class EnginesState: ...\n"
-          src/pkg/state/api.py: "class AppState: ...\n"
+          src/pkg/state/api.py: "class ApiState: ...\n"
     invalid:
       - files:
-          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n    api: Branch[AppState]\n"
+          src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n    api: Branch[ApiState]\n"
           src/pkg/state/engines.py: "class EnginesState: ...\n"
-          src/pkg/state/api.py: "class AppState: ...\n"
       - files:
           src/pkg/state/process.py: "class ProcessState:\n    engines: Branch[EnginesState]\n    ghost: Branch[GhostState]\n"
           src/pkg/state/engines.py: "class EnginesState: ...\n"

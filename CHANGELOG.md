@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-16
+
+Two gaps in the state-tree mirror rules, found by aivo-agents.
+
+### Fixed
+
+- `parity`: a mapping's key is an index, never a branch. A subscripted `Mapping`, `MutableMapping`, `dict` or `MappingProxyType` (matched by its last dotted segment) is judged for lent-ness by its value arguments alone, nested mappings recursing and `X | None` around it still working; the container name counts as foreign as before. `viewers: Mapping[Graph, Viewer]` with `Graph` the package's own enum and `Viewer` a dependency's is lent; a mapping whose value is the package's own class is not, and a dependency's key lends nothing (`crates/law-cli/tests/parity_engine.rs`: two tests, five invalid shapes).
+- Catalog `eager`, `ost.state-mirrors-process`: `api` is no longer excluded. `state/api.py` holds a real `ApiState` mirroring `api/`, and ProcessState's `api` branch is judged like every layer (a ghost without `state/api.py`); the framework's own state lives in `api/`, never in `state/`. Message and cases updated; `ost.state-mirrors-layer` message and cases state the mapping rule (`eager` proof: 1316 cases, was 1312).
+
 ## [0.13.0] - 2026-12-16
 
 e-law carries no catalog. Each project keeps its own, git-tracked in its repository, and a catalog's edit never needs an e-law release. Breaking.

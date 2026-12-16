@@ -11,15 +11,17 @@ from itertools import groupby
 from pathlib import Path
 from typing import Final
 
+### e-law carries no catalog since 0.13.0: each base is read from its directory, `make docs` running at the repo root.
+BASES: Final[Path] = Path("catalog").resolve()
 CATALOGS: Final[tuple[tuple[str, str, str], ...]] = (("eager", "python", "eager"), ("rust/eager", "rust", "rust-eager"))
 FENCE: Final[str] = "```"
 TABS: Final[tuple[tuple[str, str], ...]] = (("valid", "Passes"), ("invalid", "Breaks"))
 
 
-def rules(law: str, catalog: str) -> list[dict]:
+def rules(law: str, language: str) -> list[dict]:
     """The rules of a catalog, as `law rule --output-format json` gives them."""
     out = subprocess.run(
-        [law, "rule", "--catalog", catalog, "--output-format", "json"],
+        [law, "rule", "--catalog", str(BASES / language / "eager"), "--output-format", "json"],
         check=True,
         capture_output=True,
         text=True,
@@ -103,7 +105,7 @@ def indent(text: str) -> str:
 
 def pages(law: str, catalog: str, language: str) -> dict[str, str]:
     """A catalog's pages by file name: one per set, and the index of them."""
-    found = rules(law, catalog)
+    found = rules(law, language)
     ordered = sorted(found, key=lambda rule: (sets(rule)[0], rule["id"]))
     grouped = {name: list(members) for name, members in groupby(ordered, key=lambda rule: sets(rule)[0])}
     head = [f"# `{catalog}`\n", f"{len(found)} rules over {len(grouped)} sets, every one proved by its cases.\n"]
