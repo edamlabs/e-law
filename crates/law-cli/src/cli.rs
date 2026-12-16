@@ -44,7 +44,7 @@ pub enum Command {
     Hooks(HooksArgs),
     /// The hook a harness runs: `edit` after a tool touched a file, `stop` when the turn ends.
     Hook(HookArgs),
-    /// The catalogs: those installed, one's contents, the configuration's verified.
+    /// The catalogs: those the project tracks, one's contents, the configuration's verified.
     Catalog(CatalogArgs),
     /// Scaffold the exceptions a project owes.
     #[command(subcommand)]
@@ -126,7 +126,7 @@ pub struct TestArgs {
     /// The project and the selection.
     #[command(flatten)]
     pub project: ProjectArgs,
-    /// The catalogues tested, built-in names or directories, replacing the configuration's; no configuration needed.
+    /// The catalogues tested, tracked names (`.law/catalog/<name>/`) or directories, replacing the configuration's; no configuration needed.
     #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the trials are written: text or json.
@@ -142,7 +142,7 @@ pub struct RuleArgs {
     /// The project and the selection.
     #[command(flatten)]
     pub project: ProjectArgs,
-    /// The catalogues read, built-in names or directories, replacing the configuration's; no configuration needed.
+    /// The catalogues read, tracked names (`.law/catalog/<name>/`) or directories, replacing the configuration's; no configuration needed.
     #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the rule is written: text or json.
@@ -230,11 +230,11 @@ pub struct CatalogArgs {
 /// What `law catalog` does.
 #[derive(Debug, Subcommand)]
 pub enum CatalogCommand {
-    /// Every catalog it can load: built-in, and installed in the project's venv or the tool's environment.
+    /// Every catalog the project tracks, in `.law/catalog/`.
     List,
     /// One catalog's contents: its version, rules by set, profiles.
     Show {
-        /// The catalog's name, or a directory.
+        /// The catalog's name (`.law/catalog/<name>/`), or a directory.
         name: String,
     },
     /// The configuration's catalogs, loaded, each with its digest.
@@ -298,7 +298,7 @@ pub struct ProfileArgs {
     /// The project and the selection.
     #[command(flatten)]
     pub project: ProjectArgs,
-    /// The catalogues read, built-in names or directories, replacing the configuration's; no configuration needed.
+    /// The catalogues read, tracked names (`.law/catalog/<name>/`) or directories, replacing the configuration's; no configuration needed.
     #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the profiles are written: text or json.
@@ -325,7 +325,7 @@ pub struct CoverageArgs {
     /// The project and the selection.
     #[command(flatten)]
     pub project: ProjectArgs,
-    /// The catalogues counted, built-in names or directories, replacing the configuration's; no configuration needed.
+    /// The catalogues counted, tracked names (`.law/catalog/<name>/`) or directories, replacing the configuration's; no configuration needed.
     #[arg(long = "catalog", alias = "catalogue")]
     pub catalogues: Vec<Source>,
     /// How the table is written: text, md or json.

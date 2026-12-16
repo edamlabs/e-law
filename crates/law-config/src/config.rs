@@ -16,12 +16,15 @@ pub(crate) const PYPROJECT: &str = "pyproject.toml";
 /// The threshold a GENOS tree's cap is.
 const CAP: &str = "cap";
 
-/// A catalogue to load: a built-in name, or a directory from the project root.
+/// A catalogue to load: a name of the project's tracked catalogs (`.law/catalog/<name>/`), or a directory.
+///
+/// A name is one lowercase word (`findr`) or a language and a word (`rust/eager`); anything else is a path, from the
+/// project root or absolute. A directory that would read as a name takes a `./` or a trailing `/`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum Source {
-    /// A catalogue the tool carries, by name.
-    Builtin(String),
+    /// A catalogue the project tracks, by name.
+    Name(String),
     /// A catalogue directory.
     Dir(PathBuf),
 }
@@ -339,7 +342,7 @@ impl From<String> for Source {
             law_model::Language::ALL.iter().any(|known| known.name() == language) && RuleId::word(name)
         });
         if RuleId::word(&text) || languaged {
-            Self::Builtin(text)
+            Self::Name(text)
         } else {
             Self::Dir(PathBuf::from(text))
         }
@@ -355,7 +358,7 @@ impl From<Source> for String {
 impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Builtin(name) => f.write_str(name),
+            Self::Name(name) => f.write_str(name),
             Self::Dir(dir) => {
                 let text = dir.to_string_lossy();
                 let slash = if RuleId::word(&text) { "/" } else { "" };
@@ -374,7 +377,7 @@ impl JsonSchema for Source {
         json_schema!({
             "type": "string",
             "minLength": 1,
-            "description": "A built-in catalogue's name (one lowercase word), or a directory from the project root.",
+            "description": "A tracked catalog's name (one lowercase word, or a language and a word: `rust/eager`; the directory `.law/catalog/<name>/`), or a directory path.",
         })
     }
 }

@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub(crate) const MANIFEST: &str = "catalog.toml";
 /// The manifest's former name, read when a catalog directory has no `catalog.toml`.
 pub(crate) const LEGACY: &str = "catalogue.toml";
+/// Where a project tracks its catalogs, from its root: a name in `catalog` is a directory below it.
+pub const TRACKED: &str = ".law/catalog";
 /// The directory of a catalogue's rule files.
 pub(crate) const RULES: &str = "rules";
 /// The directory of a catalogue's profile files.

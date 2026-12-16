@@ -1,7 +1,6 @@
 //! The `law` binary: the composition root.
 
 mod asked;
-mod builtin;
 mod catalog;
 mod check;
 mod cli;
@@ -12,7 +11,6 @@ mod exceptions;
 mod exit;
 mod hook;
 mod hooks;
-mod installed;
 mod mirror;
 mod profile;
 mod project;

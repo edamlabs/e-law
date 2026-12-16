@@ -17,9 +17,9 @@ whole project, so the agent fixes the code before it moves on.
 - **One binary, in Rust.** Its own engines read the tree, the code's shape and the import graph, in milliseconds a
   file; ruff, ty and tach run behind it where a rule asks them.
 - **Rules are data.** A catalog is YAML: each rule with its message, its scope, its severity, its fix and the cases that
-  prove it — `law test` runs them. `eager` ships built in; any other installs as a package.
+  prove it — `law test` runs them. e-law ships none: the project tracks its own, in `.law/catalog/`.
 - **Agnostic and open.** Any capability serves deterministic rules for any code; `eager` is one catalog among those a
-  project loads.
+  project tracks.
 
 ## Install
 
@@ -39,7 +39,7 @@ uv add --dev 'e-law[python]'          # or pinned in a project: uv.lock holds it
 # pyproject.toml (or law.toml)
 [tool.law]
 roots = ["src", "tests"]
-catalog = ["eager"]                    # built in, installed, or a directory
+catalog = ["eager"]                    # .law/catalog/eager/ in the project, or a directory path
 ```
 
 ```bash
@@ -81,13 +81,15 @@ law entities init                      # the registry of the entities the projec
 
 ### Catalogs
 
+e-law ships no catalog. A project keeps its own, tracked in git beside its `ruff.toml`, at `.law/catalog/<name>/`: a name
+in `catalog` is that directory. A path (`./vendor/rules`, `rules/`, an absolute one) is read as it stands.
+
 ```bash
-uv tool install 'e-law[python]' --with findr-lib     # a catalog a package declares
 law catalog list | show <name> | verify
 ```
 
-A package ships a catalog under `catalog/<language>/<name>/` and declares it in `[project.entry-points."e_law.catalog"]`.
-→ [docs/guide/catalogs.md](docs/guide/catalogs.md)
+`taxis law sync` lands a project's catalogs where they are read. A catalog's edit is a commit of the project that holds
+it, never a release of e-law. → [docs/guide/catalogs.md](docs/guide/catalogs.md)
 
 ## Engines
 

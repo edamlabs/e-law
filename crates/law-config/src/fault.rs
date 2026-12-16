@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use law_model::{Aspect, Former, Invalid, Kind, Measure, Rooted, RuleId};
 
+use crate::catalogue::TRACKED;
+
 /// What a profile gives no data for, when a `metric` rule needs it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Lacking {
@@ -192,8 +194,11 @@ pub enum Fault {
         /// The set.
         set: String,
     },
-    /// A built-in catalogue name nothing provides.
-    #[error("{}: no built-in catalogue is named `{name}`", path.display())]
+    /// A catalog named in the configuration the project does not track.
+    #[error(
+        "{}: no catalog `{name}`: the project must track it at {TRACKED}/{name}/ (`taxis law sync` lands it)",
+        path.display()
+    )]
     UnknownCatalogue {
         /// The configuration naming it.
         path: PathBuf,

@@ -41,6 +41,8 @@ fixture() {
     : >"$dir/src/pkg/ui/__init__.py"
     : >"$dir/src/pkg/low/__init__.py"
     printf 'roots = ["src"]\ncatalogues = ["%s"]\n' "$catalogue" >"$dir/law.toml"
+    mkdir -p "$dir/.law/catalog"
+    cp -r "$REPO/catalog/python/eager" "$dir/.law/catalog/eager"
     printf 'z = 1\n' >"$dir/src/pkg/ui/view.py"
     printf 'y = 1\n' >"$dir/src/pkg/low/base.py"
     printf 'from pkg.ui import view\n\n\ndef run() -> int:\n    try:\n        return 1\n    finally:\n        return 2\n' \

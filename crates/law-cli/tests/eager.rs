@@ -72,7 +72,7 @@ fn failing(out: &Out, id: &str) -> bool {
 }
 
 #[test]
-fn builtin_eager_has_249_rules_by_engine() -> Outcome {
+fn eager_has_249_rules_by_engine() -> Outcome {
     let all = eager(&Project::new()?)?;
     let by: BTreeMap<&str, usize> = all.iter().fold(BTreeMap::new(), |mut by, rule| {
         *by.entry(engine_of(rule)).or_default() += 1;
@@ -101,7 +101,7 @@ fn builtin_eager_has_249_rules_by_engine() -> Outcome {
 }
 
 #[test]
-fn builtin_eager_profile_rules_follow_the_rulings() -> Outcome {
+fn eager_profile_rules_follow_the_rulings() -> Outcome {
     let all = eager(&Project::new()?)?;
     let profiled: BTreeMap<&str, (&str, &str, Vec<&str>)> = all
         .iter()
@@ -166,7 +166,7 @@ fn builtin_eager_profile_rules_follow_the_rulings() -> Outcome {
 }
 
 #[test]
-fn builtin_eager_ids_are_unique_and_namespaced_by_a_law_set() -> Outcome {
+fn eager_ids_are_unique_and_namespaced_by_a_law_set() -> Outcome {
     let all = eager(&Project::new()?)?;
     let ids: Vec<&str> = all.iter().filter_map(|rule| rule["id"].as_str()).collect();
     let unique: std::collections::BTreeSet<&str> = ids.iter().copied().collect();
@@ -193,7 +193,7 @@ fn builtin_eager_ids_are_unique_and_namespaced_by_a_law_set() -> Outcome {
 }
 
 #[test]
-fn builtin_eager_ost_imports_at_top_is_the_renamed_rule_and_module_level_import_is_ruffs() -> Outcome {
+fn eager_ost_imports_at_top_is_the_renamed_rule_and_module_level_import_is_ruffs() -> Outcome {
     let project = Project::new()?;
     let all = eager(&project)?;
     let by = |id: &str| all.iter().find(|rule| rule["id"] == id);
@@ -209,7 +209,7 @@ fn builtin_eager_ost_imports_at_top_is_the_renamed_rule_and_module_level_import_
 }
 
 #[test]
-fn builtin_eager_members_rules_are_the_two_atomic_ost_rules() -> Outcome {
+fn eager_members_rules_are_the_two_atomic_ost_rules() -> Outcome {
     let all = eager(&Project::new()?)?;
     let members: Vec<(&str, &Value)> = all
         .iter()
@@ -243,7 +243,7 @@ fn builtin_eager_members_rules_are_the_two_atomic_ost_rules() -> Outcome {
 }
 
 #[test]
-fn builtin_eager_symbolon_typed_is_the_one_ty_rule_with_no_rule_name() -> Outcome {
+fn eager_symbolon_typed_is_the_one_ty_rule_with_no_rule_name() -> Outcome {
     let project = Project::new()?;
     let all = eager(&project)?;
     let typed: Vec<&Value> = all.iter().filter(|rule| engine_of(rule) == "ty").collect();
@@ -256,7 +256,7 @@ fn builtin_eager_symbolon_typed_is_the_one_ty_rule_with_no_rule_name() -> Outcom
 }
 
 #[test]
-fn builtin_eager_messages_never_prescribe_a_pragma_or_name_a_project() -> Outcome {
+fn eager_messages_never_prescribe_a_pragma_or_name_a_project() -> Outcome {
     let all = eager(&Project::new()?)?;
     for rule in &all {
         let message = rule["message"].as_str().unwrap_or_default();
@@ -269,7 +269,7 @@ fn builtin_eager_messages_never_prescribe_a_pragma_or_name_a_project() -> Outcom
 }
 
 #[test]
-fn builtin_eager_fixed_messages_say_register_an_exception() -> Outcome {
+fn eager_fixed_messages_say_register_an_exception() -> Outcome {
     let all = eager(&Project::new()?)?;
     for id in ["symbolon.no-object", "symbolon.no-cast", "banks.literalstring-cast"] {
         let rule = all.iter().find(|rule| rule["id"] == id).ok_or(id)?;
@@ -280,7 +280,7 @@ fn builtin_eager_fixed_messages_say_register_an_exception() -> Outcome {
 }
 
 #[test]
-fn builtin_eager_every_ruff_rule_is_a_single_plain_code_with_its_own_cases() -> Outcome {
+fn eager_every_ruff_rule_is_a_single_plain_code_with_its_own_cases() -> Outcome {
     let all = eager(&Project::new()?)?;
     for rule in all.iter().filter(|rule| engine_of(rule) == "ruff") {
         let id = rule["id"].as_str().unwrap_or_default();
@@ -304,7 +304,7 @@ fn builtin_eager_every_ruff_rule_is_a_single_plain_code_with_its_own_cases() -> 
 }
 
 #[test]
-fn builtin_eager_proves_itself_with_no_project_and_the_real_tools() -> Outcome {
+fn eager_proves_itself_with_no_project_and_the_real_tools() -> Outcome {
     let Some(path) = path_with(&[RUFF, TY, TACH]) else {
         return skip("ruff, ty and tach");
     };
@@ -315,7 +315,7 @@ fn builtin_eager_proves_itself_with_no_project_and_the_real_tools() -> Outcome {
 }
 
 #[test]
-fn builtin_eager_trial_json_has_no_untested_rule() -> Outcome {
+fn eager_trial_json_has_no_untested_rule() -> Outcome {
     let Some(path) = path_with(&[RUFF, TY, TACH]) else {
         return skip("ruff, ty and tach");
     };
@@ -329,7 +329,7 @@ fn builtin_eager_trial_json_has_no_untested_rule() -> Outcome {
 }
 
 #[test]
-fn builtin_eager_ruff_cases_really_run_through_ruff() -> Outcome {
+fn eager_ruff_cases_really_run_through_ruff() -> Outcome {
     let project = Project::new()?;
     let path = stub_tools(&project, "[]")?;
     let out = project.run_on(&path, &["test", "--catalogue", "eager"])?;
@@ -347,7 +347,7 @@ fn builtin_eager_ruff_cases_really_run_through_ruff() -> Outcome {
 }
 
 #[test]
-fn builtin_eager_native_rules_pass_their_cases_with_no_external_tool() -> Outcome {
+fn eager_native_rules_pass_their_cases_with_no_external_tool() -> Outcome {
     let project = Project::new()?;
     let nothing = project.path().join("nothing");
     fs::create_dir_all(&nothing)?;
@@ -363,7 +363,7 @@ fn builtin_eager_native_rules_pass_their_cases_with_no_external_tool() -> Outcom
 }
 
 #[test]
-fn builtin_eager_ruff_rules_without_ruff_on_the_path_are_a_fault_naming_the_tool() -> Outcome {
+fn eager_ruff_rules_without_ruff_on_the_path_are_a_fault_naming_the_tool() -> Outcome {
     let project = Project::new()?;
     let nothing = project.path().join("nothing");
     fs::create_dir_all(&nothing)?;
@@ -374,7 +374,7 @@ fn builtin_eager_ruff_rules_without_ruff_on_the_path_are_a_fault_naming_the_tool
 }
 
 #[test]
-fn builtin_eager_selecting_only_members_rules_needs_no_tool_to_check() -> Outcome {
+fn eager_selecting_only_members_rules_needs_no_tool_to_check() -> Outcome {
     let project = Project::new()?;
     project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\n")?;
     project.file("src/pkg/a.py", "class A:\n    def _stray(self): ...\n")?;
@@ -388,7 +388,7 @@ fn builtin_eager_selecting_only_members_rules_needs_no_tool_to_check() -> Outcom
 }
 
 #[test]
-fn builtin_eager_a_coverage_pragma_is_one_finding_the_no_cover_rules() -> Outcome {
+fn eager_a_coverage_pragma_is_one_finding_the_no_cover_rules() -> Outcome {
     let project = Project::new()?;
     project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\n")?;
     project.file("src/pkg/a.py", "x = 1  # pragma: no cover\n")?;
@@ -406,7 +406,7 @@ fn builtin_eager_a_coverage_pragma_is_one_finding_the_no_cover_rules() -> Outcom
 }
 
 #[test]
-fn builtin_a_project_names_eager_with_no_directory_and_it_judges_its_code() -> Outcome {
+fn eager_a_project_tracking_eager_judges_its_code() -> Outcome {
     let project = Project::new()?;
     project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\n")?;
     project.file(
@@ -421,28 +421,28 @@ fn builtin_a_project_names_eager_with_no_directory_and_it_judges_its_code() -> O
 }
 
 #[test]
-fn builtin_embedded_digest_equals_the_directorys() -> Outcome {
-    let embedded = digest(&Project::new()?, "eager")?;
+fn eager_tracked_digest_equals_the_base_directorys() -> Outcome {
+    let tracked = digest(&Project::new()?, "eager")?;
     let directory = digest(&Project::new()?, &on_disk())?;
-    assert_eq!(embedded, directory);
+    assert_eq!(tracked, directory);
     assert!(
-        embedded.1.starts_with("sha256:") && embedded.1.len() == "sha256:".len() + 64,
-        "{embedded:?}"
+        tracked.1.starts_with("sha256:") && tracked.1.len() == "sha256:".len() + 64,
+        "{tracked:?}"
     );
     Ok(())
 }
 
 #[test]
-fn builtin_embedded_rules_are_the_directorys_rules() -> Outcome {
+fn eager_tracked_rules_are_the_base_directorys_rules() -> Outcome {
     let project = Project::new()?;
-    let embedded = eager(&project)?;
+    let tracked = eager(&project)?;
     let directory = rules(&project, &["--catalogue", &on_disk()])?;
-    assert_eq!(embedded, directory);
+    assert_eq!(tracked, directory);
     Ok(())
 }
 
 #[test]
-fn builtin_flag_takes_a_directory_and_several_sources_in_order() -> Outcome {
+fn eager_flag_takes_a_directory_and_several_sources_in_order() -> Outcome {
     let project = Project::new()?;
     project.file(
         "mine/catalogue.toml",
@@ -461,7 +461,7 @@ fn builtin_flag_takes_a_directory_and_several_sources_in_order() -> Outcome {
 }
 
 #[test]
-fn builtin_flag_replaces_the_projects_catalogues() -> Outcome {
+fn eager_flag_replaces_the_projects_catalogues() -> Outcome {
     let project = Project::with_rules("[\"src\"]", common::ELIF)?;
     let own = rules(&project, &[])?;
     assert_eq!(own.len(), 1);
@@ -472,7 +472,7 @@ fn builtin_flag_replaces_the_projects_catalogues() -> Outcome {
 }
 
 #[test]
-fn builtin_flag_on_check_is_refused_by_the_grammar() -> Outcome {
+fn eager_flag_on_check_is_refused_by_the_grammar() -> Outcome {
     let out = Project::new()?.run(&["check", "--catalogue", "eager"])?;
     assert_eq!(out.code, 2);
     assert!(out.stderr.contains("--catalogue"), "{}", out.stderr);
@@ -480,7 +480,7 @@ fn builtin_flag_on_check_is_refused_by_the_grammar() -> Outcome {
 }
 
 #[test]
-fn builtin_unknown_name_or_missing_directory_through_the_flag_is_a_fault() -> Outcome {
+fn eager_unknown_name_or_missing_directory_through_the_flag_is_a_fault() -> Outcome {
     let project = Project::new()?;
     let unknown = project.run(&["rule", "--catalogue", "nowhere"])?;
     assert_eq!((unknown.stdout.as_str(), unknown.code), ("", 2));
@@ -492,7 +492,7 @@ fn builtin_unknown_name_or_missing_directory_through_the_flag_is_a_fault() -> Ou
 }
 
 #[test]
-fn builtin_rule_and_test_without_the_flag_or_a_project_say_there_is_no_law_toml() -> Outcome {
+fn eager_rule_and_test_without_the_flag_or_a_project_say_there_is_no_law_toml() -> Outcome {
     let project = Project::new()?;
     for command in ["rule", "test"] {
         let out = project.run(&[command])?;
@@ -503,7 +503,7 @@ fn builtin_rule_and_test_without_the_flag_or_a_project_say_there_is_no_law_toml(
 }
 
 #[test]
-fn builtin_one_rule_of_eager_is_shown_with_its_cases() -> Outcome {
+fn eager_one_rule_of_eager_is_shown_with_its_cases() -> Outcome {
     let out = Project::new()?.run(&["rule", "ost.privates-first", "--catalogue", "eager"])?;
     assert_eq!(out.code, 0);
     assert!(out.stdout.starts_with("id: ost.privates-first\n"), "{}", out.stdout);

@@ -245,7 +245,7 @@ fn walk_no_configuration_is_exit_2() -> Outcome {
 }
 
 #[test]
-fn walk_builtin_eager_resolves_with_no_directory() -> Outcome {
+fn walk_eager_resolves_from_the_tracked_directory() -> Outcome {
     let project = Project::new()?;
     project.config("roots = [\"src\"]\ncatalogues = [\"eager\"]\n")?;
     project.file("src/pkg/a.py", "\"\"\"d\"\"\"\n")?;
@@ -256,7 +256,7 @@ fn walk_builtin_eager_resolves_with_no_directory() -> Outcome {
 }
 
 #[test]
-fn walk_unknown_builtin_name_is_an_unknown_catalogue_fault() -> Outcome {
+fn walk_untracked_name_is_an_unknown_catalogue_fault() -> Outcome {
     let project = Project::new()?;
     project.config("roots = [\"src\"]\ncatalogues = [\"nowhere\"]\n")?;
     let out = project.check(&[])?;

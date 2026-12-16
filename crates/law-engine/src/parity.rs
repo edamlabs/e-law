@@ -248,7 +248,7 @@ impl ParityRule {
                     Some((sub, dir.join(&binding.name)))
                 })
                 .for_each(|(sub, below)| {
-                    // A class that holds itself would descend forever.
+                    // ### A class that holds itself would descend forever.
                     if !walk.seen.contains(&sub.name) {
                         let inner = self.below(&below, path, walk.listing, &mut sink.faults);
                         walk.seen.push(sub.name.clone());

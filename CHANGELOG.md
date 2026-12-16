@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-16
+
+e-law carries no catalog. Each project keeps its own, git-tracked in its repository, and a catalog's edit never needs an e-law release. Breaking.
+
+### Changed
+
+- A catalog name in `catalog` (alias `catalogues`) is the directory the project tracks: `findr` reads `<project root>/.law/catalog/findr/`, `rust/eager` reads `.law/catalog/rust/eager/`. A name is one lowercase word or a language and a word; anything else (`./vendor/mine`, `mine/`, `vendor/rules`, an absolute path) is a directory path as before. A directory that would read as a name takes `./` or a trailing `/`. The rule is the text, unchanged from the former built-in-or-path split, so a configuration that named a directory still does.
+- A name with no tracked directory is the load fault `UnknownCatalogue`, now saying where the project must track it: `no catalog `findr`: the project must track it at .law/catalog/findr/ (`taxis law sync` lands it)`.
+- `law catalog list` lists what the project tracks below `.law/catalog/` (name, version, path; JSON `origin` dropped), not the built-in and installed catalogs.
+- `law-config`: `load(&project)` takes no resolver; `Source::Builtin` is `Source::Name`; `Origin`, `Bundle` and `Builtins` are gone. `Fault::UnknownCatalogue` keeps its fields.
+- e-law checks itself with the base catalogs by path (`./catalog/python/eager`, `./catalog/rust/eager`); the bases stay in this repository as directories, read as such by the tests (`crates/law-cli/tests/eager.rs`, formerly `builtin.rs`: same counts, 249 rules for `eager`).
+
+### Removed
+
+- The embedded catalogs (`crates/law-cli/src/build.rs`, `builtin.rs`) and the `e_law.catalog` entry-point loader (`installed.rs`): a catalog a Python package declared is no longer found by `law`; the project tracks a copy (`taxis law sync`). The two-sources-declare-one-name fault is gone with them.
+- Evidence: `crates/law-cli/tests/catalog.rs` (name, language name, path forms, absolute path, missing directory fault, no built-in resolves, list, show, verify) and `crates/law-config/tests/load.rs`; `law check` on aivo-agents with its `.law/catalog/{eager,findr}` is finding-for-finding identical to 0.12.4 with `eager` built in and `findr` installed.
+
 ## [0.12.5] - 2026-12-16
 
 The state tree's mirror rules read sub-branches: a branch may nest, and a category a dependency provides whole owes nothing.

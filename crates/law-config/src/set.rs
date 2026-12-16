@@ -5,57 +5,11 @@ use std::path::{Path, PathBuf};
 use crate::catalogue::{LEGACY, MANIFEST, PROFILES, RULES, YAML};
 use crate::fault::Fault;
 
-const NAMED: &str = ":";
-
-/// A catalogue's files held in memory: each by its path from the catalogue's root, with its text, under the name its
-/// faults are placed by (`eager:rules/lexis.yml`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Bundle {
-    /// The name.
-    pub name: String,
-    /// The files: `catalogue.toml`, `rules/**/*.yml`, `profiles/**/*.yml`.
-    pub files: Vec<(PathBuf, String)>,
-}
-
-/// Where a catalogue is read from: a directory, or a bundle of files.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Origin {
-    /// A catalogue directory.
-    Dir(PathBuf),
-    /// A catalogue's files in memory.
-    Bundle(Bundle),
-}
-
-/// Where a catalogue's files are placed, for its faults.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Place {
-    Dir(PathBuf),
-    Named(String),
-}
-
-/// A catalogue's files, from wherever they were read: the one set every catalogue is loaded from.
+/// A catalogue directory's files, each by its path from the directory: the one set a catalogue is loaded from.
 #[derive(Debug, Clone)]
 pub(crate) struct Set {
-    pub(crate) place: Place,
+    pub(crate) dir: PathBuf,
     pub(crate) files: Vec<(PathBuf, String)>,
-}
-
-impl Place {
-    /// Where a file of the catalogue is, by its path from the catalogue's root.
-    pub(crate) fn of(&self, relative: &Path) -> PathBuf {
-        match self {
-            Self::Dir(dir) => dir.join(relative),
-            Self::Named(name) => PathBuf::from(format!("{name}{NAMED}{}", relative.display())),
-        }
-    }
-
-    /// Where the catalogue itself is: its directory, or its name.
-    pub(crate) fn root(&self) -> PathBuf {
-        match self {
-            Self::Dir(dir) => dir.clone(),
-            Self::Named(name) => PathBuf::from(name),
-        }
-    }
 }
 
 impl Set {
@@ -104,18 +58,9 @@ impl Set {
             })
             .collect();
         let set = Self {
-            place: Place::Dir(dir.to_owned()),
+            dir: dir.to_owned(),
             files,
         };
         (set, faults)
-    }
-}
-
-impl From<Bundle> for Set {
-    fn from(bundle: Bundle) -> Self {
-        Self {
-            place: Place::Named(bundle.name),
-            files: bundle.files,
-        }
     }
 }
