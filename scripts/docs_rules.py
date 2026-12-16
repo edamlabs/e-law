@@ -11,8 +11,8 @@ from itertools import groupby
 from pathlib import Path
 from typing import Final
 
-### e-law carries no catalog since 0.13.0: each base is read from its directory in this repo, by absolute path.
-BASES: Final[Path] = Path(__file__).resolve().parent.parent / "catalog"
+### e-law carries no catalog since 0.13.0: each base is read from its directory, `make docs` running at the repo root.
+BASES: Final[Path] = Path("catalog").resolve()
 CATALOGS: Final[tuple[tuple[str, str, str], ...]] = (("eager", "python", "eager"), ("rust/eager", "rust", "rust-eager"))
 FENCE: Final[str] = "```"
 TABS: Final[tuple[tuple[str, str], ...]] = (("valid", "Passes"), ("invalid", "Breaks"))
