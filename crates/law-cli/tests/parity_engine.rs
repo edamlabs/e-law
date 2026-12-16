@@ -392,6 +392,153 @@ fn parity_stem_a_layer_that_does_not_exist_leaves_every_attribute_a_ghost() -> O
     Ok(())
 }
 
+const NESTED: &str =
+    "class EnginesState:\n    agents: AgentsState | None\n\n\nclass AgentsState:\n    ocr: int\n    ghost: int\n";
+
+#[test]
+fn parity_stem_a_sub_branch_is_judged_against_the_folder_its_attribute_names() -> Outcome {
+    let out = checked(
+        &layer("stem: true", "names-in-entries"),
+        &[
+            (LAYER, NESTED),
+            ("src/pkg/engines/agents/ocr.py", ""),
+            ("src/pkg/engines/agents/ghost/run.py", ""),
+        ],
+    )?;
+    assert!(passed(&out), "{out:?}");
+    let out = checked(
+        &layer("stem: true", "names-in-entries"),
+        &[(LAYER, NESTED), ("src/pkg/engines/agents/ocr.py", "")],
+    )?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/state/engines.py:7:5",
+            "t.parity",
+            "mirror: ghost names no module of the layer it stands for",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn parity_stem_a_sub_branch_missing_an_entry_of_its_folder_is_found_at_its_class() -> Outcome {
+    let out = checked(
+        &layer("stem: true", "equal"),
+        &[
+            (
+                LAYER,
+                "class EnginesState:\n    agents: AgentsState\n\n\nclass AgentsState:\n    ocr: int\n",
+            ),
+            ("src/pkg/engines/agents/ocr.py", ""),
+            ("src/pkg/engines/agents/vad.py", ""),
+        ],
+    )?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/state/engines.py:5:7",
+            "t.parity",
+            "mirror: AgentsState has no attribute for vad",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn parity_stem_a_sub_branch_with_no_folder_is_one_ghost_not_one_per_attribute() -> Outcome {
+    let out = checked(
+        &layer("stem: true", "names-in-entries"),
+        &[(LAYER, NESTED), ("src/pkg/engines/cache.py", "")],
+    )?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/state/engines.py:2:5",
+            "t.parity",
+            "mirror: agents names no module of the layer it stands for",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn parity_stem_a_class_that_holds_itself_ends() -> Outcome {
+    let out = checked(
+        &layer("stem: true", "names-in-entries"),
+        &[
+            (
+                LAYER,
+                "class EnginesState:\n    agents: AgentsState\n\n\nclass AgentsState:\n    agents: AgentsState\n",
+            ),
+            ("src/pkg/engines/agents/agents/run.py", ""),
+        ],
+    )?;
+    assert!(passed(&out), "{out:?}");
+    Ok(())
+}
+
+const LENT: &str = "from dep.model import ChatPort\n\n\nclass EnginesState:\n    model: ModelState\n\n\nclass ModelState:\n    chat: ChatPort\n    fallback: ChatPort | None\n";
+
+#[test]
+fn parity_a_sub_branch_whose_every_attribute_is_lent_is_lent() -> Outcome {
+    let out = checked(&layer("stem: true", "names-in-entries"), &[(LAYER, LENT)])?;
+    assert!(passed(&out), "{out:?}");
+    Ok(())
+}
+
+#[test]
+fn parity_a_sub_branch_mixing_lent_and_own_attributes_is_not_lent() -> Outcome {
+    let mixed = LENT.replace("    fallback: ChatPort | None\n", "    mine: MineEngine\n");
+    let out = checked(&layer("stem: true", "names-in-entries"), &[(LAYER, mixed.as_str())])?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/state/engines.py:5:5",
+            "t.parity",
+            "mirror: model names no module of the layer it stands for",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn parity_an_empty_local_class_is_not_lent() -> Outcome {
+    let out = checked(
+        &layer("stem: true", "names-in-entries"),
+        &[(
+            LAYER,
+            "class EnginesState:\n    model: ModelState\n\n\nclass ModelState: ...\n",
+        )],
+    )?;
+    assert_eq!(
+        out.stdout,
+        found(
+            "src/pkg/state/engines.py:2:5",
+            "t.parity",
+            "mirror: model names no module of the layer it stands for",
+            1,
+            0
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn parity_a_lent_sub_branch_counts_in_beside_mode_too() -> Outcome {
+    let out = checked(&attributes("beside: true", "names-in-entries"), &[(STATE, LENT)])?;
+    assert!(passed(&out), "{out:?}");
+    Ok(())
+}
+
 #[test]
 fn parity_only_the_class_the_directory_names_is_judged_a_helper_state_is_not() -> Outcome {
     let state = "class AgentsState:\n    ghost: int\n\n\nclass EnginesState:\n    lock: int\n\n\nclass Helper:\n    other: int\n";

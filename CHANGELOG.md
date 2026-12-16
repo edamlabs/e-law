@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-16
+
+The state tree's mirror rules read sub-branches: a branch may nest, and a category a dependency provides whole owes nothing.
+
+### Added
+
+- `parity` (stem mode): an attribute typed by a class declared in the same file is a sub-branch. The attribute still names an entry of the layer; the
+  sub-branch's own attributes are judged against that entry's folder (same exclude, same lent rule, recursively, a class that holds itself ends).
+  A sub-branch whose attribute names no entry is one finding, not one per attribute.
+- `parity`: lent is transitive. An attribute typed by a non-empty class of the same file whose every attribute is lent is itself lent
+  (`ProvidersState.model: ModelState` of `chat`, `decide`, `fallback` imported from a dependency owes no `ports/providers/model.py`); a mixed
+  sub-branch, or an empty class, is not lent.
+
+### Changed
+
+- `ost.state-mirrors-layer` no longer excludes `infra`: it is an entry like any other, and its runners are judged as a sub-branch. Messages of it
+  and of `ost.state-mirrors-providers` state both clauses.
+  Evidence: 10 cases added (7 and 3), 8 Rust tests in `parity_engine.rs`; `law test --catalog eager`: 249 rules, 1312 cases, 0 failed.
+
 ## [0.12.4] - 2026-12-16
 
 An entity's contract is not the entity: logic may read an engine's or a provider's `models` and `ports`.

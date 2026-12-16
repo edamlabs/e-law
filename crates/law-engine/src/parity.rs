@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ast_grep_language::{LanguageExt, SupportLang};
-use law_model::{Of, ParitySpec, Rule, Span};
+use law_model::{Of, ParitySpec, Rule};
 
 use crate::engine::{FileEngine, Sink};
 use crate::fault::Fault;
 use crate::listing::Listing;
-use crate::outline::{Class, Outline};
+use crate::outline::{Binding, Class, Outline};
 use crate::scope::ScopeMatcher;
 use crate::source::Source;
 use crate::walk::PYTHON;
@@ -113,37 +113,73 @@ impl ParityRule {
         found
     }
 
+    /// The words of an annotation: its names, dotted ones whole.
+    fn words(annotation: Option<&str>) -> impl Iterator<Item = &str> {
+        annotation
+            .unwrap_or_default()
+            .split(|char: char| !(char.is_alphanumeric() || char == '_' || char == '.'))
+            .filter(|word| !word.is_empty())
+    }
+
+    /// The class of the same file an annotation names, if any.
+    fn local<'a>(outline: &'a Outline, annotation: Option<&str>) -> Option<&'a Arc<Class>> {
+        Self::words(annotation).find_map(|word| outline.classes.get(word))
+    }
+
     /// Whether an attribute is lent: its annotation names a class imported from outside the project's package (a
-    /// dependency's entity built at the root), and none of the package's own. A lent attribute stands for nothing of
-    /// ours, so no module is owed for it.
-    fn lent(outline: &Outline, annotation: Option<&str>) -> bool {
+    /// dependency's entity built at the root), and none of the package's own; or a class of the same file, not empty,
+    /// whose every attribute is itself lent (a category a dependency provides whole). A lent attribute stands for
+    /// nothing of ours, so no module is owed for it.
+    fn lent(outline: &Outline, annotation: Option<&str>, seen: &mut Vec<String>) -> bool {
         let package = outline
             .path
             .components()
             .nth(1)
             .and_then(|part| part.as_os_str().to_str())
             .unwrap_or_default();
-        let origins: Vec<&str> = annotation
-            .unwrap_or_default()
-            .split(|char: char| !(char.is_alphanumeric() || char == '_' || char == '.'))
+        let origins: Vec<&str> = Self::words(annotation)
             .filter_map(|word| word.split('.').next())
             .filter_map(|head| outline.imports.get(head).map(String::as_str))
             .collect();
         let foreign =
             |module: &&str| !module.starts_with('.') && module.split('.').next().is_some_and(|top| top != package);
-        !origins.is_empty() && origins.iter().all(foreign)
+        (!origins.is_empty() && origins.iter().all(foreign))
+            || Self::local(outline, annotation).is_some_and(|class| Self::whole(outline, class, seen))
     }
 
-    fn names<'a>(&self, outline: &Outline, class: &'a Class) -> Vec<(&'a str, &'a Span)> {
+    /// Whether every attribute of a local class is lent, and it has one. `seen` breaks a class that holds itself.
+    fn whole(outline: &Outline, class: &Class, seen: &mut Vec<String>) -> bool {
+        let held = class
+            .bindings
+            .iter()
+            .filter(|binding| !Self::dunder(&binding.name))
+            .count();
+        let fresh = !seen.contains(&class.name);
+        fresh && held > 0 && {
+            seen.push(class.name.clone());
+            let all = class
+                .bindings
+                .iter()
+                .filter(|binding| !Self::dunder(&binding.name))
+                .all(|binding| Self::lent(outline, binding.annotation.as_deref(), seen));
+            seen.pop();
+            all
+        }
+    }
+
+    fn dunder(name: &str) -> bool {
+        name.starts_with(DUNDER) && name.ends_with(DUNDER)
+    }
+
+    fn names<'a>(&self, outline: &Outline, class: &'a Class) -> Vec<&'a Binding> {
         let valued = self.spec.names.of == Of::Members;
         let attributes = self.spec.names.of == Of::Attributes;
         class
             .bindings
             .iter()
-            .filter(|binding| !(binding.name.starts_with(DUNDER) && binding.name.ends_with(DUNDER)))
-            .filter(|binding| !(attributes && Self::lent(outline, binding.annotation.as_deref())))
+            .filter(|binding| !Self::dunder(&binding.name))
+            .filter(|binding| !(attributes && Self::lent(outline, binding.annotation.as_deref(), &mut Vec::new())))
             .filter(|binding| binding.valued || !valued)
-            .map(|binding| (binding.name.as_str(), &binding.span))
             .collect()
     }
 
@@ -154,11 +190,30 @@ impl ParityRule {
         }
     }
 
-    fn judge(&self, outline: &Outline, class: &Class, entries: &BTreeSet<String>, sink: &mut Sink) {
+    /// The entries of a sub-branch: the modules and packages of `dir`, the rule's exclusions left out.
+    fn below(&self, dir: &Path, path: &Path, listing: &Listing<'_>, faults: &mut Vec<Fault>) -> BTreeSet<String> {
+        let mut found = Self::named(dir, path, &listing.files(dir, faults), false);
+        found.retain(|entry| !self.spec.entries.exclude.contains(entry));
+        found
+    }
+
+    /// A class judged against the entries given; in stem mode, an attribute naming an entry and typed by a class
+    /// of the same file is a sub-branch, judged against the entry's own folder under `dir`, and so on down.
+    #[allow(clippy::too_many_arguments)]
+    fn judged(
+        &self,
+        outline: &Outline,
+        class: &Class,
+        entries: &BTreeSet<String>,
+        dir: &Path,
+        listing: &Listing<'_>,
+        sink: &mut Sink,
+        seen: &mut Vec<String>,
+    ) {
         let path = outline.path.as_path();
         let relation = self.spec.relation;
         let names = self.names(outline, class);
-        let held: BTreeSet<String> = names.iter().map(|(name, _)| self.key(name)).collect();
+        let held: BTreeSet<String> = names.iter().map(|binding| self.key(&binding.name)).collect();
         let target = self.spec.entries.glob.as_ref().map_or_else(
             || {
                 match (self.spec.entries.stem, self.spec.entries.mirror) {
@@ -173,10 +228,10 @@ impl ParityRule {
         if relation.names() {
             names
                 .iter()
-                .filter(|(name, _)| !entries.contains(&self.key(name)))
-                .for_each(|(name, span)| {
-                    let detail = format!("{name} names no {target}");
-                    sink.report(&self.rule, path, (*span).clone(), Some(&detail), None);
+                .filter(|binding| !entries.contains(&self.key(&binding.name)))
+                .for_each(|binding| {
+                    let detail = format!("{} names no {target}", binding.name);
+                    sink.report(&self.rule, path, binding.span.clone(), Some(&detail), None);
                 });
         }
         if relation.entries() {
@@ -185,11 +240,28 @@ impl ParityRule {
                 sink.report(&self.rule, path, class.span.clone(), Some(&detail), None);
             });
         }
+        if self.spec.entries.stem {
+            names
+                .iter()
+                .filter(|binding| entries.contains(&binding.name))
+                .filter_map(|binding| {
+                    let sub = Self::local(outline, binding.annotation.as_deref())?;
+                    Some((sub, dir.join(&binding.name)))
+                })
+                .for_each(|(sub, below)| {
+                    // A class that holds itself would descend forever.
+                    if !seen.contains(&sub.name) {
+                        let inner = self.below(&below, path, listing, &mut sink.faults);
+                        seen.push(sub.name.clone());
+                        self.judged(outline, sub, &inner, &below, listing, sink, seen);
+                        seen.pop();
+                    }
+                });
+        }
     }
 
     fn file(&self, outline: &Outline, classes: &[&Arc<Class>], listing: &Listing<'_>, sink: &mut Sink) {
         let path = outline.path.as_path();
-        let entries = self.entries(path, listing, &mut sink.faults);
         let name = self.spec.names.class.of(Self::dir(path), Self::stem(path));
         let mut judged = classes
             .iter()
@@ -199,7 +271,19 @@ impl ParityRule {
             let detail = format!("no class named {name}");
             sink.report(&self.rule, path, Sink::origin(), Some(&detail), None);
         }
-        judged.for_each(|class| self.judge(outline, class, &entries, sink));
+        judged.for_each(|class| {
+            let entries = self.entries(path, listing, &mut sink.faults);
+            let dir = Self::layer(path);
+            self.judged(
+                outline,
+                class,
+                &entries,
+                &dir,
+                listing,
+                sink,
+                &mut vec![class.name.clone()],
+            );
+        });
     }
 
     /// A rule judging the names of the classes of every file in its scope.
