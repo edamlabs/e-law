@@ -17,11 +17,11 @@ features:
     plan: TODO_sentinel#11
 
   - id: pack.sdist-builds
-    title: "the sdist builds the same wheel, its catalogue embedded"
+    title: "the sdist builds the same wheel, with no catalog inside"
     description: >-
-      `maturin sdist`, unpacked in a clean directory, builds a wheel whose `law --version` answers and whose built-in
-      `eager` catalogue has the digest of `catalogues/eager` on disk. Proven by `tests/pack/05_sdist.sh`,
-      `06_catalogue.sh`.
+      `maturin sdist`, unpacked in a clean directory, builds a wheel whose `law --version` answers and which carries no
+      catalog: a project tracking none is a fault naming `.law/catalog/<name>/`. Proven by `tests/pack/05_sdist.sh`,
+      `06_untracked.sh`.
     kind: feature
     since: unknown
     plan: TODO_sentinel#11
@@ -163,7 +163,7 @@ features:
       A catalogue declaring `require-cases = true` refuses at load every rule without a valid and an invalid case, and
       every fixing rule without a fixed case; tree, tach and ty rules are tried on `files` cases written to a temp
       project. `eager` requires it: `law test --catalogue eager` proves 119 rules, 0 untested
-      (`crates/law-cli/tests/{trial,builtin,tach,ty}.rs`).
+      (`crates/law-cli/tests/{trial,eager,tach,ty}.rs`).
     kind: feature
     since: unknown
     plan: TODO_sentinel#12
@@ -279,7 +279,7 @@ features:
     title: "The rules of the two tree patterns carry KATOPTRON or GENOS beside their own set"
     description: >-
       Tree rules are tagged `set: [<own>, KATOPTRON|GENOS]` and counted by `law coverage --by set`
-      (`crates/law-cli/tests/builtin.rs`).
+      (`crates/law-cli/tests/eager.rs`).
     kind: feature
     since: unknown
     plan: TODO_sets#2
@@ -381,28 +381,22 @@ features:
     since: unknown
     plan: TODO_severity#3
 
-  - id: catalog.installed
-    title: "A catalog installed as a uv package is found by its e_law.catalog entry point"
+  - id: catalog.tracked
+    title: "A catalog name is the directory the project tracks: .law/catalog/<name>/"
     description: >-
-      The project's `.venv` and the tool's own environment (`uv tool install e-law --with <pkg>`), editable installs
-      through `.pth` directories (`crates/law-cli/tests/catalog.rs`).
+      A bare name (`findr`, `rust/eager`) reads `<project root>/.law/catalog/<name>/`; a path (`./x`, `x/`, `a/b`,
+      absolute) reads the directory. A name with no directory is a load fault naming the expected path. e-law carries
+      no catalog and reads none from an installed package (`crates/law-cli/tests/catalog.rs`,
+      `crates/law-config/tests/load.rs`).
     kind: feature
-    since: unknown
-    plan: TODO_catalog#1
-
-  - id: catalog.resolution
-    title: "Built-in, then installed; a name declared twice is a load fault naming both"
-    description: >-
-      Nothing is chosen silently, a built-in name included (`crates/law-cli/tests/catalog.rs`).
-    kind: feature
-    since: unknown
-    plan: TODO_catalog#2
+    since: 0.13.0
+    plan: none
 
   - id: cli.catalog
     title: "law catalog list | show | verify"
     description: >-
-      Every loadable catalog with its origin; one catalog's rules by set and profiles; the configuration's catalogs
-      with their sha256 (`crates/law-cli/tests/catalog.rs`).
+      Every catalog the project tracks, with its version and path; one catalog's rules by set and profiles; the
+      configuration's catalogs with their sha256 (`crates/law-cli/tests/catalog.rs`).
     kind: feature
     since: unknown
     plan: TODO_catalog#3

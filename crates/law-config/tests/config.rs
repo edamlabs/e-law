@@ -29,7 +29,7 @@ fn check_sample(config: &Config) -> Outcome {
     assert_eq!(config.roots, [PathBuf::from("src"), PathBuf::from("tests")]);
     assert_eq!(
         config.catalog,
-        [Source::Builtin("eager".into()), Source::Dir(PathBuf::from("law/"))]
+        [Source::Name("eager".into()), Source::Dir(PathBuf::from("law/"))]
     );
     assert_eq!(config.select, selectors(&["ALL"])?);
     assert_eq!(config.ignore, selectors(&["law=prompts", "lexis.loop"])?);
@@ -103,12 +103,12 @@ fn config_default_round_trips_through_toml() -> Outcome {
 }
 
 #[test]
-fn config_source_directory_without_slash_is_a_builtin_name() -> Outcome {
+fn config_source_directory_without_slash_is_a_tracked_name() -> Outcome {
     let config = parse("catalogues = [\"eager\", \"./law\", \"law/\", \"vendor/rules\"]\n")?;
     assert_eq!(
         config.catalog,
         [
-            Source::Builtin("eager".into()),
+            Source::Name("eager".into()),
             Source::Dir(PathBuf::from("./law")),
             Source::Dir(PathBuf::from("law/")),
             Source::Dir(PathBuf::from("vendor/rules")),

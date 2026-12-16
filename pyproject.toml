@@ -28,11 +28,10 @@ manifest-path = "crates/law-cli/Cargo.toml"
 module-name = "e_law"
 python-source = "python"
 strip = true
-include = [{ path = "catalog/**/*", format = "sdist" }]
 
 ##### LAW #####
 [tool.law]
-catalog = ["eager", "rust/eager"]
+catalog = ["./catalog/python/eager", "./catalog/rust/eager"]
 roots = ["python", "scripts", "crates"]
 
 [tool.law.per-file-ignores]

@@ -11,6 +11,23 @@ use std::sync::OnceLock;
 
 use tempfile::TempDir;
 
+const CONFIGS: [&str; 2] = ["law.toml", "pyproject.toml"];
+/// The base catalogs this repository keeps, by the name a project tracks them under.
+pub const BASES: [(&str, &str); 2] = [("eager", "catalog/python/eager"), ("rust/eager", "catalog/rust/eager")];
+
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    fs::read_dir(from)?.try_for_each(|entry| {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy(&entry.path(), &target)
+        } else {
+            fs::copy(entry.path(), target).map(|_| ())
+        }
+    })
+}
+
 pub type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 pub const MANIFEST: &str = "name = \"t\"\nversion = \"1\"\ndescription = \"d\"\n";
@@ -54,8 +71,28 @@ impl Project {
         self.dir.path()
     }
 
+    /// A file written; a configuration naming a base catalog of this repository gets it tracked where it reads it, as a
+    /// project would hold it.
     pub fn file(&self, relative: &str, text: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
-        self.bytes(relative, text.as_bytes())
+        let path = self.bytes(relative, text.as_bytes())?;
+        if CONFIGS.iter().any(|name| relative.ends_with(name)) {
+            BASES
+                .iter()
+                .filter(|(name, _)| text.contains(&format!("\"{name}\"")))
+                .try_for_each(|(name, _)| self.vendor(name).map(|_| ()))?;
+        }
+        Ok(path)
+    }
+
+    /// A base catalog of this repository (`eager`, `rust/eager`) copied to `.law/catalog/<name>/`.
+    pub fn vendor(&self, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+        let (_, source) = BASES
+            .iter()
+            .find(|(known, _)| *known == name)
+            .ok_or("not a base catalog")?;
+        let to = self.dir.path().join(".law/catalog").join(name);
+        copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(source), &to)?;
+        Ok(to)
     }
 
     pub fn bytes(&self, relative: &str, bytes: &[u8]) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -81,7 +118,16 @@ impl Project {
         self.file("cat/rules/r.yml", yaml)
     }
 
+    /// Every base catalog named by an argument, tracked as a project holds it.
+    fn vendored(&self, args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+        BASES
+            .iter()
+            .filter(|(name, _)| args.contains(name))
+            .try_for_each(|(name, _)| self.vendor(name).map(|_| ()))
+    }
+
     pub fn run(&self, args: &[&str]) -> Result<Out, Box<dyn std::error::Error>> {
+        self.vendored(args)?;
         let out = Command::new(env!("CARGO_BIN_EXE_law"))
             .current_dir(self.dir.path())
             .args(args)
@@ -106,6 +152,7 @@ impl Project {
     }
 
     pub fn run_on(&self, path: &OsString, args: &[&str]) -> Result<Out, Box<dyn std::error::Error>> {
+        self.vendored(args)?;
         let out = Command::new(env!("CARGO_BIN_EXE_law"))
             .current_dir(self.dir.path())
             .env("PATH", path)

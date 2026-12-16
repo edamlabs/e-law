@@ -12,18 +12,15 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::cargo;
-use crate::catalogue::{LEGACY, MANIFEST, Manifest, PROFILES, RULES, YAML};
+use crate::catalogue::{LEGACY, MANIFEST, Manifest, PROFILES, RULES, TRACKED, YAML};
 use crate::config::{Config, LAW, PYPROJECT, Source};
 use crate::exceptions::Exceptions;
 use crate::fault::Misdeclared;
 use crate::fault::{Fault, Lacking};
-use crate::origin::{Origin, Set};
+use crate::set::Set;
 
 const SET: &str = "set";
 const MISSING: &str = "missing: a catalog declares itself in its catalog.toml";
-
-/// How the composition root resolves a built-in catalogue's name to where it is read from.
-pub type Builtins<'a> = &'a dyn Fn(&str) -> Option<Origin>;
 
 /// A configuration and the project root every path in it is relative to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,7 +122,7 @@ fn lists<T: DeserializeOwned>(set: &Set, under: &str, faults: &mut Vec<Fault>) -
             relative.starts_with(under) && relative.extension().is_some_and(|extension| extension == YAML)
         })
         .filter_map(|(relative, text)| {
-            let path = set.place.of(relative);
+            let path = set.dir.join(relative);
             match yaml::<T>(&path, text) {
                 Ok(items) => Some(
                     items
@@ -149,7 +146,7 @@ fn manifest(set: &Set, faults: &mut Vec<Fault>) -> Option<Manifest> {
         .iter()
         .find(|(relative, _)| relative == Path::new(LEGACY))
         .map_or(MANIFEST, |_| LEGACY);
-    let path = set.place.of(Path::new(named));
+    let path = set.dir.join(Path::new(named));
     let found = set.files.iter().find(|(relative, _)| relative == Path::new(named));
     let Some((_, text)) = found else {
         let read = faults
@@ -287,7 +284,7 @@ fn unregistered(set: &Set, manifest: &Manifest, rules: &[(PathBuf, Rule)]) -> Ve
             .filter(|value| !manifest.sets.contains(value))
             .collect()
     };
-    let path = set.place.of(Path::new(MANIFEST));
+    let path = set.dir.join(Path::new(MANIFEST));
     let tagged = rules.iter().flat_map(|(path, rule)| {
         outside(&rule.tags).into_iter().map(move |value| Fault::UnknownSet {
             path: path.clone(),
@@ -383,13 +380,6 @@ fn read(mut set: Set, mut faults: Vec<Fault>) -> Result<(Catalogue, Vec<PathBuf>
     }
 }
 
-fn origin(origin: Origin) -> (Set, Vec<Fault>) {
-    match origin {
-        Origin::Dir(dir) => Set::read(&dir),
-        Origin::Bundle(bundle) => (Set::from(bundle), Vec::new()),
-    }
-}
-
 /// The catalogue a directory holds: `catalogue.toml`, `rules/**/*.yml` and `profiles/**/*.yml`.
 ///
 /// # Errors
@@ -435,13 +425,17 @@ fn exceptions_file(project: &Project) -> Result<Vec<Exception>, Vec<Fault>> {
     )
 }
 
-fn resolve(project: &Project, source: &Source, builtins: Builtins<'_>) -> Result<Origin, Fault> {
+/// Where a source is read from: a path from the project root, or a name under the project's tracked catalogs, which
+/// must exist.
+fn resolve(project: &Project, source: &Source) -> Result<PathBuf, Fault> {
     match source {
-        Source::Dir(dir) => Ok(Origin::Dir(project.root.join(dir))),
-        Source::Builtin(name) => builtins(name).ok_or_else(|| Fault::UnknownCatalogue {
-            path: project.path.clone(),
-            name: name.clone(),
-        }),
+        Source::Dir(dir) => Ok(project.root.join(dir)),
+        Source::Name(name) => Some(project.root.join(TRACKED).join(name))
+            .filter(|dir| dir.is_dir())
+            .ok_or_else(|| Fault::UnknownCatalogue {
+                path: project.path.clone(),
+                name: name.clone(),
+            }),
     }
 }
 
@@ -578,18 +572,17 @@ fn kinds(project: &Project, layered: &[Layer]) -> Vec<Fault> {
 ///
 /// # Errors
 /// Every fault found across every catalogue, the layering and the exceptions file.
-pub fn load(project: &Project, builtins: Builtins<'_>) -> Result<Loaded, Vec<Fault>> {
+pub fn load(project: &Project) -> Result<Loaded, Vec<Fault>> {
     let mut faults = Vec::new();
     let layered: Vec<Layer> = project
         .config
         .catalog
         .iter()
         .filter_map(|source| {
-            resolve(project, source, builtins)
+            resolve(project, source)
                 .map_err(|fault| vec![fault])
-                .and_then(|origin| {
-                    let (set, faults) = self::origin(origin);
-                    let dir = set.place.root();
+                .and_then(|dir| {
+                    let (set, faults) = Set::read(&dir);
                     read(set, faults).map(|(catalogue, files)| Layer { dir, catalogue, files })
                 })
                 .map_err(|errors| faults.extend(errors))

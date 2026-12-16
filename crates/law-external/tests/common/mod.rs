@@ -123,8 +123,7 @@ impl Root {
         put(".venv/bin/tach", &script)?;
         fs::set_permissions(root.join(".venv/bin/tach"), fs::Permissions::from_mode(0o755))?;
         let project = law_config::Project::read(&root.join("law.toml"))?.ok_or("no project")?;
-        let lookup = |_: &str| None;
-        let loaded = law_config::load(&project, &lookup).map_err(|faults| format!("{faults:?}"))?;
+        let loaded = law_config::load(&project).map_err(|faults| format!("{faults:?}"))?;
         Ok(Self { dir, loaded })
     }
 

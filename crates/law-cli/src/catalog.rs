@@ -1,17 +1,19 @@
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
 
-use law_config::{Source, load};
+use law_config::{Source, TRACKED, catalogue};
 use law_engine::Run;
 use law_model::Catalogue;
 use serde_json::json;
 
-use crate::builtin::{Builtin, NAMES};
-use crate::cli::{CatalogArgs, CatalogCommand};
+use crate::cli::{CatalogArgs, CatalogCommand, ProjectArgs};
 use crate::exit::Exit;
-use crate::installed::Installed;
 
 const SET: &str = "set";
 const NONE: &str = "none";
+const MANIFESTS: [&str; 2] = ["catalog.toml", "catalogue.toml"];
+const UNREAD: &str = "-";
 
 impl CatalogArgs {
     fn loaded(&self, sources: &[Source]) -> Result<Vec<Catalogue>, Exit> {
@@ -19,51 +21,48 @@ impl CatalogArgs {
         Ok(opened.loaded.catalogues)
     }
 
+    /// The catalog directories below `dir`: those holding a manifest, not searched any deeper.
+    fn tracked(dir: &Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        let mut pending = vec![dir.to_owned()];
+        while let Some(current) = pending.pop() {
+            if MANIFESTS.iter().any(|manifest| current.join(manifest).is_file()) {
+                found.push(current);
+            } else {
+                pending.extend(
+                    fs::read_dir(&current)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|entry| entry.path())
+                        .filter(|path| path.is_dir()),
+                );
+            }
+        }
+        found.sort();
+        found
+    }
+
     fn list(&self) -> Result<(), Exit> {
         let cwd = std::env::current_dir().map_err(|error| Exit::faults([error]))?;
-        let root = self.project.open(&[]).map_or(cwd, |opened| opened.root().to_owned());
-        let installed = Installed::discover(&root);
-        let builtins: Vec<Catalogue> = NAMES
+        let root = ProjectArgs::project(&cwd, self.project.config.as_deref(), &[]).map_or(cwd, |project| project.root);
+        let base = root.join(TRACKED);
+        let rows: Vec<(String, String, String)> = Self::tracked(&base)
             .iter()
-            .filter_map(|name| {
-                let project = law_config::Project {
-                    root: root.clone(),
-                    path: root.clone(),
-                    config: law_config::Config {
-                        catalog: vec![Source::Builtin((*name).to_owned())],
-                        ..law_config::Config::default()
-                    },
-                };
-                load(&project, &Builtin::resolve).ok()?.catalogues.into_iter().next()
+            .filter_map(|dir| {
+                let name = dir.strip_prefix(&base).ok()?.display().to_string();
+                let version = catalogue(dir).map_or_else(|_| UNREAD.to_owned(), |catalog| catalog.version);
+                Some((name, version, dir.strip_prefix(&root).ok()?.display().to_string()))
             })
-            .collect();
-        let rows: Vec<(String, String, String, String)> = builtins
-            .iter()
-            .map(|catalog| {
-                (
-                    catalog.name.clone(),
-                    catalog.version.clone(),
-                    "built-in".to_owned(),
-                    "-".to_owned(),
-                )
-            })
-            .chain(installed.0.iter().map(|found| {
-                (
-                    found.name.clone(),
-                    format!("{} {}", found.dist, found.version),
-                    found.place.word().to_owned(),
-                    found.dir.display().to_string(),
-                )
-            }))
             .collect();
         Exit::emit(|out| match self.output_format {
-            law_report::Format::Text => rows.iter().try_for_each(|(name, version, place, dir)| {
-                writeln!(out, "{name:<12} {version:<24} {place:<17} {dir}")
-            }),
+            law_report::Format::Text => rows
+                .iter()
+                .try_for_each(|(name, version, dir)| writeln!(out, "{name:<12} {version:<8} {dir}")),
             law_report::Format::Json => {
                 let all: Vec<_> = rows
                     .iter()
-                    .map(|(name, version, place, dir)| json!({"name": name, "version": version, "origin": place, "path": dir}))
+                    .map(|(name, version, dir)| json!({"name": name, "version": version, "path": dir}))
                     .collect();
                 serde_json::to_writer_pretty(&mut *out, &all)?;
                 writeln!(out)

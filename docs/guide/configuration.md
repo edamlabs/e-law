@@ -7,7 +7,7 @@ the working directory up.
 [tool.law]
 category = "library"                   # application (the default) or library: a rule may judge only one of them
 roots = ["src", "tests"]               # what is walked
-catalog = ["eager", "findr", "mine/"]  # built-in, installed, or a directory; a later one extends the earlier
+catalog = ["eager", "findr", "./mine"] # a name is .law/catalog/<name>/, a path a directory; a later one extends the earlier
 select = ["ALL"]                       # the rules run: ALL, an id, a glob (lexis.*), a tag (law=5)
 ignore = ["kairos.*"]                  # never run; ignoring wins
 

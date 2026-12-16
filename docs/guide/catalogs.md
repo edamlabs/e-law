@@ -1,60 +1,61 @@
 # Catalogs
 
-A catalog is a directory of deterministic rules and profiles. e-law carries one built in, `eager`; any other one
-ships as a Python distribution and is installed by uv, which pins it, hashes it and reproduces it in CI.
+A catalog is a directory of deterministic rules and profiles. e-law ships none: each project keeps its catalogs
+git-tracked in its own repository, the way it keeps its `ruff.toml`. A catalog's edit is a commit of the project that
+holds it, never a release of e-law.
 
 ## Use one
 
 ```toml
 # pyproject.toml
 [tool.law]
-catalog = ["eager", "findr", "mine/"]   # built-in, installed, a directory of the project
+catalog = ["eager", "rust/eager", "findr", "./vendor/mine"]
 ```
 
-Install the catalog where `law` runs:
+A source is read in one of two forms:
 
-```sh
-uv tool install 'e-law[python]' --with findr-lib   # the global tool, with the catalog beside it
-uv add --dev 'e-law[python]' findr-lib             # or pinned in the project: uv.lock holds both, `uv sync` in CI
+| Form | Reads as | Directory |
+|---|---|---|
+| a name: one lowercase word (`findr`), or a language and a word (`rust/eager`) | a catalog the project tracks | `<project root>/.law/catalog/<name>/` |
+| anything else: `./vendor/mine`, `mine/`, `vendor/rules`, `/opt/rules` | a path, from the project root or absolute | the directory itself |
+
+The test is the text, never the disk: a name has no dot, no trailing slash and at most the one language segment. A
+directory whose path would read as a name takes a `./` or a trailing `/` (`rust/eager` is a name; `./rust/eager` and
+`rust/eager/` are paths).
+
+A name whose directory is missing is a load fault naming where the project must track it:
+
+```text
+pyproject.toml: no catalog `findr`: the project must track it at .law/catalog/findr/ (`taxis law sync` lands it)
 ```
 
-`law` resolves a name in this order: the built-in catalogs, then the catalogs installed in the project's `.venv`, then
-those installed in its own environment. A name two sources declare is a load fault naming both: nothing is chosen
-silently.
-
 ```sh
-law catalog list          # every catalog it can load: name, version, origin, path
+law catalog list          # the catalogs below .law/catalog/: name, version, path
 law catalog show findr    # one catalog: rules by set, profiles, prose
 law catalog verify        # the configuration's catalogs, loaded, each with its sha256
 ```
 
 ## Ship one
 
-A catalog lives inside a package and is declared by an entry point in the `e_law.catalog` group; the value is the
-dotted path of its directory.
+A catalog is a directory; its owner publishes it however it likes, and each project that uses it tracks a copy at
+`.law/catalog/<name>/` (`taxis law sync` lands it). A later catalog extends the earlier: a rule id declared twice is a
+load fault.
 
 ```
-findr-lib/
-  pyproject.toml
-  src/findrlib/catalog/python/findr/
-    catalog.toml          # name, version, description, sets
-    rules/*.yml
-    profiles/*.yml
+.law/catalog/findr/
+  catalog.toml          # name, version, description, sets
+  rules/*.yml
+  profiles/*.yml
 ```
 
-```toml
-# findr-lib/pyproject.toml
-[project.entry-points."e_law.catalog"]
-findr = "findrlib.catalog.python.findr"
-```
-
-The first level under `catalog/` is the language the catalog judges; `eager` is `catalog/python/eager/` in this
-repository.
+The base catalogs, `eager` (`catalog/python/eager/`) and `rust/eager` (`catalog/rust/eager/`), live in this repository
+as directories: the bases other projects copy, and the ones e-law's own tests and its own check read, by path.
 
 ## Proving a catalog
 
 ```bash
-law test --catalog eager          # every rule against its cases
+law test --catalog eager          # every rule against its cases (the project tracks it)
+law test --catalog ./vendor/mine  # or any directory
 law coverage --catalog eager --by set
 ```
 

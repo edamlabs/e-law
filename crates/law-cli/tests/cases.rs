@@ -15,6 +15,9 @@ use std::process::Command;
 use common::{Outcome, RUFF, TACH, TY, path_with, skip};
 
 const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/unit/python");
+const BASE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog/python/eager");
+const LAW: &str = ".law";
+const EAGER: &str = "catalog/eager";
 const SUFFIX: &str = "_fixed";
 const BLESS: &str = "LAW_BLESS";
 const OUT: &str = "out";
@@ -84,8 +87,10 @@ fn cases_copy_equals_its_golden_byte_for_byte() -> Outcome {
         let scratch = tempfile::tempdir()?;
         let project = scratch.path().join(&name);
         copy(&case, &project)?;
+        copy(Path::new(BASE), &project.join(LAW).join(EAGER))?;
         let out = scratch.path().join(OUT);
         made(&project, &path, &out)?;
+        fs::remove_dir_all(out.join(LAW))?;
         let golden = case.with_file_name(format!("{name}{SUFFIX}"));
         if blessing {
             if golden.exists() {

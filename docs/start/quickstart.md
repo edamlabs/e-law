@@ -6,7 +6,7 @@
 # pyproject.toml
 [tool.law]
 roots = ["src", "tests"]
-catalog = ["eager"]
+catalog = ["eager"]                    # tracked in the project: .law/catalog/eager/
 ```
 
 ## 2. Check

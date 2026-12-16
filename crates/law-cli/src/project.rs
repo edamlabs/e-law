@@ -8,10 +8,8 @@ use law_engine::{BatchEngine, CaseEngine};
 use law_external::{RuffEngine, TachEngine, TyEngine};
 use law_model::{Level, Rooted};
 
-use crate::builtin::{Builtin, NAMES};
 use crate::cli::ProjectArgs;
 use crate::exit::Exit;
-use crate::installed::Installed;
 
 /// A project opened for a command: the working directory, what was loaded, and the rules selected.
 pub struct Opened {
@@ -102,7 +100,7 @@ impl Opened {
 }
 
 impl ProjectArgs {
-    fn project(cwd: &Path, config: Option<&Path>, catalogues: &[Source]) -> Result<Project, Exit> {
+    pub(crate) fn project(cwd: &Path, config: Option<&Path>, catalogues: &[Source]) -> Result<Project, Exit> {
         let found = config.map_or_else(
             || discover(cwd),
             |path| Project::read(&cwd.join(path)).map_err(|fault| vec![fault]),
@@ -112,7 +110,7 @@ impl ProjectArgs {
                 .iter()
                 .map(|source| match source {
                     Source::Dir(dir) => Source::Dir(cwd.join(dir)),
-                    Source::Builtin(_) => source.clone(),
+                    Source::Name(_) => source.clone(),
                 })
                 .collect::<Vec<_>>()
         });
@@ -156,13 +154,7 @@ impl ProjectArgs {
     pub fn open_in(&self, cwd: PathBuf, config: Option<&Path>, catalogues: &[Source]) -> Result<Opened, Exit> {
         let project = Self::project(&cwd, config, catalogues)?;
         let roots = Opened::roots(&project.root);
-        let installed = Installed::discover(&project.root);
-        let twice = installed.twice(&NAMES);
-        if !twice.is_empty() {
-            return Err(Exit::faults(twice));
-        }
-        let resolve = |name: &str| Builtin::resolve(name).or_else(|| installed.resolve(name));
-        let loaded = load(&project, &resolve)
+        let loaded = load(&project)
             .map_err(|faults| Exit::faults(faults.into_iter().map(|fault| Opened::rooted(&roots, fault))))?;
         let given = |selectors: &Vec<_>| (!selectors.is_empty()).then(|| selectors.clone());
         let mut selection = Selection::new(&project.config, given(&self.select), given(&self.ignore));
