@@ -1,6 +1,6 @@
 - id: natures.logic-ports-only
   formerly: [logic-ports-only]
-  message: "the logic meets the world through ports: never an engine, a driver or an adapter (tach's layer allows the import; this gate does not)"
+  message: "the logic meets the world through ports: never an engine, a driver or an adapter (tach's layer allows the import; this gate does not); an entity's own contract modules — its `models` and `ports` — are types, not the entity, and pass"
   tags: {law: "23", set: NATURES, principle: Rooted}
   scope:
     include: ["src/*/logic/**/*.py"]
@@ -10,14 +10,21 @@
     rule:
       any:
         - kind: import_from_statement
-          has: {field: module_name, regex: '^\w+\.(engines|providers\.(drivers|adapters))(\.|$)'}
+          all:
+            - has: {field: module_name, regex: '^\w+\.(engines|providers\.(drivers|adapters))(\.|$)'}
+            - not: {has: {field: module_name, regex: '\.(models|ports)$'}}
         - kind: import_from_statement
           regex: '^from \w+(\.providers)? import .*\b(engines|drivers|adapters)\b'
         - kind: import_statement
-          regex: '^import \w+\.(engines|providers\.(drivers|adapters))\b'
+          all:
+            - regex: '^import \w+\.(engines|providers\.(drivers|adapters))\b'
+            - not: {regex: '\.(models|ports)\s*$'}
   fix: {safety: none, reason: "the port the logic should take may not exist, and the concretion has to be handed in at the root"}
   cases:
     valid:
+      - "from pkg.engines.pipeline.models import Pipeline, Task"
+      - "from pkg.engines.llm.ports import LLMPort"
+      - "import pkg.engines.pipeline.models"
       - "from pkg.ports.issue import IssuePort"
       - "from pkg.ports.database import DatabasePort"
       - "from pkg.providers.state import ProvidersState"
@@ -29,6 +36,8 @@
       - "import pkg.engines.lock"
       - "from pkg import engines"
       - "from pkg.providers import drivers"
+      - "from pkg.engines.pipeline.engine import PipelineEngine"
+      - "from pkg.engines.llm import engine"
 
 - id: natures.context-edge
   message: "asgi-correlation-id is the HTTP edge's adapter: only infra/context and api/middlewares/correlation import it; the rest reads the turn from infra/context"
