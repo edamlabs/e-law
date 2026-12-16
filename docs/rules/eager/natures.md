@@ -1329,7 +1329,7 @@ in `logic/`, data is native Python or pydantic, consonant with the graph runtime
 
 ### `natures.logic-ports-only`
 
-the logic meets the world through ports: never an engine, a driver or an adapter (tach's layer allows the import; this gate does not)
+the logic meets the world through ports: never an engine, a driver or an adapter (tach's layer allows the import; this gate does not); an entity's own contract modules — its `models` and `ports` — are types, not the entity, and pass
 
 | | |
 |---|---|
@@ -1343,20 +1343,35 @@ the logic meets the world through ports: never an engine, a driver or an adapter
 
     **Case 1**
     ```python
-    from pkg.ports.issue import IssuePort
+    from pkg.engines.pipeline.models import Pipeline, Task
     ```
 
     **Case 2**
     ```python
-    from pkg.ports.database import DatabasePort
+    from pkg.engines.llm.ports import LLMPort
     ```
 
     **Case 3**
     ```python
-    from pkg.providers.state import ProvidersState
+    import pkg.engines.pipeline.models
     ```
 
     **Case 4**
+    ```python
+    from pkg.ports.issue import IssuePort
+    ```
+
+    **Case 5**
+    ```python
+    from pkg.ports.database import DatabasePort
+    ```
+
+    **Case 6**
+    ```python
+    from pkg.providers.state import ProvidersState
+    ```
+
+    **Case 7**
     ```python
     from pkg import models
     ```
@@ -1391,6 +1406,16 @@ the logic meets the world through ports: never an engine, a driver or an adapter
     **Case 6**
     ```python
     from pkg.providers import drivers
+    ```
+
+    **Case 7**
+    ```python
+    from pkg.engines.pipeline.engine import PipelineEngine
+    ```
+
+    **Case 8**
+    ```python
+    from pkg.engines.llm import engine
     ```
 
 

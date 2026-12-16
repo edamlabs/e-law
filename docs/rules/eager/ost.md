@@ -5283,7 +5283,7 @@ a module or package is one word: an underscore in a name is a folder that was no
 
 ### `ost.state-mirrors-layer`
 
-a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module
+a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module; an attribute typed by a class declared in the same file is a sub-branch, which still names a module or a folder of the layer, and whose own attributes are judged the same way against that folder, down as far as the folders go; a sub-branch whose every attribute is lent is itself lent
 
 | | |
 |---|---|
@@ -5352,9 +5352,133 @@ a layer's state branch names only what exists in the layer it stands for: each a
         ghost: int
     ```
 
+    **Case 5**
+    ```python title="src/pkg/logic/infra/graph.py"
+    class GraphRunner: ...
+    ```
+
+    ```python title="src/pkg/logic/infra/ports.py"
+    class SalePort: ...
+    ```
+
+    ```python title="src/pkg/logic/infra/sale/runner.py"
+    class SaleRunner: ...
+    ```
+
+    ```python title="src/pkg/logic/memory/find.py"
+    class FindRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    class LogicState:
+        memory: MemoryState
+        infra: LogicInfraState | None
+
+
+    class LogicInfraState:
+        graph: GraphRunner
+        sale: SaleRunner
+    ```
+
+    **Case 6**
+    ```python title="src/pkg/logic/infra/sale/runner.py"
+    class SaleRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    class LogicState:
+        infra: InfraState
+
+
+    class InfraState:
+        sale: SaleState
+
+
+    class SaleState:
+        runner: SaleRunner
+    ```
+
+    **Case 7**
+    ```python title="src/pkg/logic/infra/sale.py"
+    class SaleRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    from findrlib.ports.model import ChatPort
+
+
+    class LogicState:
+        infra: InfraState
+
+
+    class InfraState:
+        chat: ChatPort
+        sale: SaleRunner
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/logic/infra/graph.py"
+    class GraphRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    class LogicState:
+        infra: InfraState
+
+
+    class InfraState:
+        graph: GraphRunner
+        ghost: GhostRunner
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/logic/infra/graph.py"
+    class GraphRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    from findrlib.ports.model import ChatPort
+
+
+    class LogicState:
+        infra: InfraState
+
+
+    class InfraState:
+        chat: ChatPort
+        ghost: GhostRunner
+    ```
+
+    **Case 3**
+    ```python title="src/pkg/logic/infra/graph.py"
+    class GraphRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    class LogicState:
+        ghost: GhostState
+
+
+    class GhostState: ...
+    ```
+
+    **Case 4**
+    ```python title="src/pkg/logic/infra/graph.py"
+    class GraphRunner: ...
+    ```
+
+    ```python title="src/pkg/state/logic.py"
+    class LogicState:
+        ghost: InfraState
+
+
+    class InfraState:
+        graph: GraphRunner
+    ```
+
+    **Case 5**
     ```python title="src/pkg/processors/scan.py"
     class ScanProcessor: ...
     ```
@@ -5367,7 +5491,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         ghost: GhostProcessor
     ```
 
-    **Case 2**
+    **Case 6**
     ```python title="src/pkg/engines/models.py"
     class Spec: ...
     ```
@@ -5377,7 +5501,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         models: int
     ```
 
-    **Case 3**
+    **Case 7**
     ```python title="src/pkg/logic/memory/find.py"
     class FindRunner: ...
     ```
@@ -5388,7 +5512,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
         ghost: Ghost
     ```
 
-    **Case 4**
+    **Case 8**
     ```python title="src/pkg/engines/cache.py"
     class CacheEngine: ...
     ```
@@ -5397,7 +5521,7 @@ a layer's state branch names only what exists in the layer it stands for: each a
     def build() -> None: ...
     ```
 
-    **Case 5**
+    **Case 9**
     ```python title="src/pkg/state/engines.py"
     class EnginesState:
         cache: CacheEngine
@@ -5489,7 +5613,7 @@ the process state holds one branch per layer: each attribute of `ProcessState` i
 
 ### `ost.state-mirrors-providers`
 
-the providers branch is cut by category of service, as the ports are: each attribute of `ProvidersState` in `state/providers.py` is a category of `ports/providers/<category>.py`, never a nature (`drivers`, `adapters`) nor a ghost; a provider's nature is its `ProviderSpec`, so swapping a driver for an adapter moves no branch; an attribute typed by a class imported from outside the package is lent, and owes no category
+the providers branch is cut by category of service, as the ports are: each attribute of `ProvidersState` in `state/providers.py` is a category of `ports/providers/<category>.py`, never a nature (`drivers`, `adapters`) nor a ghost; a provider's nature is its `ProviderSpec`, so swapping a driver for an adapter moves no branch; an attribute typed by a class imported from outside the package is lent, and owes no category; so is a sub-branch declared in the same file, not empty, whose every attribute is lent (a category a dependency provides whole), while one that mixes its own with lent attributes is not
 
 | | |
 |---|---|
@@ -5534,9 +5658,60 @@ the providers branch is cut by category of service, as the ports are: each attri
         store: StoreProvider
     ```
 
+    **Case 3**
+    ```python title="src/pkg/ports/providers/store.py"
+    class DatabasePort: ...
+    ```
+
+    ```python title="src/pkg/state/providers.py"
+    from findrlib.ports.providers.model import ChatPort, DecidePort
+
+
+    class ProvidersState:
+        model: ModelState
+        store: StoreProvider
+
+
+    class ModelState:
+        chat: ChatPort
+        decide: DecidePort
+        fallback: ChatPort | None
+    ```
+
 === "Breaks"
 
     **Case 1**
+    ```python title="src/pkg/ports/providers/store.py"
+    class DatabasePort: ...
+    ```
+
+    ```python title="src/pkg/state/providers.py"
+    from findrlib.ports.providers.model import ChatPort
+
+
+    class ProvidersState:
+        model: ModelState
+
+
+    class ModelState:
+        chat: ChatPort
+        mine: MineProvider
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/ports/providers/store.py"
+    class DatabasePort: ...
+    ```
+
+    ```python title="src/pkg/state/providers.py"
+    class ProvidersState:
+        model: ModelState
+
+
+    class ModelState: ...
+    ```
+
+    **Case 3**
     ```python title="src/pkg/ports/providers/store.py"
     class DatabasePort: ...
     ```
@@ -5547,7 +5722,7 @@ the providers branch is cut by category of service, as the ports are: each attri
         store: StoreProvider
     ```
 
-    **Case 2**
+    **Case 4**
     ```python title="src/pkg/ports/providers/store.py"
     class DatabasePort: ...
     ```

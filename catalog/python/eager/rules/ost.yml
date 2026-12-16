@@ -982,7 +982,7 @@
       - "class P(Protocol):\n    \"\"\"A P.\"\"\"\n\n    def run(self) -> int:\n        return 1\n"
 
 - id: ost.state-mirrors-layer
-  message: "a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module"
+  message: "a layer's state branch names only what exists in the layer it stands for: each attribute of `<Layer>State` in `state/<layer>.py` is a module or a folder of `<layer>/`, never a ghost branch; an attribute typed by a class imported from outside the package (a dependency's entity, built at the root) is lent, and owes no module; an attribute typed by a class declared in the same file is a sub-branch, which still names a module or a folder of the layer, and whose own attributes are judged the same way against that folder, down as far as the folders go; a sub-branch whose every attribute is lent is itself lent"
   tags: {law: "22", set: OST, principle: Rooted}
   scope:
     include: ["src/*/state/*.py"]
@@ -991,7 +991,7 @@
   check:
     engine: parity
     names: {class: "{Stem}State", of: attributes}
-    entries: {stem: true, exclude: [ports, models, infra]}
+    entries: {stem: true, exclude: [ports, models]}
     relation: names-in-entries
   fix: {safety: none, reason: "a ghost branch is a module not yet written or a name gone stale, and only its author knows which"}
   cases:
@@ -1010,7 +1010,31 @@
       - files:
           src/pkg/state/engines.py: "class EnginesState:\n    cache: CacheEngine\n\n\nclass CacheState:\n    ghost: int\n"
           src/pkg/engines/cache.py: "class CacheEngine: ...\n"
+      - files:
+          src/pkg/state/logic.py: "class LogicState:\n    memory: MemoryState\n    infra: LogicInfraState | None\n\n\nclass LogicInfraState:\n    graph: GraphRunner\n    sale: SaleRunner\n"
+          src/pkg/logic/memory/find.py: "class FindRunner: ...\n"
+          src/pkg/logic/infra/graph.py: "class GraphRunner: ...\n"
+          src/pkg/logic/infra/sale/runner.py: "class SaleRunner: ...\n"
+          src/pkg/logic/infra/ports.py: "class SalePort: ...\n"
+      - files:
+          src/pkg/state/logic.py: "class LogicState:\n    infra: InfraState\n\n\nclass InfraState:\n    sale: SaleState\n\n\nclass SaleState:\n    runner: SaleRunner\n"
+          src/pkg/logic/infra/sale/runner.py: "class SaleRunner: ...\n"
+      - files:
+          src/pkg/state/logic.py: "from findrlib.ports.model import ChatPort\n\n\nclass LogicState:\n    infra: InfraState\n\n\nclass InfraState:\n    chat: ChatPort\n    sale: SaleRunner\n"
+          src/pkg/logic/infra/sale.py: "class SaleRunner: ...\n"
     invalid:
+      - files:
+          src/pkg/state/logic.py: "class LogicState:\n    infra: InfraState\n\n\nclass InfraState:\n    graph: GraphRunner\n    ghost: GhostRunner\n"
+          src/pkg/logic/infra/graph.py: "class GraphRunner: ...\n"
+      - files:
+          src/pkg/state/logic.py: "from findrlib.ports.model import ChatPort\n\n\nclass LogicState:\n    infra: InfraState\n\n\nclass InfraState:\n    chat: ChatPort\n    ghost: GhostRunner\n"
+          src/pkg/logic/infra/graph.py: "class GraphRunner: ...\n"
+      - files:
+          src/pkg/state/logic.py: "class LogicState:\n    ghost: GhostState\n\n\nclass GhostState: ...\n"
+          src/pkg/logic/infra/graph.py: "class GraphRunner: ...\n"
+      - files:
+          src/pkg/state/logic.py: "class LogicState:\n    ghost: InfraState\n\n\nclass InfraState:\n    graph: GraphRunner\n"
+          src/pkg/logic/infra/graph.py: "class GraphRunner: ...\n"
       - files:
           src/pkg/state/processors.py: "from pkg.processors.ghost import GhostProcessor\n\n\nclass ProcessorsState:\n    ghost: GhostProcessor\n"
           src/pkg/processors/scan.py: "class ScanProcessor: ...\n"
@@ -1027,7 +1051,7 @@
           src/pkg/state/engines.py: "class EnginesState:\n    cache: CacheEngine\n"
 
 - id: ost.state-mirrors-providers
-  message: "the providers branch is cut by category of service, as the ports are: each attribute of `ProvidersState` in `state/providers.py` is a category of `ports/providers/<category>.py`, never a nature (`drivers`, `adapters`) nor a ghost; a provider's nature is its `ProviderSpec`, so swapping a driver for an adapter moves no branch; an attribute typed by a class imported from outside the package is lent, and owes no category"
+  message: "the providers branch is cut by category of service, as the ports are: each attribute of `ProvidersState` in `state/providers.py` is a category of `ports/providers/<category>.py`, never a nature (`drivers`, `adapters`) nor a ghost; a provider's nature is its `ProviderSpec`, so swapping a driver for an adapter moves no branch; an attribute typed by a class imported from outside the package is lent, and owes no category; so is a sub-branch declared in the same file, not empty, whose every attribute is lent (a category a dependency provides whole), while one that mixes its own with lent attributes is not"
   tags: {law: "22", set: OST, principle: Rooted}
   scope:
     include: ["src/*/state/providers.py"]
@@ -1048,7 +1072,16 @@
       - files:
           src/pkg/state/providers.py: "from findrlib.providers.drivers.archive import ArchiveDriver\n\n\nclass ProvidersState:\n    archive: ArchiveDriver | None\n    store: StoreProvider\n"
           src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+      - files:
+          src/pkg/state/providers.py: "from findrlib.ports.providers.model import ChatPort, DecidePort\n\n\nclass ProvidersState:\n    model: ModelState\n    store: StoreProvider\n\n\nclass ModelState:\n    chat: ChatPort\n    decide: DecidePort\n    fallback: ChatPort | None\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
     invalid:
+      - files:
+          src/pkg/state/providers.py: "from findrlib.ports.providers.model import ChatPort\n\n\nclass ProvidersState:\n    model: ModelState\n\n\nclass ModelState:\n    chat: ChatPort\n    mine: MineProvider\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
+      - files:
+          src/pkg/state/providers.py: "class ProvidersState:\n    model: ModelState\n\n\nclass ModelState: ...\n"
+          src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
       - files:
           src/pkg/state/providers.py: "class ProvidersState:\n    drivers: DriversState\n    store: StoreProvider\n"
           src/pkg/ports/providers/store.py: "class DatabasePort: ...\n"
