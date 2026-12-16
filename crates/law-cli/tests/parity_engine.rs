@@ -532,6 +532,50 @@ fn parity_an_empty_local_class_is_not_lent() -> Outcome {
     Ok(())
 }
 
+const OWN_KEY: &str = "from collections.abc import Mapping\nfrom dep.view import Viewer\nfrom pkg.logic.graph import Graph\n\n\nclass EnginesState:\n";
+
+#[test]
+fn parity_a_mapping_is_lent_by_its_values_whatever_its_key() -> Outcome {
+    let rules = layer("stem: true", "names-in-entries");
+    let flat = "from typing import Mapping\nfrom types import MappingProxyType\nfrom dep.view import Viewer\nfrom pkg.logic.graph import Graph\n\n\nclass EnginesState:\n    a: Mapping[Graph, Viewer]\n    b: dict[Graph, Viewer] | None\n    c: MappingProxyType[Graph, Viewer]\n    d: typing.MutableMapping[Graph, Viewer]\n";
+    let nested = format!(
+        "{OWN_KEY}    a: Mapping[Graph, Mapping[Graph, Viewer]]\n    b: Mapping[str, dict[Graph, Viewer] | None]\n"
+    );
+    for state in [flat, nested.as_str()] {
+        let out = checked(&rules, &[(LAYER, state)])?;
+        assert!(passed(&out), "{out:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn parity_a_mapping_whose_value_is_the_packages_own_is_not_lent() -> Outcome {
+    let rules = layer("stem: true", "names-in-entries");
+    for annotation in [
+        "Mapping[Graph, Own]",
+        "Mapping[Viewer, Own]",
+        "Mapping[Graph, Mapping[Graph, Own]]",
+        "Mapping[Graph, Viewer | Own]",
+        "dict[Graph, int]",
+    ] {
+        let state =
+            format!("{OWN_KEY}    a: {annotation}\n").replace("Graph\n", "Graph\nfrom pkg.logic.own import Own\n");
+        let out = checked(&rules, &[(LAYER, state.as_str())])?;
+        assert_eq!(
+            out.stdout,
+            found(
+                "src/pkg/state/engines.py:8:5",
+                "t.parity",
+                "mirror: a names no module of the layer it stands for",
+                1,
+                0
+            ),
+            "{annotation}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn parity_a_lent_sub_branch_counts_in_beside_mode_too() -> Outcome {
     let out = checked(&attributes("beside: true", "names-in-entries"), &[(STATE, LENT)])?;

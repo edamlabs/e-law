@@ -19,6 +19,7 @@ const BESIDE: &str = "module beside it";
 const MIRRORED: &str = "module of the tree it mirrors";
 const STEMMED: &str = "module of the layer it stands for";
 const MODELS: &str = "models";
+const MAPPINGS: [&str; 4] = ["Mapping", "MutableMapping", "dict", "MappingProxyType"];
 
 /// What a judgment carries down the sub-branches: the file's outline, the listing the entries come from, and the
 /// classes already on the way down.
@@ -129,6 +130,61 @@ impl ParityRule {
             .filter(|word| !word.is_empty())
     }
 
+    /// An annotation without the keys of its mappings: a mapping (by its last dotted segment) is judged by its values,
+    /// the first type argument being an index, never a branch; nested mappings recurse.
+    fn valued(annotation: &str) -> String {
+        let mut out = String::new();
+        let mut rest = annotation;
+        while let Some(open) = rest.find('[') {
+            let (head, tail) = rest.split_at(open);
+            let name = head
+                .rsplit(|char: char| !(char.is_alphanumeric() || char == '_' || char == '.'))
+                .next()
+                .unwrap_or_default();
+            let (inner, after) = Self::bracketed(tail);
+            let keyed = MAPPINGS.contains(&name.rsplit('.').next().unwrap_or_default());
+            let args = if keyed {
+                Self::comma(inner).map_or(inner, |at| &inner[at + 1..])
+            } else {
+                inner
+            };
+            out.push_str(head);
+            out.push('[');
+            out.push_str(&Self::valued(args));
+            out.push(']');
+            rest = after;
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// The text inside the bracket `tail` opens, and what follows its closing; an unclosed one runs to the end.
+    fn bracketed(tail: &str) -> (&str, &str) {
+        let mut depth = 0usize;
+        let close = tail.char_indices().find(|&(_, char)| {
+            depth = match char {
+                '[' => depth + 1,
+                ']' => depth.saturating_sub(1),
+                _ => depth,
+            };
+            depth == 0
+        });
+        close.map_or((&tail[1..], ""), |(at, _)| (&tail[1..at], &tail[at + 1..]))
+    }
+
+    /// The first comma of an argument list that is not inside a nested bracket.
+    fn comma(args: &str) -> Option<usize> {
+        let mut depth = 0usize;
+        args.char_indices().find_map(|(at, char)| {
+            depth = match char {
+                '[' => depth + 1,
+                ']' => depth.saturating_sub(1),
+                _ => depth,
+            };
+            (char == ',' && depth == 0).then_some(at)
+        })
+    }
+
     /// The class of the same file an annotation names, if any.
     fn local<'a>(outline: &'a Outline, annotation: Option<&str>) -> Option<&'a Arc<Class>> {
         Self::words(annotation).find_map(|word| outline.classes.get(word))
@@ -137,8 +193,11 @@ impl ParityRule {
     /// Whether an attribute is lent: its annotation names a class imported from outside the project's package (a
     /// dependency's entity built at the root), and none of the package's own; or a class of the same file, not empty,
     /// whose every attribute is itself lent (a category a dependency provides whole). A lent attribute stands for
-    /// nothing of ours, so no module is owed for it.
+    /// nothing of ours, so no module is owed for it. A mapping is judged by its values alone (`valued`): its key is an
+    /// index, so a project's own enum there makes no branch.
     fn lent(outline: &Outline, annotation: Option<&str>, seen: &mut Vec<String>) -> bool {
+        let judged = annotation.map(Self::valued);
+        let annotation = judged.as_deref();
         let package = outline
             .path
             .components()
