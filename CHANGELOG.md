@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.12.2] - 2026-12-16
+## [0.12.3] - 2026-12-16
 
 State branches get their own layer, `state/`, and `models/` becomes the floor, values only.
 
