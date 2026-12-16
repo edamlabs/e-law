@@ -20,6 +20,14 @@ const MIRRORED: &str = "module of the tree it mirrors";
 const STEMMED: &str = "module of the layer it stands for";
 const MODELS: &str = "models";
 
+/// What a judgment carries down the sub-branches: the file's outline, the listing the entries come from, and the
+/// classes already on the way down.
+struct Walk<'a, 'b> {
+    outline: &'a Outline,
+    listing: &'a Listing<'b>,
+    seen: Vec<String>,
+}
+
 /// A `parity` rule with its scope: the files that declare names.
 pub struct ParityRule {
     rule: Rule,
@@ -199,17 +207,8 @@ impl ParityRule {
 
     /// A class judged against the entries given; in stem mode, an attribute naming an entry and typed by a class
     /// of the same file is a sub-branch, judged against the entry's own folder under `dir`, and so on down.
-    #[allow(clippy::too_many_arguments)]
-    fn judged(
-        &self,
-        outline: &Outline,
-        class: &Class,
-        entries: &BTreeSet<String>,
-        dir: &Path,
-        listing: &Listing<'_>,
-        sink: &mut Sink,
-        seen: &mut Vec<String>,
-    ) {
+    fn judged(&self, walk: &mut Walk<'_, '_>, class: &Class, entries: &BTreeSet<String>, dir: &Path, sink: &mut Sink) {
+        let outline = walk.outline;
         let path = outline.path.as_path();
         let relation = self.spec.relation;
         let names = self.names(outline, class);
@@ -250,11 +249,11 @@ impl ParityRule {
                 })
                 .for_each(|(sub, below)| {
                     // A class that holds itself would descend forever.
-                    if !seen.contains(&sub.name) {
-                        let inner = self.below(&below, path, listing, &mut sink.faults);
-                        seen.push(sub.name.clone());
-                        self.judged(outline, sub, &inner, &below, listing, sink, seen);
-                        seen.pop();
+                    if !walk.seen.contains(&sub.name) {
+                        let inner = self.below(&below, path, walk.listing, &mut sink.faults);
+                        walk.seen.push(sub.name.clone());
+                        self.judged(walk, sub, &inner, &below, sink);
+                        walk.seen.pop();
                     }
                 });
         }
@@ -274,15 +273,12 @@ impl ParityRule {
         judged.for_each(|class| {
             let entries = self.entries(path, listing, &mut sink.faults);
             let dir = Self::layer(path);
-            self.judged(
+            let mut walk = Walk {
                 outline,
-                class,
-                &entries,
-                &dir,
                 listing,
-                sink,
-                &mut vec![class.name.clone()],
-            );
+                seen: vec![class.name.clone()],
+            };
+            self.judged(&mut walk, class, &entries, &dir, sink);
         });
     }
 
