@@ -1,5 +1,5 @@
 name = "rust/eager"
-version = "0.1.0"
+version = "0.2.0"
 description = "The EAGER law for Rust: what its tree and its code's shape show — contracts, banks, taxonomy, diction"
 language = "rust"
 require-cases = true
@@ -15,4 +15,4 @@ text = "types as contracts are Rust's own: the compiler and clippy hold most of 
 
 [[prose]]
 tags = {law = "1", set = "OST", principle = "Rooted"}
-text = "the path is the name: modules by file (`a.rs` beside `a/`), absolute paths from `crate::`; a crate's layering is cargo's and the workspace's, read by no rule yet"
+text = "the path is the name: modules by file (`a.rs` beside `a/`), absolute paths from `crate::`; a crate's layering across crates is cargo's and the workspace's; inside a crate it is the project's `[layout]` in `law.toml`, read by `ost.crate-modules` and `natures.crate-imports`"

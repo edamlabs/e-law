@@ -8,6 +8,7 @@ use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::invalid::{Invalid, Refusal};
+use crate::layout::Layout;
 use crate::profile::{Kind, Overrides};
 
 const BAD_FIXED: &str = "a fixed case sets `code` and a text to `expect`, with an optional `path`, or a non-empty `files` and a table of files to `expect`, with no `path`";
@@ -66,6 +67,10 @@ pub struct Cases {
     /// catalogue cannot know.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub profiles: BTreeMap<Kind, Overrides>,
+    /// The layouts the cases stand in for a project that declares them (`layout` rules judge by the project's own
+    /// module names, which a catalogue cannot know).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub layout: BTreeMap<String, Layout>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

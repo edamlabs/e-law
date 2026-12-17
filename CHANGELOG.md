@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-17
+
+The Rust catalog gains the three rules e-graph had been keeping by hand: a module's size, a bank per entity, and a project's own module taxonomy and import table.
+
+### Added
+
+- `metric` reads Rust: `measure: lines` over a profile's home, a blank line and a plain `//` line silent as a `#` line is in Python (a doc comment, `///` or `//!`, counts); the other measures remain Python's. A rust catalog may now hold `metric` and `layout` rules (`rust/eager` has `profiles/stratify.yml`, kind `crate-module`, `lines: 500`).
+- Engine `layout` (Rust) and the project's `[layout.<name>]` table (`crates` glob, `modules`, `imports`; `[tool.law.layout.<name>]` in `pyproject.toml`), with `cases.layout` for a rule's own proof. Aspect `modules` finds a top-level module of a crate's `src/` the layout does not declare; aspect `imports` finds a `use crate::<module>` its importer's row does not allow (`*` lets all). `crates/law-engine/src/layout.rs`.
+- Layout keys `required` (modules every crate of a glob must have) and `depends` (the crates of the project its manifest may depend on, `*` for any), judged on the whole project by aspects `required` and `depends`; a layout without `modules` judges manifests alone. Rules `ost.crate-required` and `natures.crate-depends` (15 rules, 85 cases). The e-graph crate table (core → none, engine → core, domains → core and engine, wasm → core, cli → any) is a handful of `[layout.*]` tables.
+- Catalog `rust/eager` 0.2.0, 15 rules, 85 cases: `stratify.crate-module-lines` (no module under a crate's `src/` past 500 lines), `stratify.bank-parts` (a `bank.rs` holding several inline `mod` blocks is `bank.rs` beside `bank/<entity>.rs`), `ost.crate-modules` and `natures.crate-imports` (the layout's taxonomy and import table).
+
 ## [0.13.1] - 2026-12-16
 
 Two gaps in the state-tree mirror rules, found by aivo-agents.
@@ -217,7 +228,7 @@ What passed `law check` in aivo-agents while carrying ~75 violations of the hous
   a class that has every member of the Protocol named for it without subclassing it (`ported.shape`).
 - `ost.no-stray-dir` (`tree` `stray`): a folder holding nothing but a `__pycache__`.
 - `ost.no-twin-class` (`graph` aspect `twice`): a top-level class name written by two modules of one layer.
-- `stratify.module-lines`: no module of any layer past 500 lines (the measure only covered drivers, adapters, engines and
+- `stratify.crate-module-lines`: no module of any layer past 500 lines (the measure only covered drivers, adapters, engines and
   processors; `layer` carries `thresholds: {lines: 500}`).
 - `symbolon.no-any-return`: `-> Any` is a finding of this catalogue, no longer silenced by ruff's `per-file-ignores`.
 - `elenchos.test-module-only`: a `tests/unit|integration` `test_*.py` holds tests: no class, no function that is no test.

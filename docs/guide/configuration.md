@@ -43,6 +43,11 @@ cap = 20
 
 [tool.law.katoptron.lifespan]          # a tree cut by the entity it serves
 extra = ["base", "root"]
+
+[tool.law.layout.domains]               # the crates a name shapes (Rust): their modules and the imports between them
+crates = "crates/domains/*"
+modules = ["lib", "facts", "model"]
+imports = {facts = [], model = ["facts"]}
 ```
 
 ## A project's own kinds

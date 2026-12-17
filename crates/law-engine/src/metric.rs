@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
-use law_model::{FixPolicy, Kind, Measure, MetricSpec, Profile, Rule, Safety};
+use law_model::{FixPolicy, Kind, Language, Measure, MetricSpec, Profile, Rule, Safety};
 
 use crate::engine::{FileEngine, Sink};
 use crate::fault::Fault;
@@ -11,7 +11,10 @@ use crate::scope::ScopeMatcher;
 use crate::source::Source;
 
 const COMMENT: &str = "comment";
+const LINE_COMMENT: &str = "line_comment";
 const HASH: char = '#';
+const SLASHES: &str = "//";
+const DOCS: [&str; 2] = ["///", "//!"];
 
 /// A `metric` rule with its scope and the profiles of its kinds.
 pub struct MetricRule {
@@ -38,12 +41,26 @@ impl MetricRule {
         self.scope.admits(path) && self.homed(path).next().is_some()
     }
 
+    /// Whether a whole-line comment is one of the house's forms, which no measure counts: a `#` line in Python, a plain
+    /// `//` line in Rust (a doc comment, `///` or `//!`, says what an item is and counts).
+    fn quiet(text: &str, language: Language) -> bool {
+        match language {
+            Language::Python => text.starts_with(HASH),
+            Language::Rust => text.starts_with(SLASHES) && !DOCS.iter().any(|doc| text.starts_with(doc)),
+        }
+    }
+
     fn lines(source: &Source<'_>) -> usize {
+        let language = Language::of(source.path).unwrap_or_default();
+        let kind = match language {
+            Language::Python => COMMENT,
+            Language::Rust => LINE_COMMENT,
+        };
         let comments: HashSet<usize> = source
             .root
             .root()
             .dfs()
-            .filter(|node| node.kind() == COMMENT)
+            .filter(|node| node.kind() == kind)
             .map(|node| node.start_pos().line())
             .collect();
         source
@@ -52,7 +69,7 @@ impl MetricRule {
             .enumerate()
             .filter(|(row, line)| {
                 let text = line.trim();
-                let silent = text.is_empty() || (comments.contains(row) && text.starts_with(HASH));
+                let silent = text.is_empty() || (comments.contains(row) && Self::quiet(text, language));
                 !silent
             })
             .count()
@@ -140,6 +157,10 @@ impl MetricEngine {
 }
 
 impl FileEngine for MetricEngine {
+    fn reads(&self, language: Language) -> bool {
+        self.rules.iter().any(|rule| rule.rule.language == language)
+    }
+
     fn admits(&self, path: &Path) -> bool {
         self.rules.iter().any(|rule| rule.admits(path))
     }

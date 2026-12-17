@@ -261,9 +261,13 @@ fn unproven(path: &Path, rule: &Rule) -> Option<Fault> {
     })
 }
 
-/// A rule of a catalog in a language its engine cannot read: only the pattern and tree engines read past Python.
+/// A rule of a catalog in a language its engine cannot read: only the pattern, tree, metric and layout engines read past Python.
 fn unread(path: &Path, rule: &Rule) -> Option<Fault> {
-    let reads = rule.language.is_python() || matches!(rule.check, Check::Pattern(_) | Check::Tree(_));
+    let reads = rule.language.is_python()
+        || matches!(
+            rule.check,
+            Check::Pattern(_) | Check::Tree(_) | Check::Metric(_) | Check::Layout(_)
+        );
     (!reads).then(|| Fault::UnreadLanguage {
         path: path.to_owned(),
         rule: rule.id.clone(),
