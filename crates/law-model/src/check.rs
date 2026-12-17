@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::dotenv::DotenvSpec;
 use crate::entity::EntitySpec;
 use crate::graph::GraphSpec;
+use crate::layout::LayoutSpec;
 use crate::members::MembersSpec;
 use crate::metric::MetricSpec;
 use crate::parity::ParitySpec;
@@ -46,6 +47,8 @@ pub enum Check {
     Dotenv(DotenvSpec),
     /// What the project's entities are, against the registry its configuration holds.
     Entity(EntitySpec),
+    /// What the crates of the project's layouts hold: their top-level modules, the imports between them.
+    Layout(LayoutSpec),
 }
 
 impl Check {
@@ -66,6 +69,7 @@ impl Check {
             Self::Metric(_) => "metric",
             Self::Dotenv(_) => "dotenv",
             Self::Entity(_) => "entity",
+            Self::Layout(_) => "layout",
         }
     }
 

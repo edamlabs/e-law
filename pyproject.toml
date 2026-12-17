@@ -40,6 +40,15 @@ roots = ["python", "scripts", "crates"]
 "crates/*/tests/fixtures/**" = ["ALL"]
 ### the wheel's shim finds the binary beside it and runs it: `__main__` reads it by path, no import writes it.
 "python/e_law/find.py" = ["phronesis.no-orphan-module"]
+### modules past the measure before `stratify.crate-module-lines` existed: each is to split into `<name>.rs` beside `<name>/`, never to grow.
+"crates/law-config/src/load.rs" = ["stratify.crate-module-lines"]
+"crates/law-engine/src/anatomy.rs" = ["stratify.crate-module-lines"]
+"crates/law-engine/src/ancestry.rs" = ["stratify.crate-module-lines"]
+"crates/law-engine/src/company.rs" = ["stratify.crate-module-lines"]
+"crates/law-engine/src/relocate.rs" = ["stratify.crate-module-lines"]
+"crates/law-engine/src/run.rs" = ["stratify.crate-module-lines"]
+"crates/law-engine/src/tree.rs" = ["stratify.crate-module-lines"]
+"crates/law-engine/src/trial.rs" = ["stratify.crate-module-lines"]
 
 ##### TY #####
 [tool.ty.src]

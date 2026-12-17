@@ -344,9 +344,10 @@ impl Run {
     }
 
     /// The engines that judge the project as a whole, never the paths asked: the dotenv files, and the entities against
-    /// the registry of the configuration, which the seal signs.
+    /// the registry of the configuration, which the seal signs; the plan is also handed the project's layouts.
     fn whole(plan: &mut Plan, loaded: &Loaded) -> (DotenvEngine, EntityEngine) {
         let config = &loaded.project.config;
+        plan.layouts.clone_from(&config.layout);
         (
             DotenvEngine::new(std::mem::take(&mut plan.dotenv)),
             EntityEngine::new(

@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use law_model::{Adoption, Category, Entities, Exception, Glob, Ignores, Kind, Level, Overrides, RuleId, Selector};
+use law_model::{
+    Adoption, Category, Entities, Exception, Glob, Ignores, Kind, Layout, Level, Overrides, RuleId, Selector,
+};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
@@ -87,6 +89,10 @@ pub struct Config {
     /// (a class bearing a nature's surname, a folder of a layer) not listed here, and every entry that names none.
     #[serde(default, skip_serializing_if = "Entities::is_empty")]
     pub entities: Entities,
+    /// The shape of the crates the project names: their top-level modules and the imports between them, judged by the
+    /// `layout` rules.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub layout: BTreeMap<String, Layout>,
     /// GENOS — the trees cut by a closed list of categories, each with what the project adds and its cap; a view
     /// over the kind's profile, folded into `profiles` at load.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -326,6 +332,7 @@ impl Default for Config {
             adopt: None,
             seal: None,
             entities: Entities::default(),
+            layout: BTreeMap::new(),
             rules: BTreeMap::new(),
             per_file_ignores: BTreeMap::new(),
             ignores: Ignores::default(),

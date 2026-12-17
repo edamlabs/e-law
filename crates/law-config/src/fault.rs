@@ -160,7 +160,7 @@ pub enum Fault {
         lacking: String,
     },
     /// A rule whose engine cannot read its catalog's language.
-    #[error("{}: rule `{rule}` runs on {engine}, which reads Python only; a {language} catalog holds pattern and tree rules", path.display())]
+    #[error("{}: rule `{rule}` runs on {engine}, which reads Python only; a {language} catalog holds pattern, tree, metric and layout rules", path.display())]
     UnreadLanguage {
         /// Where the rule is declared.
         path: PathBuf,

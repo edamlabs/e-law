@@ -65,6 +65,30 @@ check: {engine: metric, kinds: [driver, adapter, engine, processor], measure: li
 
 The threshold `over` names is the kind's profile's (`thresholds: {lines: 500}`), tuned by a project.
 
+## `layout` — the crates a project shapes
+
+```yaml
+check: {engine: layout, aspect: modules}     # or imports
+```
+
+Reads Rust. The crates are the project's, in its configuration (`[layout.<name>]` in `law.toml`, `[tool.law.layout.<name>]`
+in `pyproject.toml`); a rule's `cases` carry a `layout` table of the same shape, since a catalog cannot know the names.
+
+```toml
+[layout.domains]
+crates = "crates/domains/*"                  # a glob of crate directories from the project root
+modules = ["lib", "engine", "facts", "adapters", "model", "bank"]
+[layout.domains.imports]                     # what each module may read by `use crate::<module>`
+facts = []
+adapters = ["facts", "bank"]
+engine = ["*"]                               # `*`: every module; a module with no row is not judged
+```
+
+`modules` finds a top-level module of the crate's `src/` (`x.rs`, `x/mod.rs`) the layout does not declare. `imports` finds
+a `use crate::<module>` — plain, listed (`crate::{a, b}`), aliased or glob — of a declared module that the importing
+module's row lacks; a module always reads itself, a name that is no declared module (an item re-exported at the crate
+root) is not judged, and only `use` is read, never an inline path.
+
 ## `graph` — the import graph
 
 ```yaml
@@ -164,5 +188,6 @@ check:
 | Engine | Python | Rust |
 |---|:---:|:---:|
 | `tree`, `pattern` | ✓ | ✓ |
-| `shape`, `members`, `profile`, `metric`, `graph`, `parity`, `dotenv`, `entity` | ✓ | — |
+| `metric` (`lines`), `layout` | ✓ (`metric`) | ✓ |
+| `shape`, `members`, `profile`, `graph`, `parity`, `dotenv`, `entity` | ✓ | — |
 | `ruff`, `ty`, `tach` | ✓ | — |

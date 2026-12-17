@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use law_model::{Check, FixPolicy, Kind, Profile, RuffRemedy, Rule, RuleId, Safety};
+use law_model::{Check, FixPolicy, Kind, Layout, Profile, RuffRemedy, Rule, RuleId, Safety};
 
 use crate::absolute::Absolute;
 use crate::ancestry::Ancestry;
@@ -11,6 +11,7 @@ use crate::engine::FileEngine;
 use crate::entity::EntityRule;
 use crate::fault::{Fault, Feature};
 use crate::graph::{GraphEngine, GraphRule};
+use crate::layout::{LayoutEngine, LayoutRule};
 use crate::members::{MembersEngine, MembersRule};
 use crate::metric::{MetricEngine, MetricRule};
 use crate::parity::{ParityEngine, ParityRule};
@@ -34,6 +35,9 @@ pub(crate) struct Plan {
     pub(crate) parity: Vec<ParityRule>,
     pub(crate) dotenv: Vec<DotenvRule>,
     pub(crate) entity: Vec<EntityRule>,
+    pub(crate) layout: Vec<LayoutRule>,
+    /// The layouts the project declares, which the layout rules judge by; set by whoever runs the plan.
+    pub(crate) layouts: BTreeMap<String, Layout>,
     pub(crate) external: BTreeMap<RuleId, ScopeMatcher>,
     pub(crate) absolute: Vec<(RuleId, Safety)>,
     pub(crate) faults: Vec<Fault>,
@@ -77,6 +81,10 @@ impl Plan {
                 }
                 Check::Entity(spec) => {
                     self.entity.push(EntityRule::new(rule, spec, scope));
+                    Ok(())
+                }
+                Check::Layout(spec) => {
+                    self.layout.push(LayoutRule::new(rule, spec, scope));
                     Ok(())
                 }
                 Check::Ruff(spec) => {
@@ -147,6 +155,7 @@ impl Plan {
             Box::new(MetricEngine::new(self.metric)),
             Box::new(MembersEngine::new(self.members, ancestry)),
             Box::new(ParityEngine::new(self.parity, root.to_owned())),
+            Box::new(LayoutEngine::new(self.layout, self.layouts)),
         ];
         (
             files,

@@ -559,7 +559,9 @@ impl TrialRunner {
             .filter(|rule| selection.admits(rule))
             .filter_map(|rule| {
                 let tuned = Self::tuned(&profiles, &rule.cases.profiles);
-                Self::prover(rule, Plan::default().take(rule, &tuned), &cases, &batch)
+                let mut plan = Plan::default().take(rule, &tuned);
+                plan.layouts.clone_from(&rule.cases.layout);
+                Self::prover(rule, plan, &cases, &batch)
                     .map(|prover| Proven {
                         rule: rule.clone(),
                         prover,

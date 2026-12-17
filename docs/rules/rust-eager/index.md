@@ -1,11 +1,12 @@
 # `rust/eager`
 
-9 rules over 5 sets, every one proved by its cases.
+13 rules over 6 sets, every one proved by its cases.
 
 | Set | Rules |
 |---|---:|
-| [BANKS](banks.md) | 1 |
+| [BANKS](banks.md) | 2 |
 | [ELENCHOS](elenchos.md) | 1 |
 | [LEXIS](lexis.md) | 1 |
-| [OST](ost.md) | 4 |
+| [NATURES](natures.md) | 1 |
+| [OST](ost.md) | 6 |
 | [SYMBOLON](symbolon.md) | 2 |
