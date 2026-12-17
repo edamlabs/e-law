@@ -1026,6 +1026,7 @@ dependencies = [
  "strsim",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

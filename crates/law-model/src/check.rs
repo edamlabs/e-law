@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::dotenv::DotenvSpec;
 use crate::entity::EntitySpec;
 use crate::graph::GraphSpec;
-use crate::layout::LayoutSpec;
+use crate::layout::{LayoutAspect, LayoutSpec};
 use crate::members::MembersSpec;
 use crate::metric::MetricSpec;
 use crate::parity::ParitySpec;
@@ -85,6 +85,9 @@ impl Check {
                 | Self::Ty(_)
                 | Self::Dotenv(_)
                 | Self::Entity(_)
+                | Self::Layout(LayoutSpec {
+                    aspect: LayoutAspect::Required | LayoutAspect::Depends
+                })
         )
     }
 }

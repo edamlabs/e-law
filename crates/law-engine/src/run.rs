@@ -29,6 +29,7 @@ use crate::environment::Environment;
 use crate::exception::{ExceptionLedger, Roster};
 use crate::fault::Fault;
 use crate::graph::GraphEngine;
+use crate::layout::LayoutEngine;
 use crate::outline::Outline;
 use crate::plan::Plan;
 use crate::pragma::{Pragma, PragmaEngine};
@@ -60,6 +61,7 @@ pub struct Run {
     graph: GraphEngine,
     dotenv: DotenvEngine,
     entity: EntityEngine,
+    crates: LayoutEngine,
     relocator: Relocator,
     absolute: Absolute,
     batch: Vec<Box<dyn BatchEngine>>,
@@ -345,7 +347,7 @@ impl Run {
 
     /// The engines that judge the project as a whole, never the paths asked: the dotenv files, and the entities against
     /// the registry of the configuration, which the seal signs; the plan is also handed the project's layouts.
-    fn whole(plan: &mut Plan, loaded: &Loaded) -> (DotenvEngine, EntityEngine) {
+    fn whole(plan: &mut Plan, loaded: &Loaded) -> (DotenvEngine, EntityEngine, LayoutEngine) {
         let config = &loaded.project.config;
         plan.layouts.clone_from(&config.layout);
         (
@@ -356,6 +358,7 @@ impl Run {
                 Self::configured(loaded),
                 config.seal.clone(),
             ),
+            LayoutEngine::new(plan.layout.clone(), config.layout.clone()),
         )
     }
 
@@ -457,9 +460,8 @@ impl Run {
                 if plan.faults.is_empty() =>
             {
                 let external = std::mem::take(&mut plan.external);
-                let (dotenv, entity) = Self::whole(&mut plan, loaded);
-                let profiled = !plan.profile.is_empty();
-                let metered = !plan.metric.is_empty();
+                let (dotenv, entity, crates) = Self::whole(&mut plan, loaded);
+                let (profiled, metered) = (!plan.profile.is_empty(), !plan.metric.is_empty());
                 let ancestry = Arc::new(Ancestry::new(&loaded.project.root, &config.roots, environment));
                 let (relocator, absolute) = (plan.relocator(), plan.absolute());
                 let (mut files, tree, graph) = plan.engines(Arc::clone(&ancestry), &loaded.project.root);
@@ -474,6 +476,7 @@ impl Run {
                     graph,
                     dotenv,
                     entity,
+                    crates,
                     relocator,
                     absolute,
                     batch,
@@ -720,6 +723,7 @@ impl Run {
         if !explicit {
             self.dotenv.check(&root, &walk.files, &mut sink);
             self.entity.check(&root, &walk.files, &mut sink);
+            self.crates.crates(&root, &walk.dirs, &walk.others, &mut sink);
         }
         let started = Instant::now();
         let mut declined = Vec::new();

@@ -54,6 +54,77 @@ a crate the project's layout names holds only the top-level modules the layout d
     ```
 
 
+### `ost.crate-required`
+
+every crate a project's layout names has the modules its layout requires — `required` of `[layout.<name>]` in `law.toml` — each `x.rs` or `x/mod.rs` in `src/`: a new crate starts with the standard's modules, whatever it holds
+
+| | |
+|---|---|
+| Law | 1 · Rooted |
+| Sets | OST |
+| Severity | `error` |
+| Engine | `layout` |
+| Fix | none — what the missing module holds is the author's to say |
+
+=== "Passes"
+
+    **Case 1**
+    ```rust title="crates/domains/code/Cargo.toml"
+    [package]
+    name = "x-code"
+    ```
+
+    ```rust title="crates/domains/code/src/facts.rs"
+    pub struct Fact;
+    ```
+
+    ```rust title="crates/domains/code/src/lib.rs"
+    pub mod facts;
+    ```
+
+    **Case 2**
+    ```rust title="crates/domains/code/Cargo.toml"
+    [package]
+    name = "x-code"
+    ```
+
+    ```rust title="crates/domains/code/src/facts/mod.rs"
+    pub struct Fact;
+    ```
+
+    ```rust title="crates/domains/code/src/lib.rs"
+    pub mod facts;
+    ```
+
+    **Case 3**
+    ```rust title="crates/core/Cargo.toml"
+    [package]
+    name = "x-core"
+    ```
+
+    ```rust title="crates/core/src/lib.rs"
+
+    ```
+
+=== "Breaks"
+
+    **Case 1**
+    ```rust title="crates/domains/code/Cargo.toml"
+    [package]
+    name = "x-code"
+    ```
+
+    ```rust title="crates/domains/code/src/lib.rs"
+    pub mod facts;
+    ```
+
+    **Case 2**
+    ```rust title="crates/domains/new/Cargo.toml"
+    [package]
+    name = "x-new"
+    ```
+
+
 ### `ost.doc-comment-only`
 
 comments are banned but the doc comments (`///`, `//!`) that say what an item is, and the house's three forms carried into `//` — `// ##### SECTION #####`, a bare `// #####…` rule, one `// ### reason` line: any other `//` line explaining code is code not yet clear

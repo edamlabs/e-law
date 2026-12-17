@@ -68,7 +68,7 @@ The threshold `over` names is the kind's profile's (`thresholds: {lines: 500}`),
 ## `layout` — the crates a project shapes
 
 ```yaml
-check: {engine: layout, aspect: modules}     # or imports
+check: {engine: layout, aspect: modules}     # imports, required, depends
 ```
 
 Reads Rust. The crates are the project's, in its configuration (`[layout.<name>]` in `law.toml`, `[tool.law.layout.<name>]`
@@ -82,12 +82,22 @@ modules = ["lib", "engine", "facts", "adapters", "model", "bank"]
 facts = []
 adapters = ["facts", "bank"]
 engine = ["*"]                               # `*`: every module; a module with no row is not judged
+
+[layout.core]                                # a layout may judge a crate's manifest alone: no `modules`
+crates = "crates/core"
+depends = []                                 # the crates of the project its [dependencies] and [build-dependencies] may name
 ```
+
+`required` (on a layout with `modules`) lists the modules every crate the glob names must have, `x.rs` or `x/mod.rs`; the
+rest of `modules` is optional.
 
 `modules` finds a top-level module of the crate's `src/` (`x.rs`, `x/mod.rs`) the layout does not declare. `imports` finds
 a `use crate::<module>` — plain, listed (`crate::{a, b}`), aliased or glob — of a declared module that the importing
 module's row lacks; a module always reads itself, a name that is no declared module (an item re-exported at the crate
-root) is not judged, and only `use` is read, never an inline path.
+root) is not judged, and only `use` is read, never an inline path. `required` and `depends` judge the whole project (a run over
+named paths skips them): `required` finds a crate lacking a required module; `depends` finds a dependency on another crate
+of the project (a package of a `Cargo.toml` under the roots) that its layout's `depends` does not list, a dependency that
+is no crate of the project being cargo's and deny's, never judged here.
 
 ## `graph` — the import graph
 

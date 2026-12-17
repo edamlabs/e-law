@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
-use std::path::{Component, Path};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
 
-use law_model::{Language, Layout, LayoutAspect, LayoutSpec, Rule};
+use law_model::{Language, Layout, LayoutAspect, LayoutSpec, Position, Rule, Span};
 
 use crate::engine::{FileEngine, Sink};
 use crate::scope::ScopeMatcher;
@@ -22,8 +23,13 @@ const USES: &str = "use_list";
 const ALIASED: &str = "use_as_clause";
 const WILDCARD: &str = "use_wildcard";
 const SELF: &str = "self";
+const MANIFEST: &str = "Cargo.toml";
+const PACKAGE: &str = "package";
+const NAME_KEY: &str = "name";
+const DEPENDENCIES: [&str; 2] = ["dependencies", "build-dependencies"];
 
 /// A `layout` rule with its scope.
+#[derive(Clone)]
 pub struct LayoutRule {
     rule: Rule,
     aspect: LayoutAspect,
@@ -141,6 +147,7 @@ impl LayoutEngine {
         let (name, layout) = seat.layout;
         let found = seat
             .module()
+            .filter(|_| !layout.modules.is_empty())
             .filter(|module| seat.entry() && !layout.modules.contains(module));
         if let Some(module) = found {
             let detail = format!(
@@ -185,6 +192,97 @@ impl LayoutEngine {
     }
 }
 
+impl LayoutEngine {
+    /// The package name of a manifest, from its text.
+    fn package(text: &str) -> Option<String> {
+        text.parse::<toml::Table>()
+            .ok()?
+            .get(PACKAGE)?
+            .get(NAME_KEY)?
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    /// The crates a manifest depends on, by the name each is declared under, with the line it is declared on.
+    fn dependencies(text: &str) -> Vec<(String, u32)> {
+        let table = text.parse::<toml::Table>().unwrap_or_default();
+        DEPENDENCIES
+            .iter()
+            .filter_map(|section| table.get(*section)?.as_table())
+            .flat_map(|section| section.keys())
+            .map(|name| {
+                let line = text
+                    .lines()
+                    .position(|line| line.trim_start().starts_with(name.as_str()))
+                    .map_or(1, |row| u32::try_from(row + 1).unwrap_or(1));
+                (name.clone(), line)
+            })
+            .collect()
+    }
+
+    fn at(line: u32) -> Span {
+        let start = Position { line, column: 1 };
+        Span {
+            start,
+            end: start,
+            bytes: 0..0,
+        }
+    }
+
+    /// The findings of the rules that judge the project whole — the modules every crate of a layout must have, the
+    /// crates its manifest may depend on — over the directories and Rust files of a walk, each from the root.
+    pub fn crates(&self, root: &Path, dirs: &[PathBuf], files: &[PathBuf], sink: &mut Sink) {
+        let manifests: BTreeMap<&PathBuf, String> = dirs
+            .iter()
+            .filter_map(|dir| {
+                fs::read_to_string(root.join(dir).join(MANIFEST))
+                    .ok()
+                    .map(|text| (dir, text))
+            })
+            .collect();
+        let names: BTreeSet<String> = manifests.values().filter_map(|text| Self::package(text)).collect();
+        let held: BTreeSet<&Path> = files.iter().map(PathBuf::as_path).collect();
+        for rule in self.rules.iter().filter(|rule| rule.aspect.whole()) {
+            for (name, layout) in &self.layouts {
+                for (dir, text) in manifests.iter().filter(|(dir, _)| layout.crates.matches(dir)) {
+                    let manifest = dir.join(MANIFEST);
+                    if !rule.scope.admits(&manifest) {
+                        continue;
+                    }
+                    let own = Self::package(text);
+                    match rule.aspect {
+                        LayoutAspect::Required => layout
+                            .required
+                            .iter()
+                            .filter(|module| {
+                                let src = dir.join(SRC);
+                                !held.contains(src.join(format!("{module}.rs")).as_path())
+                                    && !held.contains(src.join(module).join("mod.rs").as_path())
+                            })
+                            .for_each(|module| {
+                                let detail = format!("`{module}` is required of every crate of layout `{name}`, and this one has none");
+                                sink.report(&rule.rule, &manifest, Sink::origin(), Some(&detail), None);
+                            }),
+                        _ => layout.depends.iter().for_each(|allowed| {
+                            Self::dependencies(text)
+                                .into_iter()
+                                .filter(|(dep, _)| names.contains(dep) && Some(dep) != own.as_ref())
+                                .filter(|(dep, _)| !allowed.iter().any(|ok| ok == ANY || ok == dep))
+                                .for_each(|(dep, line)| {
+                                    let detail = format!(
+                                        "this crate depends on `{dep}`, which layout `{name}` does not let it: it may depend on {}",
+                                        if allowed.is_empty() { "no crate of the project".to_owned() } else { allowed.join(", ") }
+                                    );
+                                    sink.report(&rule.rule, &manifest, Self::at(line), Some(&detail), None);
+                                });
+                        }),
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl FileEngine for LayoutEngine {
     fn admits(&self, path: &Path) -> bool {
         self.rules.iter().any(|rule| rule.scope.admits(path))
@@ -204,6 +302,7 @@ impl FileEngine for LayoutEngine {
             .for_each(|rule| match rule.aspect {
                 LayoutAspect::Modules => Self::modules(rule, &seat, source, sink),
                 LayoutAspect::Imports => Self::imports(rule, &seat, source, sink),
+                LayoutAspect::Required | LayoutAspect::Depends => {}
             });
     }
 }

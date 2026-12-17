@@ -23,6 +23,7 @@ use crate::entity::{EntityEngine, EntityRule};
 use crate::environment::Environment;
 use crate::fault::{Fault, Feature};
 use crate::graph::GraphEngine;
+use crate::layout::LayoutEngine;
 use crate::outline::Outline;
 use crate::parity::ParityEngine;
 use crate::plan::Plan;
@@ -54,6 +55,7 @@ enum Prover {
     Parity(ParityEngine),
     Dotenv(DotenvEngine),
     Entity(Vec<EntityRule>),
+    Layout(LayoutEngine),
     Moved(Vec<Box<dyn FileEngine>>, Relocator, Ancestry),
     Tree(TreeEngine, Relocator, Ancestry),
     Batch(Arc<dyn BatchEngine>, ScopeMatcher),
@@ -98,7 +100,7 @@ impl Proven {
             Prover::Case(..) => {}
             Prover::Graph(engine, ancestry) => Self::graphed(engine, ancestry, [(path, text)], &mut sink),
             Prover::Parity(engine) => engine.case(&[(path, text)], &mut sink),
-            Prover::Tree(..) | Prover::Batch(..) | Prover::Dotenv(..) | Prover::Entity(..) => {
+            Prover::Tree(..) | Prover::Batch(..) | Prover::Dotenv(..) | Prover::Entity(..) | Prover::Layout(..) => {
                 sink.faults.push(Fault::Unsupported {
                     rule: self.rule.id.clone(),
                     feature: Feature::Code,
@@ -237,6 +239,11 @@ impl Proven {
                     engine.check(&root, &walk.files, &mut sink);
                 }
                 Prover::Entity(rules) => Self::registered(rules, &root, &mut sink),
+                Prover::Layout(engine) => {
+                    let walk = Walk::new(&root, &[PathBuf::from(HERE)]);
+                    sink.faults.extend(walk.faults);
+                    engine.crates(&root, &walk.dirs, &walk.others, &mut sink);
+                }
                 _ => {}
             },
             Err(fault) => sink.faults.push(fault),
@@ -247,7 +254,7 @@ impl Proven {
 
     fn tree(&self, files: &BTreeMap<PathBuf, String>, faults: &mut Vec<Fault>) -> Vec<Finding> {
         match &self.prover {
-            Prover::Tree(..) | Prover::Batch(..) | Prover::Dotenv(..) | Prover::Entity(..) => {
+            Prover::Tree(..) | Prover::Batch(..) | Prover::Dotenv(..) | Prover::Entity(..) | Prover::Layout(..) => {
                 self.projected(files, faults)
             }
             Prover::Graph(engine, ancestry) => {
@@ -493,6 +500,9 @@ impl TrialRunner {
             }
             None if matches!(rule.check, Check::Dotenv(_)) => Ok(Prover::Dotenv(DotenvEngine::new(plan.dotenv))),
             None if matches!(rule.check, Check::Entity(_)) => Ok(Prover::Entity(plan.entity)),
+            None if rule.check.filed() && matches!(rule.check, Check::Layout(_)) => {
+                Ok(Prover::Layout(LayoutEngine::new(plan.layout, plan.layouts)))
+            }
             None if matches!(rule.check, Check::Parity(_)) => {
                 Ok(Prover::Parity(ParityEngine::new(plan.parity, PathBuf::new())))
             }

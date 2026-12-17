@@ -113,3 +113,35 @@
         code: "pub struct Strategy;\n"
       - path: crates/domains/code/src/strategy/mod.rs
         code: "pub struct Strategy;\n"
+
+- id: ost.crate-required
+  message: "every crate a project's layout names has the modules its layout requires — `required` of `[layout.<name>]` in `law.toml` — each `x.rs` or `x/mod.rs` in `src/`: a new crate starts with the standard's modules, whatever it holds"
+  tags: {law: "1", set: OST, principle: Rooted}
+  scope:
+    include: ["**/Cargo.toml"]
+  severity: error
+  check: {engine: layout, aspect: required}
+  fix: {safety: none, reason: "what the missing module holds is the author's to say"}
+  cases:
+    layout:
+      domains:
+        crates: "crates/domains/*"
+        required: [lib, facts]
+    valid:
+      - files:
+          crates/domains/code/Cargo.toml: "[package]\nname = \"x-code\"\n"
+          crates/domains/code/src/lib.rs: "pub mod facts;\n"
+          crates/domains/code/src/facts.rs: "pub struct Fact;\n"
+      - files:
+          crates/domains/code/Cargo.toml: "[package]\nname = \"x-code\"\n"
+          crates/domains/code/src/lib.rs: "pub mod facts;\n"
+          crates/domains/code/src/facts/mod.rs: "pub struct Fact;\n"
+      - files:
+          crates/core/Cargo.toml: "[package]\nname = \"x-core\"\n"
+          crates/core/src/lib.rs: ""
+    invalid:
+      - files:
+          crates/domains/code/Cargo.toml: "[package]\nname = \"x-code\"\n"
+          crates/domains/code/src/lib.rs: "pub mod facts;\n"
+      - files:
+          crates/domains/new/Cargo.toml: "[package]\nname = \"x-new\"\n"

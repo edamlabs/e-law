@@ -50,3 +50,34 @@
         code: "use crate::model::*;\n"
       - path: crates/domains/code/src/bank.rs
         code: "use crate::{self, rules::Rule};\n"
+
+- id: natures.crate-depends
+  message: "a crate a project's layout names depends only on the crates of the project its layout lets it — `depends` of `[layout.<name>]` in `law.toml`, by package name, `*` for any — in `[dependencies]` and `[build-dependencies]`: layers look only down, a domain never reads another domain, and a new edge is a decision of the layout, written there first; a dependency that is no crate of the project is cargo's and deny's"
+  tags: {law: "23", set: NATURES, principle: Rooted}
+  scope:
+    include: ["**/Cargo.toml"]
+  severity: error
+  check: {engine: layout, aspect: depends}
+  fix: {safety: none, reason: "whether the edge joins the layout, or what the crate reads moves to a crate both may depend on, is the author's to say"}
+  cases:
+    layout:
+      core: {crates: "crates/core", depends: []}
+      domains: {crates: "crates/domains/*", depends: [x-core]}
+      cli: {crates: "crates/cli", depends: ["*"]}
+    valid:
+      - files:
+          crates/core/Cargo.toml: "[package]\nname = \"x-core\"\n\n[dependencies]\nserde = \"1\"\n"
+          crates/domains/code/Cargo.toml: "[package]\nname = \"x-code\"\n\n[dependencies]\nx-core.workspace = true\nserde = \"1\"\n"
+          crates/cli/Cargo.toml: "[package]\nname = \"x-cli\"\n\n[dependencies]\nx-core.workspace = true\nx-code.workspace = true\n"
+      - files:
+          crates/tools/Cargo.toml: "[package]\nname = \"x-tools\"\n\n[dependencies]\nx-core.workspace = true\nx-code.workspace = true\n"
+          crates/core/Cargo.toml: "[package]\nname = \"x-core\"\n"
+          crates/domains/code/Cargo.toml: "[package]\nname = \"x-code\"\n"
+    invalid:
+      - files:
+          crates/core/Cargo.toml: "[package]\nname = \"x-core\"\n\n[dependencies]\nx-code.workspace = true\n"
+          crates/domains/code/Cargo.toml: "[package]\nname = \"x-code\"\n"
+      - files:
+          crates/core/Cargo.toml: "[package]\nname = \"x-core\"\n"
+          crates/domains/code/Cargo.toml: "[package]\nname = \"x-code\"\n"
+          crates/domains/other/Cargo.toml: "[package]\nname = \"x-other\"\n\n[build-dependencies]\nx-code = { path = \"../code\" }\n"
