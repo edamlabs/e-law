@@ -2,15 +2,6 @@
 
 ## [Unreleased]
 
-## [0.15.0] - 2026-12-23
-
-The house's provider category `document` becomes `file`: across the house, a `document` is a stored piece of a docstore (document, vector, graph), and what reads files is a `file`. Breaking: the default category list changes.
-
-### Changed
-
-- Catalog `eager`, `profiles/natures.yml`: the default `categories` of the `driver` and `adapter` profiles read `[store, model, speech, file, search, queue, observe, gate, notify, secret, compute, media, http, peer]`, `document` removed. The messages of `natures.driver-category`, `natures.adapter-category`, `natures.ports-category`, `natures.mirror-drivers` and `natures.mirror-adapters`, their docs and the `category_fixed` expectation state the new list; the rules' own cases use `file`, and an invalid case holds a `providers/{drivers,adapters}/document/` folder (`law test`: 249 rules, 1318 cases; `eager` proof 1320).
-- Migration: a project with `providers/(drivers|adapters)/document/` either renames the folder (and `ports/providers/document.py`, `api/lifespan/providers/*/document.py`) to `file`, or keeps the word as its own category: `[tool.law.profiles.driver] categories = ["document"]` (the declared list extends the default).
-
 ## [0.14.0] - 2026-12-17
 
 The Rust catalog gains the three rules e-graph had been keeping by hand: a module's size, a bank per entity, and a project's own module taxonomy and import table.

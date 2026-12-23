@@ -219,7 +219,7 @@ the mirror of a GENOS layer inherits its categories: under `api/lifespan/provide
 
 ### `ost.ops-category`
 
-a module or a folder of `ops/` names a category of the house's closed registry (algorithm, compose, crypto, file, hash, image, lexical, parser, pattern, registry, snap, tui, wrappers — e-arkhetypo common, docs/index.md): `ops/parser.py`, `ops/pattern/`, never `ops/net.py`, `ops/money.py` or `ops/text.py`; what a module holds joins the category it is, and a new category is a decision recorded in the registry first, then declared in `[tool.law.profiles.op] categories` (`[profiles.op]` in law.toml)
+a module or a folder of `ops/` names a category of the house's closed registry (algorithm, compose, crypto, file, hash, image, lexical, module, parser, pattern, registry, snap, tui, wrappers — e-arkhetypo common, docs/index.md): `ops/parser.py`, `ops/pattern/`, never `ops/net.py`, `ops/money.py` or `ops/text.py`; what a module holds joins the category it is, and a new category is a decision recorded in the registry first, then declared in `[tool.law.profiles.op] categories` (`[profiles.op]` in law.toml)
 
 | | |
 |---|---|
@@ -231,12 +231,18 @@ a module or a folder of `ops/` names a category of the house's closed registry (
 
 === "Passes"
 
+    **Case 1**
     ```python title="src/pkg/ops/parser.py"
     def parser_date(text: str) -> Date: ...
     ```
 
     ```python title="src/pkg/ops/pattern/money.py"
     def money_amount(text: str) -> Decimal: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/ops/module.py"
+    def module_find(package: str) -> list[str]: ...
     ```
 
 === "Breaks"
