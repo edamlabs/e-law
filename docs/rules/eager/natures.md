@@ -2070,15 +2070,15 @@ a provider descends from the capability port it meets: a driver of `providers/dr
     class LifecycleProviderPort(Protocol): ...
     ```
 
-    ```python title="src/pkg/ports/providers/document.py"
+    ```python title="src/pkg/ports/providers/file.py"
     from pkg.ports.providers.base import LifecycleProviderPort
 
 
     class IpidPort(LifecycleProviderPort): ...
     ```
 
-    ```python title="src/pkg/providers/drivers/document/ipid/driver.py"
-    from pkg.ports.providers.document import IpidPort
+    ```python title="src/pkg/providers/drivers/file/ipid/driver.py"
+    from pkg.ports.providers.file import IpidPort
 
 
     class FilesIpidDriver(IpidPort): ...
@@ -2108,14 +2108,14 @@ a provider descends from the capability port it meets: a driver of `providers/dr
     class LifecycleProviderPort(Protocol): ...
     ```
 
-    ```python title="src/pkg/ports/providers/document.py"
+    ```python title="src/pkg/ports/providers/file.py"
     from pkg.ports.providers.base import LifecycleProviderPort
 
 
     class IpidPort(LifecycleProviderPort): ...
     ```
 
-    ```python title="src/pkg/providers/drivers/document/ipid/driver.py"
+    ```python title="src/pkg/providers/drivers/file/ipid/driver.py"
     from pkg.ports.providers.base import LifecycleProviderPort
 
 

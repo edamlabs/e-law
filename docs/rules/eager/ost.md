@@ -5330,11 +5330,11 @@ a layer's state branch names only what exists in the layer it stands for: each a
     ```
 
     ```python title="src/pkg/state/processors.py"
-    from findrlib.processors.document import DocumentProcessor
+    from findrlib.processors.file import FileProcessor
 
 
     class ProcessorsState:
-        doc: DocumentProcessor
+        doc: FileProcessor
         scan: ScanProcessor
     ```
 
