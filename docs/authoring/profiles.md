@@ -12,7 +12,7 @@ A profile says where a kind of entity lives and what it is; the rules judge kind
   methods: [__aenter__, __aexit__, health]   # what each has
   thresholds: {lines: 500, companions: 3, cap: 20}
   companions: [models, ports, wires, auth, bank, vendor, base, handle, nodes]
-  categories: [store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer]
+  categories: [store, model, speech, file, search, queue, observe, gate, notify, secret, compute, media, http, peer]
 ```
 
 A project tunes a profile; what it declares **extends** the catalog's lists, and `line` names its own port:

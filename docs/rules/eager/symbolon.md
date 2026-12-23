@@ -1316,7 +1316,7 @@ every Protocol of the project ends in Port, wherever it sits — the project's `
     ```
 
     **Case 3**
-    ```python title="src/pkg/ports/providers/document.py"
+    ```python title="src/pkg/ports/providers/file.py"
     from typing import Protocol
 
 

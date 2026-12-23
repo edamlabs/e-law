@@ -4,7 +4,7 @@ The `eager` rules whose own set is GENOS.
 
 ### `natures.adapter-category`
 
-the folders directly under `providers/adapters/` are the house's provider categories (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category is the project's own, added in `[tool.law.profiles.adapter] categories = [...]` in pyproject.toml (`[profiles.adapter]` in law.toml) before its folder appears; the declared list extends the default
+the folders directly under `providers/adapters/` are the house's provider categories (store, model, speech, file, search, queue, observe, gate, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category is the project's own, added in `[tool.law.profiles.adapter] categories = [...]` in pyproject.toml (`[profiles.adapter]` in law.toml) before its folder appears; the declared list extends the default
 
 | | |
 |---|---|
@@ -16,20 +16,26 @@ the folders directly under `providers/adapters/` are the house's provider catego
 
 === "Passes"
 
-    ```python title="src/pkg/providers/adapters/document/redis.py"
+    ```python title="src/pkg/providers/adapters/file/redis.py"
     class RedisAdapter: ...
     ```
 
 === "Breaks"
 
+    **Case 1**
     ```python title="src/pkg/providers/adapters/watch/kafka.py"
     class KafkaAdapter: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/providers/adapters/document/redis.py"
+    class RedisAdapter: ...
     ```
 
 
 ### `natures.driver-category`
 
-the folders directly under `providers/drivers/` are the house's provider categories (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category (an `insurer`) is the project's own, added in `[tool.law.profiles.driver] categories = [...]` in pyproject.toml (`[profiles.driver]` in law.toml) before its folder appears; the declared list extends the default
+the folders directly under `providers/drivers/` are the house's provider categories (store, model, speech, file, search, queue, observe, gate, notify, secret, compute, media, http, peer; the second level is the capability), never discovered: a business category (an `insurer`) is the project's own, added in `[tool.law.profiles.driver] categories = [...]` in pyproject.toml (`[profiles.driver]` in law.toml) before its folder appears; the declared list extends the default
 
 | | |
 |---|---|
@@ -51,14 +57,20 @@ the folders directly under `providers/drivers/` are the house's provider categor
 
 === "Breaks"
 
+    **Case 1**
     ```python title="src/pkg/providers/drivers/service/web.py"
     class WebDriver: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/providers/drivers/document/ipid.py"
+    class IpidDriver: ...
     ```
 
 
 ### `natures.mirror-adapters`
 
-the mirror of a GENOS layer inherits its categories: under `api/lifespan/providers/adapters/`, a module or folder is a declared adapter category (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`
+the mirror of a GENOS layer inherits its categories: under `api/lifespan/providers/adapters/`, a module or folder is a declared adapter category (store, model, speech, file, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`
 
 | | |
 |---|---|
@@ -70,8 +82,8 @@ the mirror of a GENOS layer inherits its categories: under `api/lifespan/provide
 
 === "Passes"
 
-    ```python title="src/pkg/api/lifespan/providers/adapters/document.py"
-    def open_document(): ...
+    ```python title="src/pkg/api/lifespan/providers/adapters/file.py"
+    def open_file(): ...
     ```
 
 === "Breaks"
@@ -83,7 +95,7 @@ the mirror of a GENOS layer inherits its categories: under `api/lifespan/provide
 
 ### `natures.mirror-drivers`
 
-the mirror of a GENOS layer inherits its categories: under `api/lifespan/providers/drivers/`, a module or folder is a declared driver category (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`
+the mirror of a GENOS layer inherits its categories: under `api/lifespan/providers/drivers/`, a module or folder is a declared driver category (store, model, speech, file, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`
 
 | | |
 |---|---|
@@ -161,7 +173,7 @@ the mirror of a GENOS layer inherits its categories: under `api/lifespan/provide
 
 ### `natures.ports-category`
 
-`ports/providers/` and `models/providers/` are cut straight by category (class 4.3): a port is the shape of the plug, named by capability, and does not know whether a driver or an adapter meets it — each entry is a declared driver or adapter category (store, model, speech, document, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`
+`ports/providers/` and `models/providers/` are cut straight by category (class 4.3): a port is the shape of the plug, named by capability, and does not know whether a driver or an adapter meets it — each entry is a declared driver or adapter category (store, model, speech, file, search, queue, observe, gate, notify, secret, compute, media, http, peer, and those the project adds), or the tree's `base` or `state`
 
 | | |
 |---|---|
@@ -185,7 +197,7 @@ the mirror of a GENOS layer inherits its categories: under `api/lifespan/provide
     class ProviderPort: ...
     ```
 
-    ```python title="src/pkg/ports/providers/document.py"
+    ```python title="src/pkg/ports/providers/file.py"
     class IpidPort: ...
 
 
@@ -207,7 +219,7 @@ the mirror of a GENOS layer inherits its categories: under `api/lifespan/provide
 
 ### `ost.ops-category`
 
-a module or a folder of `ops/` names a category of the house's closed registry (algorithm, compose, crypto, file, hash, image, lexical, parser, pattern, registry, snap, tui, wrappers — e-arkhetypo common, docs/index.md): `ops/parser.py`, `ops/pattern/`, never `ops/net.py`, `ops/money.py` or `ops/text.py`; what a module holds joins the category it is, and a new category is a decision recorded in the registry first, then declared in `[tool.law.profiles.op] categories` (`[profiles.op]` in law.toml)
+a module or a folder of `ops/` names a category of the house's closed registry (algorithm, compose, crypto, file, hash, image, lexical, module, parser, pattern, registry, snap, tui, wrappers — e-arkhetypo common, docs/index.md): `ops/parser.py`, `ops/pattern/`, never `ops/net.py`, `ops/money.py` or `ops/text.py`; what a module holds joins the category it is, and a new category is a decision recorded in the registry first, then declared in `[tool.law.profiles.op] categories` (`[profiles.op]` in law.toml)
 
 | | |
 |---|---|
@@ -219,12 +231,18 @@ a module or a folder of `ops/` names a category of the house's closed registry (
 
 === "Passes"
 
+    **Case 1**
     ```python title="src/pkg/ops/parser.py"
     def parser_date(text: str) -> Date: ...
     ```
 
     ```python title="src/pkg/ops/pattern/money.py"
     def money_amount(text: str) -> Decimal: ...
+    ```
+
+    **Case 2**
+    ```python title="src/pkg/ops/module.py"
+    def module_find(package: str) -> list[str]: ...
     ```
 
 === "Breaks"
